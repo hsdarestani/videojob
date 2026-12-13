@@ -221,6 +221,9 @@ def file(r, pk, name):
             or (
                 a.approved
                 and a.kind == "job"
+                and a.owner.is_active
+                and a.owner.profile.adult
+                and a.owner.profile.sandbox == r.user.profile.sandbox
                 and available(r.user.profile).filter(videos=a).exists()
             )
         )

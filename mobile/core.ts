@@ -556,3 +556,10 @@ export function chooseAsset(current: string[], asset: Asset, all: Asset[]) {
 export function invoiceLink(value:string){
   try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="invoice.stripe.com"&&!u.username&&!u.password&&!u.port&&!/[\\\s]/.test(value)?u.href:null;}catch{return null;}
 }
+
+
+export function salaryComparisonPath(job:Pick<Job,"title"|"currency"|"period"|"employment">){
+  if(!job.title.trim()||!["EUR","CHF"].includes(job.currency)||!["hour","month","year"].includes(job.period)||
+     !["full","part","mini","apprenticeship","internship","temporary"].includes(job.employment))return null;
+  return "salary-comparison/?"+query({title:job.title,currency:job.currency,period:job.period,employment:job.employment});
+}

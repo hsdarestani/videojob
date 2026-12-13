@@ -373,3 +373,14 @@ test("profile photo is optional, replaceable, approved and never sent anonymousl
     undefined,
   );
 });
+
+
+import {salaryComparisonPath} from "./core.ts";
+test("salary comparisons preserve the exact comparable pay dimensions",()=>{
+ const job={title:"QA & Test",currency:"CHF",period:"month",employment:"part"};
+ const path=salaryComparisonPath(job);
+ assert.ok(path);
+ assert.deepEqual(Object.fromEntries(new URLSearchParams(path.split("?")[1])),job);
+ assert.equal(salaryComparisonPath({...job,currency:"USD"}),null);
+ assert.equal(salaryComparisonPath({...job,period:""}),null);
+});

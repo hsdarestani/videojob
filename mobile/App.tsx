@@ -26,6 +26,7 @@ import { Assistant } from "./Assistant";
 import { Hiring } from "./Hiring";
 import { Community, ShiftPanel } from "./Community";
 import { Billing } from "./Billing";
+import { SalaryComparison } from "./SalaryComparison";
 import type { AlertFeed } from "./core";
 import {
   client,
@@ -344,7 +345,7 @@ function Workspace() {
     if (!key) throw Error();
     const request = client(root, key, expired);
     const p = await request<Profile>("me/");
-    const jobs = await request<Job[]>("jobs/");
+    const jobs = await request<Job[]>("jobs/?sponsor_labels=1");
     await SecureStore.setItemAsync("session", key);
     clear();
     auth(key);
@@ -354,6 +355,8 @@ function Workspace() {
   }
   useEffect(() => {
     void run(async () => {
+      const locale = await SecureStore.getItemAsync("language").catch(()=>null);
+      lang(locale === "en");
       const key = await SecureStore.getItemAsync("session");
       if (!sandbox) {
         const opts = await client(root)<{ email_links: boolean }>(
@@ -1097,6 +1100,7 @@ function Workspace() {
                 .join(" · "),
             )}
             {txt(job.description)}
+            {candidate&&<SalaryComparison key={job.id} api={api} job={job} en={en} color={color}/>}
             {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
             {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
             {profile.adult &&
@@ -1796,7 +1800,10 @@ function Workspace() {
           <Text style={[styles.logo, !dark && { color: "#554198" }]}>
             ▼ videojob
           </Text>
-          {button(en ? "DE" : "EN", () => lang(!en))}
+          {button(en ? "DE" : "EN", () => {
+            lang(!en);
+            void SecureStore.setItemAsync("language",en?"de":"en").catch(()=>Alert.alert(t("Gerätespeicher prüfen","Check device storage")));
+          })}
           {button(dark ? t("Hell", "Light") : t("Dunkel", "Dark"), () =>
             theme(!dark),
           )}

@@ -290,6 +290,26 @@ class Workflows(TestCase):
         self.assertEqual(self.e.get("/api/applications/").data, [])
         self.assertEqual(self.e.get(path + "messages/").status_code, 404)
 
+    def test_block_multiple_companies_across_locations(self):
+        company = Company.objects.create(name="Second company", approved=True)
+        Membership.objects.create(company=company,user=self.users[2],owner=True)
+        jobs = [self.j, Job.objects.create(company=self.org,title="Office two",city="Hamburg"),
+                Job.objects.create(company=company,title="Office three",city="Vienna",country="AT")]
+        for job in jobs:
+            self.assertEqual(self.c.post(f"/api/jobs/{job.pk}/apply/",{"consent":True},format="json").status_code,201)
+        for cid in (self.org.pk,company.pk):
+            self.assertEqual(self.c.post(f"/api/companies/{cid}/block/",{"enabled":True},format="json").status_code,200)
+            self.assertEqual(self.c.get(f"/api/companies/{cid}/").status_code,404)
+        self.assertEqual(self.e.get("/api/applications/").data,[])
+        self.assertEqual(self.out.get("/api/applications/").data,[])
+        for app in Application.objects.all():
+            employer = self.e if app.job.company_id == self.org.pk else self.out
+            self.assertEqual(employer.get(f"/api/applications/{app.pk}/messages/").status_code,404)
+        self.assertEqual(self.c.get("/api/jobs/").data,[])
+        self.assertEqual(self.c.post(f"/api/companies/{company.pk}/block/",{"enabled":False},format="json").status_code,200)
+        self.assertEqual(len(self.out.get("/api/applications/").data),1)
+        self.assertEqual(self.e.get("/api/applications/").data,[])
+
     def test_messages(self):
         path = self.submit() + "messages/"
         self.assertEqual(self.out.get(path).status_code, 404)
