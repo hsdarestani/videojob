@@ -207,12 +207,16 @@ def companies(r):
 def company_action(r, pk, action):
     p = role(r.user, "candidate")
     p = Profile.objects.select_for_update().get(pk=p.pk)
-    c = one(Company, pk=pk, approved=True, sandbox=p.sandbox)
     require(action in ("block", "follow"))
+    enabled = r.data.get("enabled") is not False
+    companies = Company.objects.filter(sandbox=p.sandbox)
+    if enabled or action == "follow":
+        companies = companies.filter(approved=True)
+    c = one(companies, pk=pk)
     if action == "follow":
         require(not p.blocked.filter(pk=pk).exists())
     relation = p.blocked if action == "block" else p.following
-    if r.data.get("enabled") is False:
+    if not enabled:
         relation.remove(c)
     else:
         relation.add(c)

@@ -33,6 +33,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
     [versions, setVersions] = useState<CV[]>([]),
     [busy, wait] = useState(false),
     [error, tell] = useState("");
+  const [employers, setEmployers] = useState<Pick<Company, 'id' | 'name'>[]>();
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -212,6 +213,38 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
                   </label>
                 ),
               )}
+            {candidate && (
+              <>
+                <form onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = String(new FormData(event.currentTarget).get("company")).trim();
+                  void run(async () => {
+                    setEmployers(undefined);
+                    setEmployers(await api("privacy/companies/", { q: name }));
+                  });
+                }}>
+                  <label>
+                    {t("Arbeitgebername", "Employer name")}
+                    <input name="company" minLength={2} maxLength={100} required />
+                  </label>
+                  <button disabled={busy}>{t("Arbeitgeber suchen", "Find employer")}</button>
+                </form>
+                {employers?.length === 0 && <p role="status">{t("Keine Arbeitgeber gefunden", "No employers found")}</p>}
+                {employers?.map((company) => (
+                  <button key={company.id} disabled={busy} onClick={() => {
+                    if (!window.confirm(t("Unternehmen blockieren?", "Block this company?") + " " + company.name)) return;
+                    void run(async () => {
+                      await api("companies/" + company.id + "/block/", { enabled: true });
+                      setEmployers((current) => current?.filter((item) => item.id !== company.id));
+                      await load();
+                      await refresh();
+                    });
+                  }}>
+                    {t("Blockieren", "Block")} · {company.name}
+                  </button>
+                ))}
+              </>
+            )}
             {privacy.blocked.map((c) => (
               <button
                 key={c.id}

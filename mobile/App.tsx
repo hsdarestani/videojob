@@ -265,6 +265,8 @@ function Workspace() {
     [appealDraft, setAppealDraft] = useState<Record<string,string>>({}),
     [assetPreview, setAssetPreview] = useState(""),
     [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
+    [employerName, setEmployerName] = useState(""),
+    [employers, setEmployers] = useState<{id: number; name: string}[]>(),
     [companyClip, setCompanyClip] = useState(""),
     [reviewBody, setReviewBody] = useState(""),
     [reviewScore, setReviewScore] = useState("5"),
@@ -309,6 +311,8 @@ function Workspace() {
     candidate = profile?.role === "candidate",
     t = (de: string, eng: string) => (en ? eng : de);
   function clear() {
+    setEmployerName("");
+    setEmployers(undefined);
     setMenu(false);
     auth("");
     setInvites([]);
@@ -761,7 +765,7 @@ function Workspace() {
     go("privacy");
     if (profile?.adult) setUpdates(await api<Updates>("network/"));
   }
-  async function block(company: number, enabled: boolean) {
+  async function block(company: number, enabled: boolean, returnToPrivacy = false) {
     const updated = await api<Profile>("companies/" + company + "/block/", {
       enabled,
     });
@@ -775,8 +779,7 @@ function Workspace() {
     inbox([]);
     read([]);
     open(undefined);
-    go("feed");
-    if (enabled) await load();
+    if (enabled && !returnToPrivacy) await load();
     else await privacyView();
   }
   async function resumeView(data?: object) {
@@ -1012,6 +1015,26 @@ function Workspace() {
                     )}
                   </View>
                 ))}
+              {field(t("Arbeitgebername", "Employer name"), employerName, setEmployerName, 100)}
+              {button(t("Arbeitgeber suchen", "Find employer"), () => run(async () => {
+                const name = employerName.trim();
+                if (name.length < 2) {
+                  Alert.alert(t("Mindestens zwei Zeichen eingeben", "Enter at least two characters"));
+                  return;
+                }
+                setEmployers(undefined);
+                setEmployers(await api("privacy/companies/", { q: name }));
+              }))}
+              {employers?.length === 0 && txt(t("Keine Arbeitgeber gefunden", "No employers found"))}
+              {employers?.map((company) => (
+                <View key={company.id}>
+                  {button(t("Blockieren", "Block") + " · " + company.name, () =>
+                    confirm(t("Unternehmen blockieren", "Block company"), company.name, async () => {
+                      await block(company.id, true, true);
+                      setEmployers((current) => current?.filter((item) => item.id !== company.id));
+                    }))}
+                </View>
+              ))}
               {txt(t("Blockierte Unternehmen", "Blocked companies"), true)}
               {privacy.blocked.map((c) => (
                 <View key={c.id}>

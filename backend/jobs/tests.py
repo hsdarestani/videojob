@@ -310,6 +310,28 @@ class Workflows(TestCase):
         self.assertEqual(len(self.out.get("/api/applications/").data),1)
         self.assertEqual(self.e.get("/api/applications/").data,[])
 
+    def test_company_lookup_for_privacy_blocks(self):
+        from uuid import uuid4
+
+        employer = Company.objects.create(approved=True, name="Existing Employer")
+        Company.objects.create(approved=False, name="Private Existing Employer")
+        Company.objects.create(approved=True, sandbox=uuid4(), name="Sandbox Existing Employer")
+        lookup = "/api/privacy/companies/"
+        search = {"q": "existing employer"}
+        self.assertEqual(self.e.post(lookup, search).status_code, 403)
+        self.assertEqual(self.c.post(lookup, {"q": "x"}).status_code, 400)
+        response = self.c.post(lookup, search)
+        self.assertEqual(response.data, [{"id": employer.pk, "name": employer.name}])
+        self.assertEqual(response.headers["Cache-Control"], "private, no-store")
+
+        block = f"/api/companies/{employer.pk}/block/"
+        self.assertEqual(self.c.post(block).status_code, 200)
+        self.assertEqual(self.c.post(lookup, search).data, [])
+        employer.approved = False
+        employer.save(update_fields=["approved"])
+        self.assertEqual(self.c.post(block, {"enabled": False}, format="json").status_code, 200)
+        self.assertFalse(self.users[0].profile.blocked.filter(pk=employer.pk).exists())
+
     def test_messages(self):
         path = self.submit() + "messages/"
         self.assertEqual(self.out.get(path).status_code, 404)

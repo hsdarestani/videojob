@@ -35,6 +35,28 @@ from .models import (
 from .views import one, require, audit, role
 
 
+class CompanyLookup(s.Serializer):
+    id = s.IntegerField()
+    name = s.CharField()
+
+
+class CompanyLookupQuery(s.Serializer):
+    q = s.CharField(min_length=2, max_length=100)
+
+
+@extend_schema(request=CompanyLookupQuery, responses=CompanyLookup(many=True))
+@api_view(["POST"])
+def companies_to_block(r):
+    profile = role(r.user, "candidate")
+    query = CompanyLookupQuery(data=r.data)
+    query.is_valid(raise_exception=True)
+    companies = Company.objects.filter(
+        sandbox=profile.sandbox, approved=True, name__icontains=query.validated_data["q"]
+    ).exclude(blocked_by=profile).order_by("name", "pk").values("id", "name")[:20]
+    from .hiring import private
+    return private(CompanyLookup(companies, many=True).data)
+
+
 def number(d, key):
     return s.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(d.get(key))
 

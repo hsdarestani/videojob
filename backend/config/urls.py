@@ -26,6 +26,7 @@ urlpatterns = (
         path("api/jobs/<int:pk>/costs/", ats.costs),
         path("api/production/<int:pk>/", production.requests),
         path("api/privacy/", accounts.privacy),
+        path("api/privacy/companies/", accounts.companies_to_block),
         path("api/cvs/", accounts.cvs),
         path("api/team/", accounts.team),
         path("api/network/", community.network),

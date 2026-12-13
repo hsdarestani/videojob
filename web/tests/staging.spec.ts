@@ -108,4 +108,15 @@ test("staging privacy, requests, ATS exports and role switching", async ({
     )
   ).json();
   expect(analytics[0].applications).toBe(1);
+  expect((await post("demo", { role: "candidate" })).status()).toBe(200);
+  const lookup = await post("privacy/companies", { q: job.organization.name });
+  expect(lookup.status()).toBe(200);
+  expect(await lookup.json()).toContainEqual({ id: job.company, name: job.organization.name });
+  expect((await post("companies/" + job.company + "/block", { enabled: true })).status()).toBe(200);
+  expect((await post("demo", { role: "employer" })).status()).toBe(200);
+  const hidden = await candidate.get(origin + "/api/applications/");
+  expect(hidden.status()).toBe(200);
+  expect(await hidden.json()).toEqual([]);
+  expect((await post("demo", { role: "candidate" })).status()).toBe(200);
+  expect((await post("companies/" + job.company + "/block", { enabled: false })).status()).toBe(200);
 });
