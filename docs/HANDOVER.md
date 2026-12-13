@@ -80,3 +80,7 @@ Batch 9 follow-up: added web/native owner appeal submission and review status; d
 ## Closure batch 10 of 10 · integration candidate
 
 Both CI runs 49126425482 and 49126430550 passed at 55ab0a4. Promoted F-045/047/129/130/131/133/135 to built for verified development paths. Added mobile language persistence and comparable advertised vacancy salary readback, sponsored labels on initial feed, multi-company block regression and active/same-sandbox media-owner checks. No new migration. The ten-batch target has not closed all 128 IDs: the remaining partial rows and final release gates stay explicit. Stage 08 remains the last confirmed deployment until the protected exact-head stage workflow succeeds. Do not equate development status, CI, staged synthetic flows or internal binaries with full acceptance. No public activation, provider spend or store release authorized.
+
+## Stage 10 candidate · session and playback recovery
+
+Stage 09 markers confirmed by BeOnMeet 49137301832. Three demo POST 500s and missing records. Reproduced HTML 500 after clean_demo left a browser pair cookie. Restart orphaned sessions, preserve CSRF, return JSON API errors, check both clients. Limit cross-pair video sharing to the seed studio's approved eight-second generated studies on original and visible copied jobs in sandbox. No migration. Six targeted backend checks, 35 mobile checks and web TypeScript passed locally. Verify push CI and protected stage-10 (base 2d98c36, rollback 13b1328) before UI work. No activation.

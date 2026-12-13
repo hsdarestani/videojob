@@ -171,6 +171,15 @@ export function normalizeRoot(url: string, dev = false) {
     throw new Error("Invalid API endpoint");
   return base;
 }
+async function readJson(response: Response) {
+  if (response.redirected || !response.headers.get("content-type")?.toLowerCase().includes("application/json"))
+    throw new RequestFailure(502);
+  try {
+    return await response.json();
+  } catch {
+    throw new RequestFailure(502);
+  }
+}
 export function client(root: string, token = "", expired?: () => void) {
   return async function api<T = void>(
     path: string,
@@ -195,7 +204,9 @@ export function client(root: string, token = "", expired?: () => void) {
           signal: controller.signal,
         });
         if (!csrf.ok) throw new RequestFailure(csrf.status);
-        headers["X-CSRFToken"] = (await csrf.json()).csrf;
+        const value = (await readJson(csrf))?.csrf;
+        if (typeof value !== "string" || !value) throw new RequestFailure(502);
+        headers["X-CSRFToken"] = value;
         headers.Referer = root;
       }
       const form = data instanceof FormData;
@@ -224,7 +235,7 @@ export function client(root: string, token = "", expired?: () => void) {
         }
         throw new RequestFailure(r.status);
       }
-      return r.status === 204 ? (undefined as T) : await r.json();
+      return r.status === 204 ? (undefined as T) : await readJson(r);
     } finally {
       clearTimeout(timeout);
     }

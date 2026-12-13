@@ -17,6 +17,7 @@ from . import schema as doc
 from .asset_store import delete_files, derivative, open_private
 from .discovery import available
 from .events import signal_update
+from .video_access import visible_job_clip
 from .models import Asset, Audit, Company, Profile
 from .tasks import process
 from .views import permitted, require, valid
@@ -219,12 +220,7 @@ def file(r, pk, name):
         require(
             owner
             or (
-                a.approved
-                and a.kind == "job"
-                and a.owner.is_active
-                and getattr(a.owner, "profile", None) is not None
-                and a.owner.profile.adult
-                and a.owner.profile.sandbox == r.user.profile.sandbox
+                visible_job_clip(a, r.user.profile.sandbox)
                 and available(r.user.profile).filter(videos=a).exists()
             )
         )

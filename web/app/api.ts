@@ -82,6 +82,33 @@ export type Asset = {
   state: string;
   approved: boolean;
 };
+function serviceError(status: number) {
+  const en = document.documentElement.lang === "en";
+  if (status === 401 || status === 403)
+    return Error(en ? "Check your access or sign in again." : "Zugriff prüfen oder erneut anmelden.");
+  if (status === 429)
+    return Error(en ? "Too many requests. Please wait a moment." : "Zu viele Anfragen. Bitte kurz warten.");
+  return Error(en ? "Unable to reach VideoJob. Please try again." : "VideoJob ist nicht erreichbar. Bitte erneut versuchen.");
+}
+
+async function request(path: string, init: RequestInit = {}) {
+  const result = await fetch("/api/" + path, {
+    ...init,
+    headers: { Accept: "application/json", ...init.headers },
+    cache: "no-store",
+    credentials: "same-origin",
+    redirect: "error",
+  }).catch(() => { throw serviceError(0); });
+  if (result.status === 204) return;
+  if (!result.headers.get("content-type")?.toLowerCase().includes("application/json") ||
+      result.status >= 500 || [401, 403, 429].includes(result.status))
+    throw serviceError(result.status);
+  const value = await result.json().catch(() => { throw serviceError(result.status); });
+  if (!result.ok)
+    throw Error(Object.values(value ?? {}).flat().join(" ") || serviceError(result.status).message);
+  return value;
+}
+
 export async function api<T = unknown>(
   path: string,
   data?: unknown,
@@ -89,21 +116,15 @@ export async function api<T = unknown>(
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (method !== "GET") {
-    headers["X-CSRFToken"] = (
-      await (await fetch("/api/csrf/", { cache: "no-store" })).json()
-    ).csrf;
+    const token = (await request("csrf/"))?.csrf;
+    if (typeof token !== "string" || !token) throw serviceError(0);
+    headers["X-CSRFToken"] = token;
     if (!(data instanceof FormData))
       headers["Content-Type"] = "application/json";
   }
-  const result = await fetch("/api/" + path, {
+  return request(path, {
     method,
     headers,
-    cache: "no-store",
     body: data instanceof FormData ? data : JSON.stringify(data),
   });
-  if (result.status === 204) return undefined as T;
-  const value = await result.json();
-  if (!result.ok)
-    throw Error(Object.values(value).flat().join(" ") || "Request failed");
-  return value;
 }

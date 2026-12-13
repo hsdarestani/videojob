@@ -442,3 +442,49 @@ class MediaWorker(TestCase):
         self.assertEqual(waiting.state, "quarantine")
         command(True)
         self.assertEqual(Asset.objects.get().pk, ready.pk)
+
+
+@override_settings(SANDBOX=True)
+class SharedStudies(TestCase):
+    def test_only_generated_studies_on_available_copies_are_shared(self):
+        from django.core.management import call_command
+
+        cache.clear()
+        call_command("demo")
+        source = Job.objects.order_by("pk").first()
+        studio = User.objects.get(username="studio@example.invalid")
+        attrs = dict(owner=studio, kind="job", approved=True, state="ready", duration=8)
+        clip = Asset.objects.create(**attrs)
+        upload = Asset.objects.create(**attrs, file="incoming/private.mp4")
+        source.videos.add(clip, upload)
+        browser = APIClient()
+        self.assertEqual(browser.post("/api/demo/", {"role": "candidate"}).status_code, 200)
+        copy = Job.objects.get(company__sandbox__isnull=False, title=source.title)
+        self.assertEqual(list(copy.videos.all()), [clip])
+        copy.videos.add(upload)  # Legacy pairs copied all source attachments.
+
+        def listed():
+            return [pk for job in browser.get("/api/jobs/").data for pk in job["videos"]]
+
+        def read(asset):
+            return browser.get(f"/api/assets/{asset.pk}/index.m3u8").status_code
+
+        with TemporaryDirectory() as root, self.settings(MEDIA_ROOT=Path(root)):
+            for asset in [clip, upload]:
+                folder = Path(root) / "hls" / str(asset.pk)
+                folder.mkdir(parents=True)
+                (folder / "index.m3u8").write_text("#EXTM3U")
+            self.assertEqual(listed(), [str(clip.pk)])
+            self.assertEqual(read(clip), 200)
+            self.assertEqual(read(upload), 403)
+            with self.settings(SANDBOX=False):
+                self.assertEqual(listed(), [])
+                self.assertEqual(read(clip), 403)
+            copy.suspended = True
+            copy.save()
+            self.assertEqual(read(clip), 403)
+            copy.suspended = False
+            copy.save()
+            source.videos.remove(clip)
+            self.assertEqual(listed(), [])
+            self.assertEqual(read(clip), 403)

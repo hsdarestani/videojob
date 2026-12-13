@@ -15,6 +15,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import Throttled
+from .video_access import visible_job_clip
 from .models import User, Company, Membership, Profile, Job, Device
 
 
@@ -31,6 +32,11 @@ def demo(request):
         raise Http404()
     device = request.data.get("device") is True
     key = request.session.get("pair")
+    # A role switch renews the session but clean_demo expires both users
+    # by creation time. An orphaned cookie must start a fresh isolated pair.
+    if not device and key and not request.user.is_authenticated:
+        request.session.flush()
+        key = None
     if device:
         # Never bind native sessions to an old browser cookie. Only an
         # authenticated sandbox device can switch roles within its own pair.
@@ -65,12 +71,16 @@ def demo(request):
                         name=original.company.name, approved=True, sandbox=key
                     )
                     Membership.objects.create(company=c, user=u, owner=True)
-                    videos = list(original.videos.all())
+                    videos = [a for a in original.videos.select_related("owner__profile")
+                              if visible_job_clip(a, key)]
                     original.pk = None
                     original.company = c
                     original.save()
                     original.videos.set(videos)
-    u = User.objects.get(profile__sandbox=key, profile__role=role)
+    try:
+        u = User.objects.get(profile__sandbox=key, profile__role=role, is_active=True)
+    except User.DoesNotExist:
+        raise Http404()
     if device:
         secret = token_urlsafe(40)
         Device.objects.create(user=u, digest=digest(secret.encode()))

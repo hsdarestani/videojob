@@ -52,3 +52,24 @@ class DeviceDemo(TestCase):
         Device.objects.update(created=now() - timedelta(days=2))
         self.client.credentials(HTTP_AUTHORIZATION="Bearer " + second)
         self.assertEqual(self.client.get("/api/me/").status_code, 403)
+
+    @override_settings(SANDBOX=True)
+    def test_browser_can_restart_after_pair_cleanup(self):
+        from django.core.management import call_command
+
+        def enter(role):
+            csrf = self.client.get("/api/csrf/").json()["csrf"]
+            return self.client.post("/api/demo/", {"role": role}, format="json",
+                                    HTTP_X_CSRFTOKEN=csrf)
+
+        self.assertEqual(enter("candidate").status_code, 200)
+        previous = self.client.session["pair"]
+        Profile.objects.filter(sandbox=previous).update(created=now() - timedelta(hours=4))
+        call_command("clean_demo")
+        self.client.raise_request_exception = False
+        for role in ["employer", "candidate"]:
+            response = enter(role)
+            self.assertEqual((response.status_code, response["Content-Type"]),
+                             (200, "application/json"))
+            self.assertEqual(self.client.get("/api/me/").json()["role"], role)
+            self.assertNotEqual(self.client.session["pair"], previous)

@@ -53,7 +53,7 @@ def health(request):
 
 
 def csrf(request):
-    return JsonResponse({"csrf": get_token(request)})
+    return JsonResponse({"csrf": get_token(request)}, headers={"Cache-Control": "private, no-store"})
 
 
 def require(condition):

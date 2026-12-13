@@ -328,7 +328,9 @@ function Workspace() {
     } catch (err) {
       const code = err instanceof RequestFailure ? err.status : 0;
       Alert.alert(
-        code === 409
+        code >= 500
+          ? t("VideoJob ist nicht erreichbar. Bitte erneut versuchen.", "Unable to reach VideoJob. Please try again.")
+          : code === 409
           ? t("Konflikt. Bitte aktualisieren.", "Conflict. Please refresh.")
           : code === 403
             ? t("Zugriff verweigert", "Access denied")

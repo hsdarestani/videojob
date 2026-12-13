@@ -384,3 +384,15 @@ test("salary comparisons preserve the exact comparable pay dimensions",()=>{
  assert.equal(salaryComparisonPath({...job,currency:"USD"}),null);
  assert.equal(salaryComparisonPath({...job,period:""}),null);
 });
+
+test("HTML at the CSRF endpoint blocks the write without exposing markup", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calls.push(url);
+    return new Response("<!doctype html>", {headers: {"Content-Type": "text/html"}});
+  });
+  const api = client("https://example.test/api/");
+  await assert.rejects(api("demo/", {device:true}), {status:502});
+  assert.deepEqual(calls, ["https://example.test/api/csrf/"]);
+  await assert.rejects(api("me/"), {status:502});
+});

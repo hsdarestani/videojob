@@ -1,4 +1,5 @@
 from rest_framework import serializers as s
+from .video_access import visible_job_clip
 from .models import Company, Profile, Job, Asset, Application, Communication
 
 
@@ -150,9 +151,7 @@ class Vacancy(s.ModelSerializer):
         data = super().to_representation(instance)
         # Membership, readiness and approval remain authoritative; order alone grants no access.
         allowed = {str(a.pk) for a in instance.videos.all()
-                   if a.kind == "job" and a.approved and a.state == "ready"
-                   and a.owner.is_active and getattr(a.owner, "profile", None) is not None and a.owner.profile.adult
-                   and a.owner.profile.sandbox == instance.company.sandbox}
+                   if visible_job_clip(a, instance.company.sandbox)}
         attached = {str(pk) for pk in data["videos"]} & allowed
         order = list(dict.fromkeys(str(pk) for pk in instance.video_order if str(pk) in attached))
         data["videos"] = order + sorted(attached - set(order))
