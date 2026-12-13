@@ -18,6 +18,7 @@ export type Profile = {
 };
 export type Company = {
   owner?: boolean;
+  logo?: string | null;
   benefits: string[];
   id: number;
   name: string;
@@ -54,6 +55,7 @@ export type Application = {
   message: string;
   answers: string[];
   documents: string[];
+  photo?: string | null;
   history: { status: string; at: string }[];
 };
 export type Message = {

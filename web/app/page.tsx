@@ -1,4 +1,5 @@
 "use client";
+import { Federation } from "./Federation";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -213,7 +214,7 @@ export default function Home() {
         share_identity: !!d.identity,
         message: d.message || "",
         answers: job.questions.map((_, i) => d["q" + i]),
-        documents: d.cv ? [d.cv] : [],
+        documents: [d.cv, d.photo, d.certificate].filter(Boolean),
       });
       confirm(false);
       show(false);
@@ -298,16 +299,28 @@ export default function Home() {
       location.reload();
     });
   function upload(kind: string) {
+    const image = kind === "photo" || kind === "logo";
     if (sandbox) return null;
     return (
       <div className="stack">
         <label>
           {kind === "job"
             ? t("Jobvideo · bis 3 Min.", "Job clip · up to 3 min")
-            : kind.toUpperCase()}
+            : image
+              ? (kind === "photo" ? t("Profilfoto", "Profile photo") : "Logo") +
+                " · JPEG / PNG · 4 MiB"
+              : kind === "certificate"
+                ? t("Zeugnis", "Certificate")
+                : kind.toUpperCase()}
           <input
             type="file"
-            accept={kind === "job" ? "video/*" : "application/pdf"}
+            accept={
+              image
+                ? "image/jpeg,image/png"
+                : kind === "job"
+                  ? "video/*"
+                  : "application/pdf"
+            }
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file)
@@ -325,7 +338,54 @@ export default function Home() {
           .filter((a) => a.kind === kind)
           .map((a) => (
             <div key={a.id}>
-              {a.id.slice(0, 6)} · {a.state}{" "}
+              {image && a.state === "ready" && (
+                <img
+                  alt={kind}
+                  src={"/api/assets/" + a.id + "/image.jpg"}
+                  width={80}
+                />
+              )}
+              {a.id.slice(0, 6)} · {a.state}
+              {a.approved && (
+                <button
+                  onClick={() =>
+                    run(async () => {
+                      await api("assets/" + a.id + "/approve/", {
+                        consent: false,
+                      });
+                      await files();
+                      if (kind === "logo")
+                        setCompanies(await api<Company[]>("companies/"));
+                    })
+                  }
+                >
+                  {t("Widerrufen", "Revoke")}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      t(
+                        "Datei endgültig löschen?",
+                        "Delete this file permanently?",
+                      ),
+                    )
+                  )
+                    run(async () => {
+                      await api(
+                        "assets/" + a.id + "/approve/",
+                        undefined,
+                        "DELETE",
+                      );
+                      await files();
+                      if (kind === "logo")
+                        setCompanies(await api<Company[]>("companies/"));
+                    });
+                }}
+              >
+                {t("Löschen", "Delete")}
+              </button>{" "}
               {a.state === "ready" && !a.approved && (
                 <button
                   onClick={() =>
@@ -472,6 +532,7 @@ export default function Home() {
                     <ArrowUpRight />
                   </button>
                 </form>
+                {!register && <Federation en={en} login={refresh} />}
                 <Mailbox
                   en={en}
                   local={() => allowLocal(true)}
@@ -743,6 +804,17 @@ export default function Home() {
                             <FolderPlus />
                           </button>
                         </form>
+                        {job.organization.logo && (
+                          <img
+                            width={72}
+                            alt={job.organization.name}
+                            src={
+                              "/api/assets/" +
+                              job.organization.logo +
+                              "/image.jpg"
+                            }
+                          />
+                        )}
                         <p>{job.organization.description}</p>
                         <p>{job.organization.benefits.join(" · ")}</p>
                         <button
@@ -893,6 +965,29 @@ export default function Home() {
                           "Message (optional)",
                         )}
                       />
+                      {["photo", "certificate"].map((kind) => {
+                        const choices = assets.filter(
+                          (a) => a.kind === kind && a.approved,
+                        );
+                        if (!choices.length) return null;
+                        return (
+                          <label key={kind}>
+                            {kind === "photo"
+                              ? t("Profilfoto teilen", "Share profile photo")
+                              : t("Zeugnis teilen", "Share certificate")}
+                            <select name={kind}>
+                              <option value="">
+                                {t("Nicht teilen", "Do not share")}
+                              </option>
+                              {choices.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.id.slice(0, 6)}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        );
+                      })}
                       <select name="cv" aria-label="CV">
                         <option value="">
                           {t("Ohne Anhang", "No attachment")}
@@ -1027,6 +1122,9 @@ export default function Home() {
                     <CompanyEditor
                       key={c.id}
                       company={c}
+                      logos={assets
+                        .filter((a) => a.kind === "logo" && a.approved)
+                        .map((a) => a.id)}
                       en={en}
                       refresh={(result) =>
                         setCompanies((previous) =>
@@ -1058,6 +1156,7 @@ export default function Home() {
                       {t("Prüfung beantragen", "Request review")}
                     </button>
                   </form>
+                  {upload("logo")}
                   {upload("job")}
                 </>
               ) : (
@@ -1156,7 +1255,9 @@ export default function Home() {
                       {t("Speichern", "Save profile")}
                     </button>
                   </form>
+                  {upload("photo")}
                   {upload("cv")}
+                  {upload("certificate")}
                   <button
                     onClick={() => {
                       if (

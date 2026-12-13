@@ -1,3 +1,5 @@
+from jobs import federation
+from jobs import ats_bridge
 from jobs import ats
 from jobs import identity, accounts, community
 from jobs import insights
@@ -17,6 +19,8 @@ urlpatterns = (
     + hiring_urls.urlpatterns
     + billing.urlpatterns
     + [
+        path("api/applications/<int:pk>/review-tools/", ats_bridge.review),
+        path("api/companies/<int:pk>/ats/", ats_bridge.connector),
         path("api/applications/<int:pk>/collaboration/", ats.collaboration),
         path("api/jobs/<int:pk>/costs/", ats.costs),
         path("api/privacy/", accounts.privacy),
@@ -45,6 +49,7 @@ urlpatterns = (
         path("api/demo/", demo),
         path("api/health/", v.health),
         path("api/csrf/", v.csrf),
+        path("api/identity/fixture/", federation.federation),
         path("api/identity/options/", identity.options),
         path("api/identity/request/", identity.request_link),
         path("api/identity/complete/", identity.complete),

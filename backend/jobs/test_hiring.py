@@ -229,3 +229,50 @@ class HiringTests(TestCase):
         self.assertEqual(self.c.get("/api/me/").data["availability"], "unavailable")
         self.assertNotIn(b"Private", self.e.get(self.endpoint).content)
         self.assertNotIn(b"Private", self.e.get("/api/export/").content)
+
+    @override_settings(DEV=True)
+    def test_push_optout_invalid_and_replay(self):
+        from .reminder_delivery import dispatch
+        from unittest.mock import Mock
+        endpoint = "/api/hiring/destination/"
+        reminders = "/api/hiring/reminders/"
+        proposal = self.proposal(self.e)
+        self.c.post(self.msg, {"accept": proposal})
+        self.assertEqual(self.c.get(reminders).data["push"]["receipts"], 0)
+        self.c.post(endpoint, {"action": "enable"})
+        for _ in range(2):
+            self.assertEqual(self.c.get(reminders).data["push"]["receipts"], 1)
+        self.assertFalse(self.e.get(endpoint).data["enabled"])
+        self.c.post(endpoint, {"action": "disable"})
+        provider = Mock()
+        dispatch(self.app.candidate, provider)
+        provider.deliver.assert_not_called()
+        self.c.post(endpoint, {"action": "enable"})
+        provider.deliver.return_value = "invalid"
+        for _ in range(2):
+            dispatch(self.app.candidate, provider)
+        provider.deliver.assert_called_once()
+        self.assertTrue(self.c.get(endpoint).data["invalid"])
+        self.c.post(endpoint, {"action": "enable"})
+        self.c.patch(reminders, {"enabled": False}, format="json")
+        self.assertEqual(self.c.get(reminders).data["push"]["receipts"], 0)
+        self.e.post(self.msg, {"cancel": proposal})
+        self.c.patch(reminders, {"enabled": True}, format="json")
+        self.assertEqual(self.c.get(reminders).data["push"]["receipts"], 0)
+
+    @override_settings(DEV=False, SANDBOX=False)
+    def test_push_live_disabled(self):
+        self.assertEqual(self.c.post("/api/hiring/destination/", {"action":"enable"}).status_code, 403)
+
+    def test_bilateral_rescheduling(self):
+        for kind in ("phone", "video", "onsite"):
+            for proposer, responder in ((self.e,self.c),(self.c,self.e)):
+                data = {"kind":"interview","meeting":kind,"text":"Synthetic",
+                        "starts":self.start.isoformat(),"minutes":30}
+                key = proposer.post(self.msg,data,format="json").data["id"]
+                self.assertEqual(responder.post(self.msg,{"accept":key}).status_code,200)
+                for client in (self.e,self.c):
+                    self.assertEqual([x["meeting"] for x in client.get("/api/calendar/").data],[kind])
+                    self.assertEqual([x["id"] for x in client.get("/api/hiring/reminders/").data["due"]],[key])
+                self.assertEqual(proposer.post(self.msg,{"cancel":key}).status_code,200)
+                self.start += timedelta(hours=1)

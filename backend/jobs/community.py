@@ -12,7 +12,7 @@ from rest_framework import serializers as s
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from .accounts import field, number, current
-from .discovery import available, feed
+from .discovery import available, feed, popular_employers
 from .models import (
     Company,
     Profile,
@@ -224,8 +224,8 @@ def network(r):
                 )
                 .exclude(application__candidate=p.user)
                 .order_by("expires")
-                .values("title", "expires")[:50]
-            ),
+                .values("id", "title", "expires")[:50]
+            ) if current(p, "deadlines") else [],
             "daily": (
                 [
                     {"title": j["title"], "id": j["id"], "city": j["city"]}
@@ -234,12 +234,7 @@ def network(r):
                 if daily
                 else []
             ),
-            "popular": list(
-                companies.annotate(fans=Count("followers"))
-                .filter(fans__gt=0)
-                .order_by("-fans", "pk")
-                .values("name", "fans")[:5]
-            ),
+            "popular": popular_employers(p),
         }
     )
 

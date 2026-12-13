@@ -4,6 +4,7 @@ import { api, Company, Profile } from "./api";
 
 type Statement = {
   available: boolean;
+  subscription: string | null;
   until: string | null;
   invoices: { invoice: string; hosted: string }[];
 };
@@ -23,9 +24,7 @@ export function Billing({
   const employer = me.role === "employer";
   if (employer && !company) return null;
   const path = "billing/" + (employer ? "?company=" + company.id : "");
-  return (
-    <StatementView key={path} path={path} en={en}>
-      {employer && (
+  const selector = employer && (
         <label>
           {en ? "Company" : "Unternehmen"}
           <select
@@ -39,20 +38,25 @@ export function Billing({
             ))}
           </select>
         </label>
-      )}
-    </StatementView>
+      );
+  return (
+    <div key={path}>
+      <PostingPlan path={path} en={en} selector={selector} />
+      <StatementView path={path} en={en} selector={selector} />
+    </div>
   );
 }
 
 function StatementView({
+  selector,
   path,
   en,
-  children,
 }: {
+  selector: React.ReactNode;
   path: string;
   en: boolean;
-  children: React.ReactNode;
 }) {
+  const [pending, mark] = useState(false);
   const [statement, show] = useState<Statement>();
   const [busy, wait] = useState(false);
   const [failed, fail] = useState(false);
@@ -86,12 +90,21 @@ function StatementView({
         {en ? "Subscriptions & invoices · Test" : "Abos & Rechnungen · Test"}
       </summary>
       <div className="stack">
-        {children}
+        {selector}
         {statement.until ? (
-          <p>
+          <div>
             {en ? "Paid through " : "Bezahlt bis "}
             {new Date(statement.until).toLocaleString(en ? "en-GB" : "de-DE")}
-          </p>
+            <button type="button" disabled={busy || pending} onClick={async () => {
+              if (!window.confirm(en ? "Cancel this test subscription immediately?" : "Dieses Testabo sofort kündigen?")) return;
+              wait(true); fail(false);
+              try {
+                await api(path, { action: "cancel", subscription: statement.subscription, consent: true });
+                mark(true);
+              } catch { fail(true); }
+              finally { wait(false); }
+            }}>{pending ? (en ? "Cancellation requested" : "Kündigung angefragt") : (en ? "Cancel subscription" : "Abo kündigen")}</button>
+          </div>
         ) : (
           statement.available && (
             <>
@@ -110,7 +123,7 @@ function StatementView({
         )}
         {failed && (
           <p role="alert">
-            {en ? "Checkout unavailable." : "Checkout nicht verfügbar."}
+            {en ? "Billing request failed." : "Abrechnungsanfrage fehlgeschlagen."}
           </p>
         )}
         <h3>{en ? "Invoices" : "Rechnungen"}</h3>
@@ -129,4 +142,49 @@ function StatementView({
       </div>
     </details>
   );
+}
+
+type Plan = { tier: "basic" | "employer"; basic: number; contract: number; credits: number; purchase: boolean };
+
+function PostingPlan({ path, en, selector }: { path: string; en: boolean; selector: React.ReactNode }) {
+  const [attempt, retry] = useState("");
+  const [plan, show] = useState<Plan>();
+  const [code, setCode] = useState("");
+  const [busy, wait] = useState(false);
+  const [failed, fail] = useState(false);
+  const endpoint = path.replace("billing/", "plan/");
+  useEffect(() => {
+    let mounted = true;
+    api<Plan>(endpoint).then(result => { if (mounted) show(result); }).catch(() => {});
+    return () => { mounted = false; };
+  }, [endpoint]);
+  if (!plan) return null;
+  if (plan.tier === "basic")
+    return <p>{en ? "Free basic access" : "Kostenloser Basiszugang"}</p>;
+  return <section className="stack">
+    {selector}
+    <strong>{en ? "Available postings · Test" : "Verfügbare Anzeigen · Test"}</strong>
+    <p>{en ? "Free" : "Kostenlos"} {plan.basic} · {en ? "Contract" : "Vertrag"} {plan.contract} · {en ? "Credits" : "Guthaben"} {plan.credits}</p>
+    {plan.purchase && <button type="button" disabled={busy} onClick={async () => {
+      const key = attempt || crypto.randomUUID();
+      retry(key); wait(true); fail(false);
+      try {
+        const { url } = await api<{url: string}>(endpoint.replace("plan/", "plan/buy/"), {consent:true, attempt:key});
+        if (!url.startsWith("https://checkout.stripe.com/")) throw Error();
+        window.location.assign(url);
+      } catch { fail(true); wait(false); }
+    }}>{en ? "One posting · Review price in Stripe test checkout" : "Eine Anzeige · Preis im Stripe-Test-Checkout prüfen"}</button>}
+    <label>{en ? "Voucher for one posting" : "Gutschein für eine Anzeige"}
+      <input maxLength={64} value={code} onChange={event => setCode(event.target.value)} />
+    </label>
+    <button type="button" disabled={busy || !code.trim()} onClick={async () => {
+      wait(true); fail(false);
+      try {
+        show(await api<Plan>(endpoint, {code}));
+        setCode("");
+      } catch { fail(true); }
+      finally { wait(false); }
+    }}>{en ? "Redeem" : "Einlösen"}</button>
+    {failed && <p role="alert">{en ? "Request failed." : "Anfrage fehlgeschlagen."}</p>}
+  </section>;
 }

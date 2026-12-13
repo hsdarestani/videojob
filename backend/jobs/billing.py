@@ -44,24 +44,44 @@ def billing(r):
             invoices = BillingEvent.objects.filter(subscription__in=orders, invoice__isnull=False)
             return Response({
                 "available": available,
+                "subscription": str(active.pk) if active else None,
                 "until": active.paid_until if active else None,
                 "invoices": list(invoices.order_by("-created").values("invoice", "hosted")[:50]),
             })
-        require(available and r.data.get("consent") is True)
-        if orders.filter(ended=False, provider_ref__isnull=False).exists():
-            return Response({"detail": "subscription_exists"}, status=409)
-        order = orders.filter(ended=False, created__gt=now()-timedelta(days=1)).first()
-        if order and order.price != price:
-            return Response({"detail": "checkout_pending"}, status=409)
-        if not order:
-            order = Subscription.objects.create(**scope, price=price)
-            audit(r.user, "billing.checkout", order.pk)
+        if r.data.get("action") == "cancel":
+            require(active and active.provider_ref and r.data.get("consent") is True
+                    and str(active.pk) == r.data.get("subscription"))
+            audit(r.user, "billing.cancel_requested", active.pk)
+        else:
+            require(available and r.data.get("consent") is True)
+            if orders.filter(ended=False, provider_ref__isnull=False).exists():
+                return Response({"detail": "subscription_exists"}, status=409)
+            order = orders.filter(ended=False, created__gt=now()-timedelta(days=1)).first()
+            if order and order.price != price:
+                return Response({"detail": "checkout_pending"}, status=409)
+            if not order:
+                order = Subscription.objects.create(**scope, price=price)
+                audit(r.user, "billing.checkout", order.pk)
+    if r.data.get("action") == "cancel":
+        return cancel(active)
     try:
         url = StripeTest().checkout(account=str(order.pk), approved_price_id=order.price,
                                     idempotency_key=str(order.pk))
     except (ValueError, KeyError, TypeError, OSError, HTTPException, AttributeError):
         return Response({"detail": "checkout_unavailable"}, status=503)
     return Response({"url": url})
+
+
+def cancel(active):
+    try:
+        ref = reference(active.provider_ref, "sub")
+        result = StripeTest().request("DELETE", "/v1/subscriptions/" + ref)
+        if result["livemode"] is not False or result["id"] != ref or result["status"] != "canceled":
+            raise ValueError()
+    except (ValueError, KeyError, TypeError, OSError, HTTPException, AttributeError):
+        return Response({"detail": "cancellation_unavailable"}, status=503)
+    # Access changes only on a verified deletion event.
+    return Response({"pending": True}, status=202)
 
 
 def reference(value, prefix):
@@ -73,6 +93,11 @@ def reference(value, prefix):
 @transaction.atomic
 def apply_event(event):
     kind = event["type"]
+    if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
+        obj = event["data"]["object"]
+        if obj.get("payment_status") == "paid":
+            paid_posting(obj)
+        return
     if kind not in ("customer.subscription.deleted", "invoice.paid"):
         return
     obj = event["data"]["object"]
@@ -129,7 +154,11 @@ def webhook(r):
     return Response(status=204)
 
 
+from .entitlements import plan, buy_posting, paid_posting
+
 urlpatterns = [
+    path("api/plan/buy/", buy_posting),
+    path("api/plan/", plan),
     path("api/billing/", billing),
     path("api/billing/webhook/", webhook),
 ]

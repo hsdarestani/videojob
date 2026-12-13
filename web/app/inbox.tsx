@@ -202,6 +202,13 @@ export function Inbox({
                 reload={inbox}
               />
             )}
+            {a.photo && (
+              <img
+                width={96}
+                src={"/api/assets/" + a.photo + "/image.jpg"}
+                alt={t("Profilfoto", "Profile photo")}
+              />
+            )}
             {a.documents.map((id) => (
               <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
                 PDF

@@ -268,6 +268,12 @@ export function meetingProposal(
 }
 export function feedPath(filters: Record<string, string>, offset = 0) {
   const { mode, lat, lon, radius, ...other } = filters;
+  if (!other.salary?.trim()) {
+    delete other.currency;
+    delete other.period;
+  } else if (!/^\d+$/.test(other.salary.trim()) ||
+    !["EUR","CHF"].includes(other.currency) ||
+    !["hour","month","year"].includes(other.period)) return null;
   const coordinates =
     mode === "nearby" ? { lat, lon, radius: radius || "30" } : {};
   if (
@@ -289,4 +295,31 @@ export function feedPath(filters: Record<string, string>, offset = 0) {
       string
     >)
   );
+}
+
+// An anonymous profile always takes the review path. A private profile also
+// requires confirmation before sharing a snapshot outside its visibility.
+export function instantApplication(p: Profile, j: Job) {
+  if (
+    p.role !== "candidate" || !p.adult || p.visibility !== "visible" ||
+    p.preferences.instant !== true || !p.city.trim() ||
+    !p.profession.trim() || j.questions.length
+  ) return null;
+  return submission(false, [], [], "", [], []);
+}
+
+export function clipQueue(items: Job[], index: number) {
+  return items.slice(index, index + 2)
+    .map((job, i) => ({ job: job.id, id: job.videos[0], active: i === 0 }))
+    .filter((entry) => Boolean(entry.id));
+}
+
+export function appendJobs(items: Job[], rows: Job[], index: number) {
+  const seen = new Set(items.map(j => j.id));
+  const fresh = rows.filter(j => !seen.has(j.id) && seen.add(j.id));
+  return {
+    items: [...items, ...fresh],
+    index: fresh.length ? items.length : index,
+    more: rows.length === 25 && fresh.length > 0,
+  };
 }

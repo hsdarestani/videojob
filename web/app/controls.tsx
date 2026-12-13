@@ -6,6 +6,42 @@ export function SearchFields({
   publish = false,
 }: Props & { publish?: boolean }) {
   const t = (de: string, eng: string) => (en ? eng : de);
+  const [salary, setSalary] = useState(false);
+  const [locating, locate] = useState(false);
+  const [message, notify] = useState("");
+  function position(form: HTMLFormElement) {
+    const fail = () => {
+      locate(false);
+      notify(
+        t(
+          "Standort nicht verfügbar. Koordinaten manuell eingeben.",
+          "Location unavailable. Enter coordinates manually.",
+        ),
+      );
+    };
+    if (!navigator.geolocation) return fail();
+    locate(true);
+    notify("");
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        if (!form.isConnected) return;
+        const field = (name: string) =>
+          form.elements.namedItem(name) as HTMLInputElement;
+        field("lat").value = coords.latitude.toFixed(2);
+        field("lon").value = coords.longitude.toFixed(2);
+        field("radius").value ||= "30";
+        locate(false);
+        notify(
+          t(
+            "Gerundete Koordinaten prüfen und Suche starten.",
+            "Review the rounded coordinates and start your search.",
+          ),
+        );
+      },
+      fail,
+      { timeout: 10000, enableHighAccuracy: false },
+    );
+  }
   return (
     <details className="advanced">
       <summary>
@@ -50,11 +86,16 @@ export function SearchFields({
             </label>
             <label>
               {t("Brutto ab", "Minimum gross")}
-              <input type="number" min={0} name="salary" />
+              <input
+                type="number"
+                min={0}
+                name="salary"
+                onChange={(e) => setSalary(!!e.target.value)}
+              />
             </label>
             <label>
               {t("Währung", "Currency")}
-              <select name="currency">
+              <select name="currency" required={salary}>
                 <option value="">EUR / CHF</option>
                 <option>EUR</option>
                 <option>CHF</option>
@@ -64,7 +105,7 @@ export function SearchFields({
         )}
         <label>
           {t("Zeitraum", "Pay period")}
-          <select name="period">
+          <select name="period" required={salary}>
             {!publish && <option value="">—</option>}
             <option value="year">{t("Jahr", "Year")}</option>
             <option value="month">{t("Monat", "Month")}</option>
@@ -126,6 +167,24 @@ export function SearchFields({
               {t("Dritte Frage", "Third question")}
               <input name="q3" />
             </label>
+          </>
+        )}
+        {!publish && (
+          <>
+            <button
+              type="button"
+              disabled={locating}
+              onClick={(e) => position(e.currentTarget.form!)}
+            >
+              {t("Ungefähren Standort einsetzen", "Use approximate location")}
+            </button>
+            <small role="status">
+              {message ||
+                t(
+                  "Erst die Suche sendet gerundete Koordinaten an VideoJob.",
+                  "Only submitting the search sends rounded coordinates to VideoJob.",
+                )}
+            </small>
           </>
         )}
         <label>

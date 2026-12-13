@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.db.models import Q, Count, Case, When, IntegerField, F, Value
 from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest
 from django.utils.timezone import now
@@ -16,6 +18,27 @@ def available(p):
         )
         .filter(Q(expires__isnull=True) | Q(expires__gt=now()))
         .exclude(company__in=p.blocked.all())
+    )
+
+
+def trending_likes(p):
+    # Shared 7-day window for both charts. Keep private counts out of rankings.
+    return Signal.objects.filter(
+        kind="like", created__gte=now() - timedelta(days=7), created__lte=now(),
+        job__public_likes=True, profile__user__is_active=True,
+        profile__role="candidate", profile__sandbox=p.sandbox,
+    )
+
+
+def popular_employers(p):
+    eligible = available(p).exclude(application__candidate=p.user).exclude(
+        id__in=Signal.objects.filter(profile=p, kind="skip").values("job")
+    )
+    return list(
+        trending_likes(p).filter(job__in=eligible)
+        .values(id_company=F("job__company_id"), name=F("job__company__name"))
+        .annotate(fans=Count("profile", distinct=True))
+        .order_by("-fans", "id_company")[:5]
     )
 
 
@@ -75,6 +98,14 @@ def feed(p, params, *, digest_day=None):
                 output_field=BooleanField(),
             )
         )
+    if params.get("salary"):
+        # Never compare unlike gross amounts or infer a currency from geography.
+        if params.get("period") not in {"hour", "month", "year"} or params.get(
+            "currency"
+        ) not in {"EUR", "CHF"}:
+            return []
+        if not params["salary"].isascii() or not params["salary"].isdigit():
+            raise ValidationError("Invalid gross salary")
     try:
         for k, key in [
             ("salary", "salary__gte"),
@@ -100,7 +131,7 @@ def feed(p, params, *, digest_day=None):
                 .annotate(
                     distance=6371 * ACos(Least(Value(1.0), Greatest(Value(-1.0), c)))
                 )
-                .filter(distance__lte=radius)
+                .filter(distance__lte=radius + 1e-6)  # 1 mm roundoff at boundary
             )
         offset = max(0, int(params.get("offset", 0)))
     except (ValueError, KeyError, OverflowError):
@@ -145,7 +176,12 @@ def feed(p, params, *, digest_day=None):
         .select_related("company")
         .prefetch_related("videos")
     )
-    order = {"trending": ["-likes"], "latest": []}.get(mode, ["-score"])
+    order = [] if mode == "latest" else ["-score"]
+    if mode == "trending":
+        q = q.annotate(
+            recent=Count("signal", filter=Q(signal__in=trending_likes(p)))
+        )
+        order = ["-recent"]
     if mode == "nearby" and radius_search:
         order = ["distance", "-score"]
     limit = 25

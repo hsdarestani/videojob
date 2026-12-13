@@ -42,4 +42,21 @@ test("nearby cities, salary and occupation map layers open the selected vacancy"
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(
     "Product Designer",
   );
+  await page.context().setGeolocation({ latitude: 47.3811, longitude: 8.5422 });
+  await page.context().grantPermissions(["geolocation"]);
+  await click("Suche");
+  await page.getByText("Weitere Filter").click();
+  await click("Ungefähren Standort einsetzen");
+  await expect(page.getByLabel("Breitengrad")).toHaveValue("47.38");
+  await expect(page.getByLabel("Längengrad")).toHaveValue("8.54");
+  await page.getByLabel("Brutto ab").fill("91000");
+  await page.getByLabel("Währung").selectOption("CHF");
+  await page.getByLabel("Zeitraum").selectOption("year");
+  const filtered = page.waitForResponse((r) =>
+    r.url().includes("salary=91000"),
+  );
+  await click("Suchen");
+  expect(
+    (await (await filtered).json()).map((j: { title: string }) => j.title),
+  ).toEqual(["Product Designer"]);
 });

@@ -1,3 +1,4 @@
+import { Federation } from "./Federation";
 import { useState } from "react";
 import { api, Profile, Company } from "./api";
 
@@ -11,6 +12,7 @@ type Props = {
 type Privacy = {
   adult: boolean;
   daily: boolean;
+  deadlines: boolean;
   visits: boolean;
   devices: number;
   blocked: Company[];
@@ -58,6 +60,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
   }
   return (
     <>
+      {candidate && !sandbox && <Federation en={en} />}
       {candidate && (
         <details
           className="hub"
@@ -173,7 +176,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
             </p>
             {candidate &&
               privacy.adult &&
-              (["daily", "visits"] as const).map((action) => (
+              (["daily", "visits", "deadlines"] as const).map((action) => (
                 <label key={action}>
                   <input
                     type="checkbox"
@@ -186,10 +189,15 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
                   />
                   {action === "daily"
                     ? t("Tägliche Empfehlungen", "Daily recommendations")
-                    : t(
-                        "Profilbesuche erfassen (Ausschalten löscht den Verlauf)",
-                        "Record profile visits (turning off clears history)",
-                      )}
+                    : action === "deadlines"
+                      ? t(
+                          "Bewerbungsfristen in der Community anzeigen (nächste 7 Tage)",
+                          "Show saved job deadlines in Community (next 7 days)",
+                        )
+                      : t(
+                          "Profilbesuche erfassen (Ausschalten löscht den Verlauf)",
+                          "Record profile visits (turning off clears history)",
+                        )}
                 </label>
               ))}
             {privacy.blocked.map((c) => (

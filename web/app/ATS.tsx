@@ -1,3 +1,4 @@
+import { ReviewTools } from "./ReviewTools";
 import { useEffect, useState } from "react";
 import { api, Application, Job } from "./api";
 
@@ -266,6 +267,11 @@ export function ATS({
               {t("Dokument öffnen", "Open document")}
             </a>
           )}
+          <ReviewTools
+            key={application.status}
+            en={en}
+            application={application}
+          />
           <Review key={path} path={path} en={en} />
           <Templates en={en} application={application} />
         </>

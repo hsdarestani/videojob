@@ -29,3 +29,38 @@ class BillingEvent(Record):
     amount_minor = m.PositiveBigIntegerField(null=True)
     currency = m.CharField(max_length=3, blank=True)
     hosted = m.URLField(max_length=2048, blank=True)
+
+
+class PostingPackage(Record):
+    company = m.OneToOneField(Company, m.CASCADE)
+    contract = m.CharField(max_length=100)
+    extra = m.PositiveIntegerField()
+    expires = m.DateTimeField()
+    approved = m.BooleanField(default=False)
+
+
+class Voucher(Record):
+    code = m.CharField(max_length=64, unique=True)
+    capacity = m.PositiveIntegerField()
+    redeemed = m.PositiveIntegerField(default=0, editable=False)
+    expires = m.DateTimeField()
+    enabled = m.BooleanField(default=False)
+
+
+class PostingCredit(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    voucher = m.ForeignKey(Voucher, m.PROTECT, null=True)
+    payment = m.CharField(max_length=128, unique=True, null=True)
+    job = m.OneToOneField("jobs.Job", m.SET_NULL, null=True)
+    spent = m.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            m.UniqueConstraint(fields=["company", "voucher"], name="one_voucher_per_company")
+        ]
+
+
+class PostingUse(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    job = m.OneToOneField("jobs.Job", m.SET_NULL, null=True)
+    source = m.CharField(max_length=20)

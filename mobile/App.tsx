@@ -7,6 +7,8 @@ import {
   StyleSheet,
   PanResponder,
   Alert,
+  AppState,
+  Share,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +22,9 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import {
   client,
+  instantApplication,
+  clipQueue,
+  appendJobs,
   normalizeRoot,
   RequestFailure,
   Job,
@@ -42,7 +47,7 @@ const root = normalizeRoot(
 const sandbox =
   root === "https://videojob.smarbiz.sbs/api/" ||
   process.env.EXPO_PUBLIC_SANDBOX === "1";
-function Clip({ id, token }: { id: string; token: string }) {
+function Clip({ id, token, active }: { id: string; token: string; active: boolean }) {
   const player = useVideoPlayer(
     {
       uri: root + "assets/" + id + "/index.m3u8",
@@ -51,9 +56,27 @@ function Clip({ id, token }: { id: string; token: string }) {
     },
     (p) => {
       p.loop = true;
-      p.play();
+      p.staysActiveInBackground = false;
     },
   );
+  useEffect(() => {
+    if (!active) { player.pause(); return; }
+    if (AppState.currentState === "active") player.play();
+    let resume = AppState.currentState !== "active";
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") {
+        resume ||= player.playing;
+        player.pause();
+      } else if (resume) {
+        resume = false;
+        player.play();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [active, player]);
+  if (!active) return null;
   return (
     <VideoView
       style={StyleSheet.absoluteFill}
@@ -62,6 +85,14 @@ function Clip({ id, token }: { id: string; token: string }) {
       nativeControls
     />
   );
+}
+function VideoPreview({ id, token }: { id: string; token: string }) {
+  const player = useVideoPlayer({
+    uri: root + "assets/" + id + "/index.m3u8",
+    headers: { Authorization: "Bearer " + token },
+    contentType: "hls",
+  });
+  return <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="contain" nativeControls />;
 }
 function Button({ label, action }: { label: string; action: () => void }) {
   return (
@@ -74,7 +105,7 @@ function Button({ label, action }: { label: string; action: () => void }) {
     </Pressable>
   );
 }
-type Screen = "feed" | "search" | "apply" | "profile" | "inbox" | "thread";
+type Screen = "details" | "feed" | "search" | "apply" | "profile" | "inbox" | "thread";
 const initialFilters: Record<string, string> = {
   mode: "for-you",
   q: "",
@@ -83,6 +114,8 @@ const initialFilters: Record<string, string> = {
   lon: "",
   radius: "30",
   salary: "",
+  currency: "EUR",
+  period: "month",
   remote: "",
   industry: "",
   benefit: "",
@@ -100,6 +133,7 @@ function Workspace() {
     [password, setPassword] = useState(""),
     [items, set] = useState<Job[]>([]),
     [index, move] = useState(0),
+    [preview, selectVideo] = useState(0),
     [busy, wait] = useState(false),
     [en, lang] = useState(false),
     [dark, theme] = useState(useColorScheme() !== "light"),
@@ -118,6 +152,7 @@ function Workspace() {
     [when, date] = useState(""),
     [minutes, duration] = useState("30"),
     [meeting, type] = useState("video"),
+    [instant, enableInstant] = useState(false),
     [skills, train] = useState(""),
     [city, locate] = useState(""),
     [profession, work] = useState(""),
@@ -147,6 +182,7 @@ function Workspace() {
     work("");
     locate("");
     train("");
+    enableInstant(false);
     show("private");
     date("");
   }
@@ -211,10 +247,10 @@ function Workspace() {
         t("Koordinaten und Radius prüfen", "Check coordinates and radius"),
       );
     const rows = await api<Job[]>(path);
-    const fresh = rows.filter((x) => !items.some((y) => y.id === x.id));
-    set(append ? [...items, ...fresh] : rows);
-    move(append && fresh.length ? items.length : 0);
-    canLoad(candidate && rows.length === 25 && (!append || fresh.length > 0));
+    const result = appendJobs(items, rows, index);
+    set(append ? result.items : rows);
+    move(append ? result.index : 0);
+    canLoad(candidate && (append ? result.more : rows.length === 25));
     filter(f);
     go("feed");
   }
@@ -224,7 +260,7 @@ function Workspace() {
     go("feed");
   }
   function act(action: string) {
-    if (!job || lock.current) return;
+    if (!job || lock.current || action === "stay") return;
     if (action === "next" || action === "previous") {
       if (action === "next" && index === items.length - 1 && more)
         return run(() => load(filters, true));
@@ -245,6 +281,13 @@ function Workspace() {
               "Adults only. Add profession and city to your profile.",
             ),
           );
+        const quick = instantApplication(profile, job);
+        if (quick && page === "feed") {
+          await api("jobs/" + job.id + "/apply/", quick);
+          remove();
+          Alert.alert(t("Gesendet", "Sent"));
+          return;
+        }
         files(safeDocuments(await api<Asset[]>("assets/")));
         choose([]);
         answer(job.questions.map(() => ""));
@@ -437,6 +480,29 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "details":
+        return (
+          <>
+            {txt(job.title, true)}
+            {txt([job.organization.name, job.city, job.country, job.industry].filter(Boolean).join(" · "))}
+            {txt(job.description)}
+            {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
+            {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
+            {job.organization.description && txt(job.organization.description)}
+            {job.videos[preview] && (
+              <View style={{ height: height * .48 }}>
+                <VideoPreview key={job.videos[preview]} id={job.videos[preview]} token={token} />
+              </View>
+            )}
+            {job.videos.length > 1 && row(...job.videos.map((id,i) =>
+              button((i === preview ? "✓ " : "") + "Video " + (i+1), () => selectVideo(i))
+            ))}
+            {candidate && button(t("Bewerbung prüfen", "Review application"), () => act("apply"))}
+            {candidate && button(t("Teilen", "Share"), () => run(async () => {
+              await Share.share({ message: job.title + " " + root.replace(/api\/$/, "") + "#job=" + job.id });
+            }))}
+          </>
+        );
       case "apply":
         return (
           <>
@@ -515,6 +581,15 @@ function Workspace() {
                 ),
               ),
             )}
+            {profile.adult && visibility === "visible" && (
+              <>
+                {txt(t(
+                  "Direktbewerbung teilt Profil, E-Mail und Lebenslauf beim Wischen nach rechts oder Tippen ohne Rückfrage. Für Anhänge zuerst Details öffnen.",
+                  "Instant apply shares profile, email and CV on right swipe or tap without confirmation. Open details first for attachments.",
+                ))}
+                {button((instant ? "✓ " : "") + t("Direktbewerbung", "Instant apply"), () => enableInstant(!instant))}
+              </>
+            )}
             {button(t("Speichern", "Save"), () =>
               run(async () => {
                 const p = await api<Profile>(
@@ -523,7 +598,7 @@ function Workspace() {
                     profession,
                     city,
                     visibility,
-                    preferences: { skills: tags(skills) },
+                    preferences: { skills: tags(skills), instant: visibility === "visible" && instant },
                   },
                   "PATCH",
                 );
@@ -570,6 +645,16 @@ function Workspace() {
                 {field(label, draft[k], (v) => edit({ ...draft, [k]: v }))}
               </View>
             ))}
+            {draft.salary.trim() !== "" && (
+              <>
+                {row(...["EUR", "CHF"].map((currency) => button(
+                  (draft.currency === currency ? "✓ " : "") + currency, () => edit({...draft, currency})
+                )))}
+                {row(...["hour","month","year"].map((period, i) => button(
+                  (draft.period === period ? "✓ " : "") + [t("Stunde", "Hour"), t("Monat", "Month"), t("Jahr", "Year")][i], () => edit({...draft, period})
+                )))}
+              </>
+            )}
             {row(
               button((draft.remote ? "✓ " : "") + "Remote", () =>
                 edit({ ...draft, remote: draft.remote ? "" : "true" }),
@@ -894,6 +979,7 @@ function Workspace() {
                       : "",
                   );
                   show(profile.visibility);
+                  enableInstant(profile.preferences.instant === true);
                   go("profile");
                 })}
               {button(t("Bewerbungen", "Applications"), () =>
@@ -921,9 +1007,9 @@ function Workspace() {
               <>
                 {job ? (
                   <View style={styles.clip} {...pan.panHandlers}>
-                    {job.videos[0] && (
-                      <Clip key={job.id} id={job.videos[0]} token={token} />
-                    )}
+                    {clipQueue(items, index).map(({ job, id, active }) => (
+                      <Clip key={job} id={id} token={token} active={active} />
+                    ))}
                     <View style={styles.caption}>
                       <Text style={styles.label}>
                         {job.organization.name} · {job.city}
@@ -936,9 +1022,9 @@ function Workspace() {
                             job.period
                           : ""}
                       </Text>
-                      <Text numberOfLines={2} style={styles.title}>
-                        {job.title}
-                      </Text>
+                      <Pressable accessibilityRole="button" onPress={() => { if (!lock.current) { selectVideo(0); go("details"); } }}>
+                        <Text numberOfLines={2} style={styles.title}>{job.title} ›</Text>
+                      </Pressable>
                       <Text numberOfLines={3} style={styles.label}>
                         {job.description}
                       </Text>
@@ -950,7 +1036,7 @@ function Workspace() {
                               : t("Merken", "Save"),
                             () => act("save"),
                           ),
-                          button(t("Bewerben", "Apply"), () => act("apply")),
+                          button(instantApplication(profile, job) ? t("Direkt senden", "Apply instantly") : t("Bewerben", "Apply"), () => act("apply")),
                           button(
                             job.liked
                               ? t("Gefällt nicht mehr", "Unlike")

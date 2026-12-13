@@ -91,8 +91,8 @@ class Organization(s.ModelSerializer):
 
     class Meta:
         model = Company
-        fields = "id name description approved locations benefits".split()
-        read_only_fields = ["approved"]
+        fields = "id name logo description approved locations benefits".split()
+        read_only_fields = ["approved", "logo"]
 
 
 class Vacancy(s.ModelSerializer):

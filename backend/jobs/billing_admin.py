@@ -52,3 +52,28 @@ class Receipts(Ledger):
                     .values("role").annotate(total=Count("pk")).order_by("role")
                 )
         return response
+
+
+from .billing_models import Voucher, PostingPackage, PostingUse, PostingCredit
+
+
+@admin.register(Voucher)
+class Vouchers(admin.ModelAdmin):
+    list_display = ("id", "enabled", "redeemed", "capacity", "expires")
+    readonly_fields = ("redeemed",)
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("redeemed", "code") if obj else ("redeemed",)
+
+
+@admin.register(PostingPackage)
+class Packages(admin.ModelAdmin):
+    list_display = ("company", "approved", "extra", "expires")
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("company",) if obj else ()
+
+
+@admin.register(PostingCredit, PostingUse)
+class Usage(Ledger):
+    list_display = ("id", "company", "created", "job_id")

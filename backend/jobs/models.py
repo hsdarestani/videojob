@@ -35,6 +35,7 @@ class Device(Record):
 
 
 class Company(Record):
+    logo = m.ForeignKey("Asset", m.SET_NULL, null=True, blank=True, editable=False)
     sandbox = m.UUIDField(null=True, db_index=True)
     name = m.CharField(max_length=140)
     description = m.TextField(blank=True)
@@ -202,3 +203,32 @@ from .community_models import Talent, Review, Programme, Attendance, Question, R
 
 from .ats_models import ReviewRevision, SpendRevision  # noqa: E402,F401
 from .billing_models import BillingEvent, Subscription  # noqa: E402,F401
+
+
+class ReminderDevice(Record):
+    """Opaque sandbox destination. Never accept a real device token in simulation."""
+    user = m.OneToOneField(User, m.CASCADE)
+    token = m.UUIDField(default=uuid4, unique=True, editable=False)
+    invalid = m.BooleanField(default=False)
+
+
+class ReminderDelivery(Record):
+    device = m.ForeignKey(ReminderDevice, m.CASCADE)
+    meeting = m.ForeignKey(Communication, m.CASCADE)
+
+    class Meta:
+        unique_together = ("device", "meeting")
+class ProviderLink(Record):
+    user = m.ForeignKey(User, m.CASCADE)
+    provider = m.CharField(max_length=12)
+    subject_digest = m.CharField(max_length=64)
+
+    class Meta:
+        unique_together = [("user", "provider"), ("provider", "subject_digest")]
+
+
+class IdentityCheck(Record):
+    profile = m.OneToOneField(Profile, m.CASCADE)
+    state = m.CharField(max_length=12, default="pending")
+    updated = m.DateTimeField(auto_now=True)
+from .ats_models import SandboxCandidate, SandboxConnection, SandboxSubmission  # noqa: E402,F401

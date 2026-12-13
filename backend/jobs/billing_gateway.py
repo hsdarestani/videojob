@@ -21,35 +21,40 @@ def enabled():
 
 
 class StripeTest:
-    def checkout(self, *, account, approved_price_id, idempotency_key):
+    def checkout(self, *, account, approved_price_id, idempotency_key, posting=False):
         if not enabled():
             raise ValueError()
         origin = environ["VJ_CHECKOUT_ORIGIN"]
         body = urlencode({
-            "mode": "subscription",
+            "mode": "payment" if posting else "subscription",
             "success_url": origin + "/",
             "cancel_url": origin + "/",
-            "subscription_data[metadata][videojob]": account,
+            ("metadata[posting]" if posting else "subscription_data[metadata][videojob]"): account,
             "line_items[0][price]": approved_price_id,
             "line_items[0][quantity]": 1,
             "allow_promotion_codes": "true" if environ.get("VJ_PROMO_TEST") == "1" else "false",
         })
+        result = self.request("POST", "/v1/checkout/sessions", body, idempotency_key)
+        url = result["url"]
+        if result["livemode"] is not False or not url.startswith("https://checkout.stripe.com/"):
+            raise ValueError()
+        return url
+
+    def request(self, method, path, body=None, key=None):
+        if not enabled():
+            raise ValueError()
         conn = HTTPSConnection("api.stripe.com", timeout=8)
         try:
-            conn.request("POST", "/v1/checkout/sessions", body, {
+            conn.request(method, path, body, {
                 "Content-Type": "application/x-www-form-urlencoded",
                 "Authorization": "Bearer " + environ["VJ_STRIPE_KEY"],
-                "Idempotency-Key": idempotency_key,
+                **({"Idempotency-Key": key} if key else {}),
                 "Stripe-Version": "2024-06-20",
             })
             response = conn.getresponse()
             if response.status != 200:
                 raise ValueError()
-            result = json.loads(response.read(65536))
-            url = result["url"]
-            if result["livemode"] is not False or not url.startswith("https://checkout.stripe.com/"):
-                raise ValueError()
-            return url
+            return json.loads(response.read(65536))
         finally:
             conn.close()
 

@@ -3,6 +3,7 @@ import { api, Application } from "./api";
 
 type Props = { en: boolean; run: (fn: () => Promise<void>) => void };
 type Reminder = {
+  push?: {enabled:boolean; invalid:boolean; receipts:number};
   enabled: boolean;
   due: { id: number; starts: string; application__job__title: string }[];
 };
@@ -66,6 +67,20 @@ export function Reminders({ en, run }: Props) {
           "Show interview reminders here · next 24 hours",
         )}
       </label>
+      {state.push && <fieldset>
+        <legend>{t("Push Simulation · kein Versand", "Push simulation · no external delivery")}</legend>
+        <label><input type="checkbox" checked={state.push.enabled}
+          onChange={() => run(async () => {
+            await api("hiring/destination/", {action:state.push?.enabled?"disable":"enable"});
+            set(await api<Reminder>("hiring/reminders/"));
+          })}/>{t("Testgerät verbinden", "Connect test device")}</label>
+        {state.push.enabled && <button type="button" onClick={()=>run(async()=>{
+          await api("hiring/destination/", {action:"invalidate"});
+          set(await api<Reminder>("hiring/reminders/"));
+        })}>{t("Gerät widerrufen","Revoke device")}</button>}
+        <p role="status">{state.push.invalid ? t("Gerät ungültig","Invalid device") :
+          t("Simulierte Erinnerungen: ", "Simulated reminders: ") + state.push.receipts}</p>
+      </fieldset>}
       {state.due.map((m) => (
         <p key={m.id}>
           {m.application__job__title} ·{" "}

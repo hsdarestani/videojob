@@ -61,3 +61,76 @@ class TeamTests(TestCase):
         second.delete()
         self.app.delete()
         self.assertIsNone(self.e.get(path).data["average"])
+
+    def test_advice_scope(self):
+        path = self.api() + "review-tools/"
+        self.app.snapshot = dict(profession="Design", email="private@example.invalid",
+                                 preferences={"skills": ["Figma", "Berlin"]})
+        self.app.save()
+        self.job.description = "Figma Berlin"
+        self.job.save()
+        result = self.e.get(path)
+        self.assertCountEqual(result.data["terms"], ["design", "figma"])
+        self.assertNotContains(result, "private@example.invalid")
+        self.assertIn("no-store", result["Cache-Control"])
+        self.assertEqual(self.c.get(path).status_code, 403)
+        recruit, other = self.user("different", False)
+        self.assertEqual(other.get(path).status_code, 404)
+        self.app.refresh_from_db()
+        self.assertEqual(self.app.status, "submitted")
+        self.assertFalse(self.app.event_set.exists())
+        self.app.anonymous = True
+        self.app.save()
+        self.assertEqual(self.e.get(path).status_code, 404)
+
+    def test_connector_retry(self):
+        from unittest.mock import patch
+        from .ats_bridge import SyntheticReceiver
+        from .models import SandboxCandidate, SandboxSubmission
+
+        url = f"/api/companies/{self.org.pk}/ats/"
+        path = self.api() + "review-tools/"
+        body = {"confirm": True}
+        recruit, other = self.user("different", False)
+        Membership.objects.create(company=self.org, user=recruit)
+        self.assertEqual(other.post(url, {"action": "connect"}).status_code, 403)
+        self.assertEqual(self.e.post(path, body).status_code, 409)
+        self.assertTrue(self.e.post(url, {"action": "connect"}).data["connected"])
+        self.assertEqual(other.post(path, body).status_code, 403)
+        self.assertEqual(self.e.post(path, {}, format="json").status_code, 400)
+        send = SyntheticReceiver.upsert
+
+        def lost_reply(receiver, **kwargs):
+            send(receiver, **kwargs)
+            raise TimeoutError
+
+        with patch.object(SyntheticReceiver, "upsert", lost_reply):
+            self.assertEqual(self.e.post(path, body).status_code, 503)
+        first = SandboxSubmission.objects.get()
+        self.assertEqual(self.e.post(path, body).data["receipt"], first.pk)
+        self.e.post(self.api() + "shortlist/")
+        self.assertFalse(self.e.get(path).data["current"])
+        self.assertTrue(self.e.post(path, body).data["current"])
+        first.refresh_from_db()
+        self.assertEqual(first.status, "shortlist")
+        from .models import Job, Application
+        second = Application.objects.create(
+            candidate=self.app.candidate, job=Job.objects.create(company=self.org),
+            snapshot={}, anonymous=False,
+        )
+        self.assertEqual(self.e.post(self.api(second) + "review-tools/", body).status_code, 200)
+        self.assertEqual(SandboxSubmission.objects.count(), 2)
+        self.assertEqual(SandboxCandidate.objects.count(), 1)
+        self.app.candidate.profile.blocked.add(self.org)
+        self.assertEqual(self.e.post(path, body).status_code, 404)
+        self.assertFalse(self.e.post(url, {"action": "disconnect"}).data["connected"])
+        self.assertFalse(SandboxCandidate.objects.exists())
+        self.assertFalse(SandboxSubmission.objects.exists())
+
+    def test_connector_disabled(self):
+        with self.settings(DEV=False, SANDBOX=False):
+            url = f"/api/companies/{self.org.pk}/ats/"
+            path = self.api() + "review-tools/"
+            self.assertEqual(self.e.post(url, {"action": "connect"}).status_code, 403)
+            self.assertFalse(self.e.get(path).data["available"])
+            self.assertEqual(self.e.post(path, {"confirm": True}).status_code, 403)

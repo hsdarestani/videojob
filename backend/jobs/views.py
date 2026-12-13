@@ -231,6 +231,8 @@ def jobs(r):
         role(r.user, "employer")
         with transaction.atomic():
             obj = valid(Vacancy, r, context={"user": r.user}).save()
+            from .entitlements import consume
+            consume(obj, r.user)
         audit(r.user, "publish", obj.pk)
         return Response(Vacancy(obj).data, 201)
     if r.user.profile.role == "employer":
@@ -302,13 +304,14 @@ def apply(r, pk):
         docs = Asset.objects.select_for_update().filter(
             owner=r.user,
             pk__in=d["documents"],
-            kind__in=["cv", "certificate"],
+            kind__in=["cv", "certificate", "photo"],
             state="ready",
             approved=True,
         )
         # Lock approved rows until the grants commit, in stable order.
         docs = list(docs.order_by("pk"))
         require(len(docs) == len(d["documents"]))
+        require(sum(d.kind == "photo" for d in docs) <= 1)
         snap = {
             "profession": p.profession,
             "city": p.city,
@@ -398,6 +401,11 @@ def applications(r):
         q = q.filter(pk__in=matches)
     for a in q.order_by("-pk")[:limit]:
         hide = r.user != a.candidate and (a.anonymous or a.status == "withdrawn")
+        visible = [
+            d for d in a.documents.all()
+            if not hide and d.owner_id == a.candidate_id and d.approved and d.state == "ready"
+            and (r.user == a.candidate or a.status not in ("closed", "rejected"))
+        ]
         result.append(
             dict(
                 id=a.pk,
@@ -410,17 +418,8 @@ def applications(r):
                 profile={} if hide else a.snapshot,
                 message="" if hide else a.message,
                 answers=[] if hide else a.answers,
-                documents=[
-                    d.pk
-                    for d in a.documents.all()
-                    if not hide
-                    and d.owner_id == a.candidate_id
-                    and d.approved
-                    and d.state == "ready"
-                    and (
-                        r.user == a.candidate or a.status not in ("closed", "rejected")
-                    )
-                ],
+                documents=[d.pk for d in visible if d.kind in ("cv", "certificate")],
+                photo=next((d.pk for d in visible if d.kind == "photo"), None),
                 history=[
                     dict(status=e.status, at=e.created)
                     for e in sorted(a.event_set.all(), key=lambda event: event.pk)
@@ -559,6 +558,7 @@ def folders(r):
 
 
 class CompanyContent(serializers.Serializer):
+    logo = serializers.UUIDField(required=False, allow_null=True)
     description = serializers.CharField(max_length=4000, allow_blank=True)
     benefits = serializers.ListField(
         child=serializers.CharField(max_length=100), max_length=30
@@ -578,10 +578,16 @@ def content(r, pk):
         owner=True,
         company__sandbox=p.sandbox,
     )
-    company = one(Company.objects.select_for_update(), pk=pk)
     data = valid(CompanyContent, r).validated_data
+    logo = None
+    if data.get("logo"):
+        logo = one(Asset.objects.select_for_update(), pk=data["logo"], owner=r.user,
+                   state="ready", kind="logo", approved=True)
+    company = one(Company.objects.select_for_update(), pk=pk)
+    if "logo" in data:
+        company.logo = logo
     company.description = data["description"]
     company.benefits = list(dict.fromkeys(data["benefits"]))
-    company.save(update_fields=["description", "benefits"])
+    company.save(update_fields=["description", "benefits", "logo"])
     audit(r.user, "company.content", pk)
     return Response(Organization(company).data)

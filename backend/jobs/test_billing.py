@@ -104,3 +104,48 @@ class BillingTests(TestCase):
         staff.user_permissions.add(Permission.objects.get(codename="view_profile"))
         self.assertContains(self.client.get(path), "employer · 2")
         self.assertEqual(self.client.post(path + "add/", {}).status_code, 403)
+
+    @patch.dict(os.environ, VJ_TEST_FREE_POSTINGS="0", VJ_POSTING_PRICE="price_post")
+    @patch("jobs.billing_gateway.HTTPSConnection")
+    def test_paid_posting(self, connection):
+        from .billing_models import PostingCredit
+        from uuid import uuid4
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"url":"https://checkout.stripe.com/x","livemode":false}'
+        path = self.path.replace("billing/", "plan/buy/")
+        body = {"consent":True, "attempt":str(uuid4())}
+        self.assertEqual(self.other.post(path, body, format="json").status_code, 404)
+        self.assertEqual(self.e.post(path, body, format="json").status_code, 200)
+        params = parse_qs(connection.return_value.request.call_args.args[2])
+        self.assertEqual(params["line_items[0][price]"], ["price_post"])
+        self.assertEqual(params["mode"], ["payment"])
+        obj = dict(payment_intent="pi_test", mode="payment", payment_status="paid",
+                   amount_total=1, metadata={"posting":"invalid"})
+        kind = "checkout.session.completed"
+        self.assertEqual(self.event(obj, kind=kind), 400)
+        obj["metadata"]["posting"] = params["metadata[posting]"][0]
+        self.assertEqual(self.event(obj, kind=kind), 204)
+        self.assertEqual(self.event(obj, kind=kind), 204)
+        self.assertEqual(PostingCredit.objects.get().company, self.co)
+        payload = dict(company=self.co.pk, title="Engineer", city="Kiel",
+                       employment="full", description="Testing", country="DE")
+        for code in (201, 403):
+            self.assertEqual(self.e.post("/api/jobs/", payload, format="json").status_code, code)
+
+    @patch("jobs.billing_gateway.HTTPSConnection")
+    def test_cancel(self, connection):
+        from django.utils.timezone import now
+        from datetime import timedelta
+        order = Subscription.objects.create(company=self.co, price="price_employer",
+            provider_ref="sub_ref", paid_until=now()+timedelta(days=1))
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"id":"sub_ref","status":"canceled","livemode":false}'
+        data = {"action":"cancel","subscription":str(order.pk),"consent":True}
+        self.assertEqual(self.other.post(self.path, data, format="json").status_code, 404)
+        connection.assert_not_called()
+        self.assertEqual(self.e.post(self.path, data, format="json").status_code, 202)
+        self.assertEqual(connection.return_value.request.call_args.args[:2],
+                         ("DELETE", "/v1/subscriptions/sub_ref"))
+        self.assertFalse(Subscription.objects.get().ended)

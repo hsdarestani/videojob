@@ -1,0 +1,5 @@
+# Private image evidence
+
+F-027 and F-062 use the existing development-only quarantine and worker. Candidate photos are optional per named application, absent by default and separate from PDF documents. Company owners attach approved logos in the description form. Only the JPEG derivative is served, after a fresh access check. Approval is owner consent following scanning and decoding. No operator visual review is implied. F-032 now has explicit certificate upload and attachment controls too.
+
+Local SQLite with FFmpeg, mocked scanner and direct task dispatch passed jobs.test_media.MediaAccess.test_explicit_photo_grant and test_owner_logo and jobs.test_media.MediaWorker.test_image_type_confusion. Covered PNG conversion, invalid bytes, denial before sharing, anonymous masking, recruiter isolation, detachment, owner restriction, company block and logo revocation. TypeScript noEmit and OpenAPI validation passed. Browser, native, real scanner and staging acceptance remain open. No staging upload gate changed.

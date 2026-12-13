@@ -227,18 +227,39 @@ def transcode(path, out, limit):
 
 def prepare(asset, tmp):
     document = asset.kind in ("cv", "certificate")
-    if not document and asset.kind not in ("intro", "job"):
+    image = asset.kind in ("photo", "logo")
+    if not document and not image and asset.kind not in ("intro", "job"):
         raise ValueError("Unsupported upload kind")
     path = tmp / "source"
     out = tmp / "derived"
     out.mkdir()
     with asset.file.open("rb") as src, path.open("xb") as dest:
         while chunk := src.read(256 * 1024):
-            if dest.tell() + len(chunk) > (10 if document else 100) * MIB:
+            if dest.tell() + len(chunk) > (4 if image else 10 if document else 100) * MIB:
                 raise ValueError("Source too large")
             dest.write(chunk)
     scan(path)
-    if document:
+    if image:
+        with path.open("rb") as src:
+            header = src.read(8)
+        codec = "png" if header == b"\x89PNG\r\n\x1a\n" else "mjpeg" if header.startswith(b"\xff\xd8\xff") else None
+        if not codec:
+            raise ValueError("Expected JPEG or PNG")
+        opts = ["-max_alloc", str(48 * MIB), "-protocol_whitelist", "file",
+                "-threads", "1", "-f", codec + "_pipe" if codec == "png" else "jpeg_pipe",
+                "-codec_whitelist", codec, "-i", str(path)]
+        info = json.loads(run("ffprobe", "-v", "error", "-show_entries",
+                              "stream=width,height", "-of", "json", *opts, timeout=8))
+        stream, = info["streams"]
+        if not 0 < stream["width"] * stream["height"] <= 8_000_000:
+            raise ValueError("Image too large")
+        target = out / "image.jpg"
+        run("ffmpeg", "-v", "error", "-xerror", "-nostdin", "-filter_threads", "1", *opts,
+            "-map_metadata", "-1", "-frames:v", "1", "-threads", "1", "-vf",
+            "scale=512:512:force_original_aspect_ratio=decrease", "-update", "1", str(target), timeout=12)
+        if not target.stat().st_size:
+            raise ValueError("Missing image")
+    elif document:
         preview = run(
             sys.executable,
             "-P",

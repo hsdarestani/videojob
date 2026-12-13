@@ -84,6 +84,11 @@ def reminders(r):
         else:
             InterviewOptOut.objects.get_or_create(user=r.user)
         audit(r.user, "interview.preference", r.user.pk)
+    from .reminder_delivery import simulate, dispatch, SimulatedPush
+    from .models import ReminderDevice, ReminderDelivery
+    sandbox = simulate(r.user.profile)
+    if sandbox:
+        dispatch(r.user, SimulatedPush())
     enabled = reminder_enabled(r.user)
     current = now()
     due = interviews(r.user).filter(
@@ -92,6 +97,11 @@ def reminders(r):
     return private(
         {
             "enabled": enabled,
+            "push": {
+                "enabled": ReminderDevice.objects.filter(user=r.user, invalid=False).exists(),
+                "invalid": ReminderDevice.objects.filter(user=r.user, invalid=True).exists(),
+                "receipts": ReminderDelivery.objects.filter(device__user=r.user, meeting__in=due).count() if enabled else 0,
+            } if sandbox else None,
             "due": (
                 list(
                     due.values(

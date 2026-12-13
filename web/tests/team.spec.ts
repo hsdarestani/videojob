@@ -56,6 +56,17 @@ test("recruiter saves spend, reviews privately and reuses a template", async ({
   await page.getByText("Bewerbungen", { exact: true }).click();
   const card = page.locator("section.card").filter({ hasText: email }).last();
   await card.getByText("Teamarbeit und Vorlagen").click();
+  await card.getByText("Prüfhinweise und ATS öffnen").click();
+  await expect(card.getByText("Im Gespräch prüfen · designer")).toBeVisible();
+  await card.getByText("Testverbindung aktivieren").click();
+  const sync = card.getByText("ATS synchronisieren");
+  await sync.click();
+  const receipt = card.getByText(/Aktuell · Beleg #/);
+  await expect(receipt).toBeVisible();
+  const saved = await receipt.textContent();
+  await sync.click();
+  await expect(sync).toBeEnabled();
+  await expect(receipt).toHaveText(saved!);
   await card.getByLabel(/Gemeinsame Einschätzung/).fill("Team only");
   await card.getByText("Version speichern").click();
   await card.getByText("Versionsverlauf").click();

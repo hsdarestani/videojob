@@ -94,3 +94,56 @@ class DiscoveryTests(TestCase):
         consent(True)
         self.profile.blocked.add(self.company)
         self.assertFalse(digest())
+
+    def test_radius_edge_and_comparable_salary(self):
+        from math import radians
+        edge = 6371 * radians(52.51 - 52.4)
+        self.assertCountEqual(self.titles(lat=52.4, lon=13.4, radius=edge), ["Developer","Editor"])
+        self.assertEqual(self.titles(lat=52.4, lon=13.4, radius=edge-.001), ["Developer"])
+        Job.objects.filter(pk=self.a.pk).update(period="month", salary=69000)
+        self.assertEqual(self.titles(salary=69000, currency="EUR", period="year"), ["Developer"])
+        self.assertEqual(self.titles(salary=69001, currency="EUR", period="year"), [])
+        self.assertEqual(self.titles(salary=69000, period="year"), [])
+        self.assertEqual(self.titles(salary=69000, currency="CHF"), [])
+        self.assertEqual(self.api.get("/api/jobs/?salary=-1&currency=EUR&period=year").status_code, 400)
+
+    def test_popular_window_private_counts_and_eligibility(self):
+        from datetime import timedelta
+        from django.utils.timezone import now
+        def popular():
+            return self.api.get("/api/network/").data["popular"]
+
+        Job.objects.filter(pk__in=[self.a.pk, self.b.pk]).update(public_likes=True)
+        for job in [self.a, self.b, self.c]:
+            Signal.objects.create(profile=self.profile, job=job, kind="like")
+        Signal.objects.filter(job=self.b).update(created=now()-timedelta(days=8))
+        self.assertEqual(self.titles(mode="trending")[0], "Editor")
+        self.assertEqual(popular(), [{"id_company":self.company.pk,"name":"Studio","fans":1}])
+        Job.objects.filter(pk=self.a.pk).update(suspended=True)
+        self.assertEqual(popular(), [])
+        Job.objects.filter(pk=self.a.pk).update(suspended=False)
+        self.profile.blocked.add(self.company)
+        self.assertEqual(popular(), [])
+        self.assertEqual(self.titles(mode="trending"), [])
+
+    def test_deadlines_opt_in_revoke_and_application(self):
+        from datetime import timedelta
+        from django.utils.timezone import now
+        from .models import Application
+        def reminders():
+            return [r["id"] for r in self.api.get("/api/network/").data["deadlines"]]
+        def consent(enabled):
+            result = self.api.post("/api/privacy/", {"action":"deadlines","enabled":enabled}, format="json")
+            self.assertEqual(result.data["deadlines"], enabled)
+
+        for job, days in [(self.a,3),(self.b,8),(self.c,-1)]:
+            Signal.objects.create(profile=self.profile, job=job, kind="save", folder="Watch")
+            Job.objects.filter(pk=job.pk).update(expires=now()+timedelta(days=days))
+        self.assertEqual(reminders(), [])
+        consent(True)
+        self.assertEqual(reminders(), [self.a.pk])
+        consent(False)
+        self.assertEqual(reminders(), [])
+        consent(True)
+        Application.objects.create(job=self.a, candidate=self.user, anonymous=True, snapshot={})
+        self.assertEqual(reminders(), [])

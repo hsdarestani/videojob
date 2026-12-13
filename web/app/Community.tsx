@@ -34,7 +34,7 @@ type Network = {
   visits: { day: string; company__name: string }[];
   daily: Job[];
   popular: { name: string; fans: number }[];
-  deadlines: { title: string; expires: string }[];
+  deadlines: { id: number; title: string; expires: string }[];
   eligible: { id: number; job__title: string; status: string }[];
   own: Review[];
   reviews: Review[];
@@ -651,15 +651,27 @@ export function Community({
                 {j.title} · {j.city}
               </a>
             ))}
-            {network.deadlines.map((j, i) => (
-              <p key={i}>
+            {network.deadlines.map((j) => (
+              <a
+                style={{ color: "var(--pop)", display: "block" }}
+                key={j.id}
+                href={"#job=" + j.id}
+              >
                 {t("Bewerbungsfrist", "Deadline")} · {j.title} ·{" "}
                 {date(j.expires)}
-              </p>
+              </a>
             ))}
+            {network.popular.length > 0 && (
+              <h2>
+                {t(
+                  "Beliebte Arbeitgeber · 7 Tage",
+                  "Popular employers · 7 days",
+                )}
+              </h2>
+            )}
             {network.popular.map((c, i) => (
               <p key={i}>
-                {c.name} · {c.fans} Fans
+                {c.name} · {c.fans} {t("Personen mit Likes", "unique likers")}
               </p>
             ))}
           </>

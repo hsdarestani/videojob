@@ -118,6 +118,65 @@ class MediaAccess(TestCase):
         Membership.objects.all().delete()
         self.assertEqual(self.employer.get(self.url).status_code, 403)
 
+    def image_upload(self, client, kind):
+        import subprocess
+        from .tasks import process
+        payload = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=64x64",
+            "-frames:v", "1", "-threads", "1", "-c:v", "png", "-f", "image2pipe", "-"
+        ])
+        with patch("jobs.media.enqueue", side_effect=process), patch("jobs.tasks.scan") as scan:
+            with self.captureOnCommitCallbacks(execute=True):
+                response = client.post("/api/assets/", {
+                    "kind": kind, "file": SimpleUploadedFile("test.xyz", payload)
+                })
+            self.assertEqual(response.status_code, 202, response.data)
+            scan.assert_called_once()
+        asset = Asset.objects.get(pk=response.data["id"])
+        self.assertEqual(asset.state, "ready")
+        base = f"/api/assets/{asset.pk}/"
+        self.assertTrue(b"".join(client.get(base + "image.jpg").streaming_content).startswith(b"\xff\xd8"))
+        self.assertEqual(client.post(base + "approve/", {"consent": True}, format="json").status_code, 204)
+        return asset
+
+    def test_explicit_photo_grant(self):
+        self.asset = self.image_upload(self.candidate, "photo")
+        url = f"/api/assets/{self.asset.pk}/image.jpg"
+        self.assertEqual(self.employer.get(url).status_code, 403)
+        app = self.submit()
+        self.assertEqual(self.employer.get(url).status_code, 200)
+        row = self.employer.get("/api/applications/").data[0]
+        self.assertEqual(row["photo"], self.asset.pk)
+        self.assertEqual(row["documents"], [])
+        self.assertEqual(self.other.get(url).status_code, 403)
+        app.anonymous = True
+        app.save()
+        self.assertEqual(self.employer.get(url).status_code, 403)
+        self.assertIsNone(self.employer.get("/api/applications/").data[0]["photo"])
+        app.anonymous = False
+        app.save()
+        self.assertEqual(self.candidate.post(f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)}).status_code, 204)
+        self.assertEqual(self.employer.get(url).status_code, 403)
+
+    def test_owner_logo(self):
+        logo = self.image_upload(self.employer, "logo")
+        url = f"/api/assets/{logo.pk}/image.jpg"
+        path = f"/api/companies/{self.org.pk}/content/"
+        data = {"logo": str(logo.pk), "description": "Hello", "benefits": []}
+        Job.objects.create(company=self.org, title="Chef")
+        self.assertEqual(self.employer.patch(path, data, format="json").status_code, 404)
+        Membership.objects.update(owner=True)
+        self.assertEqual(self.employer.patch(path, data, format="json").status_code, 200)
+        self.org.refresh_from_db()
+        self.assertEqual(self.org.logo, logo)
+        self.assertEqual(self.org.description, "Hello")
+        self.assertEqual(self.candidate.get(url).status_code, 200)
+        self.users[0].profile.blocked.add(self.org)
+        self.assertEqual(self.candidate.get(url).status_code, 403)
+        self.employer.post(f"/api/assets/{logo.pk}/approve/", {"consent": False}, format="json")
+        self.org.refresh_from_db()
+        self.assertIsNone(self.org.logo)
+
     def test_upload_limits(self):
         def upload():
             return self.candidate.post(
@@ -197,6 +256,10 @@ class MediaWorker(TestCase):
         out = BytesIO()
         writer.write(out)
         return out.getvalue()
+
+    def test_image_type_confusion(self):
+        self.assertEqual(self.upload(b"<svg></svg>", "photo").state, "quarantine")
+        self.assertEqual(self.upload(b"\xff\xd8\xffbad", "logo").state, "quarantine")
 
     def test_cv_preview_requires_owner_consent(self):
         asset = self.upload(self.make_pdf())

@@ -10,14 +10,14 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-004 | One-click application button | Jobs, signals, playback | Completed profile submits once and disappears from all feeds | partial | application | Exclude blocked, applied, expired. Limit tracking |
 | F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | open | — | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
 | F-006 | Like jobs | Jobs, signals, playback | Toggle persists across devices and respects public count choice | built | signals | Exclude blocked, applied, expired. Limit tracking |
-| F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | partial | signals, saved_folders | Exclude blocked, applied, expired. Limit tracking |
+| F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | built | signals, saved_folders, deadlines_opt_in_revoke_and_application | Exclude blocked, applied, expired. Limit tracking |
 | F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | built | discovery_links | Exclude blocked, applied, expired. Limit tracking |
 | F-010 | Follow companies | Jobs, signals, playback | Follow and unfollow update Following and company totals | built | signals | Exclude blocked, applied, expired. Limit tracking |
 | F-011 | Conventional job listing view | Jobs, signals, playback | List mirrors feed eligibility and opens the same detail | built | discovery_links | Exclude blocked, applied, expired. Limit tracking |
-| F-012 | Interactive job map | Jobs, signals, playback | Switch location, pay and profession layers with manual or consented GPS input | partial | multiple_cities_and_nearest_first | Exclude blocked, applied, expired. Limit tracking |
+| F-012 | Interactive job map | Jobs, signals, playback | Switch location, pay and profession layers with manual or consented GPS input | partial | multiple_cities_and_nearest_first, radius_edge_and_comparable_salary | Exclude blocked, applied, expired. Limit tracking |
 | F-013 | Job title search | Eligible job query, index | Partial title match excludes unrelated vacancies | built | filters | Minimize location, require GPS permission |
-| F-014 | Location and radius | Eligible job query, index | Radius boundary and multiple saved locations work without GPS | partial | filters | Minimize location, require GPS permission |
-| F-015 | Salary | Eligible job query, index | Salary floor respects currency and gross period | partial | filters | Minimize location, require GPS permission |
+| F-014 | Location and radius | Eligible job query, index | Radius boundary and multiple saved locations work without GPS | built | filters, multiple_cities_and_nearest_first, radius_edge_and_comparable_salary | Minimize location, require GPS permission |
+| F-015 | Salary | Eligible job query, index | Salary floor respects currency and gross period | built | filters, radius_edge_and_comparable_salary | Minimize location, require GPS permission |
 | F-016 | Industry | Eligible job query, index | Industry selection excludes unrelated industries | built | filters | Minimize location, require GPS permission |
 | F-017 | Full-time, part-time, mini-job, apprenticeship | Eligible job query, index | Each of four specified types returns only matching jobs | built | filters | Minimize location, require GPS permission |
 | F-018 | Home office and remote work | Eligible job query, index | Remote selection excludes onsite work | built | filters | Minimize location, require GPS permission |
@@ -27,9 +27,9 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-022 | Jobs without experience | Eligible job query, index | Zero experience excludes positive requirements | built | filters | Minimize location, require GPS permission |
 | F-023 | Immediately available jobs | Eligible job query, index | Immediate filter excludes later starts | built | filters | Minimize location, require GPS permission |
 | F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | built | registration, mailbox, mail_boundaries | Private default, youth gate and erasure |
-| F-025 | Apple and Google sign-in | Accounts, media, consent, external adapter | Both verified providers link without account takeover | open | — | Private default, youth gate and erasure |
+| F-025 | Apple and Google sign-in | Accounts, media, consent, external adapter | Both verified providers link without account takeover | partial | links, boundaries | Private default, youth gate and erasure |
 | F-026 | Personal candidate profile | Accounts, media, consent | All 26 fields round trip with visibility and deletion controls | partial | profile | Private default, youth gate and erasure |
-| F-027 | Profile photo | Accounts, media, consent | Approved photo renders only to allowed viewers | open | — | Private default, youth gate and erasure |
+| F-027 | Profile photo | Accounts, media, consent | Approved photo renders only to allowed viewers | partial | explicit_photo_grant, image_type_confusion | Private default, youth gate and erasure |
 | F-028 | Introduction video | Accounts, media, consent | Reject clips over 90 seconds and honor visibility | partial | — | Private default, youth gate and erasure |
 | F-029 | Upload CV | Accounts, media, consent | Scanned PDF can be approved, attached and revoked | partial | cv_versions | Private default, youth gate and erasure |
 | F-030 | AI CV creation | Accounts, media, consent, AI adapter | Editable generated draft never publishes without consent | partial | — | Private default, youth gate and erasure; no autonomous rejection |
@@ -38,7 +38,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-033 | Skills and languages | Accounts, media, consent | Multiple skills and languages persist and can be removed | built | profile | Private default, youth gate and erasure |
 | F-034 | Salary expectations | Accounts, media, consent | Preserve gross range, period and EUR or CHF | partial | preferences | Private default, youth gate and erasure |
 | F-035 | Availability and preferred working hours | Accounts, media, consent | Start date and hours survive timezone changes | partial | preferences | Private default, youth gate and erasure |
-| F-036 | Identity verification | Accounts, media, consent, external adapter | Optional verified badge reflects revocation | open | — | Private default, youth gate and erasure |
+| F-036 | Identity verification | Accounts, media, consent, external adapter | Optional verified badge reflects revocation | partial | badges | Private default, youth gate and erasure |
 | F-037 | Hide profile from current employers | Accounts, media, consent | Blocking two companies removes access across their locations | partial | anonymity | Private default, youth gate and erasure |
 | F-038 | Open to job offers | Accounts, media, consent | Only open or active opted-in profiles appear to recruiters | partial | — | Private default, youth gate and erasure |
 | F-039 | Apply without cover letter | Visibility, jobs, snapshots | Submit without message or cover letter | built | application | No identity leak, record consent and human decisions |
@@ -53,14 +53,14 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-048 | AI job-fit indicator | Visibility, jobs, snapshots, AI adapter | Explain job fit with correction and human review | partial | ai_fairness | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-049 | AI-assisted applications (individual approval) | Visibility, jobs, snapshots, AI adapter | Cap daily proposals and require per-application approval | partial | ai_approval | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-050 | Direct chat | Applications, events, provider | Both parties exchange messages after unlock with isolation and reconnect | partial | messages, socket_revocation, identity_consent | Participant checks, opt-out and revocation |
-| F-054 | Schedule interviews | Applications, events, provider | Both parties can propose and book each meeting type | partial | messages, interview_clock | Participant checks, opt-out and revocation |
+| F-054 | Schedule interviews | Applications, events, provider | Both parties can propose and book each meeting type | built | messages, interview_clock, bilateral_rescheduling | Participant checks, opt-out and revocation |
 | F-055 | Integrated calendar | Applications, events, provider, external adapter | Calendar shows accepted times and provider sync avoids duplicates | partial | messages, calendar | Participant checks, opt-out and revocation |
-| F-056 | Automatic appointment reminders | Applications, events, provider, external adapter | Rescheduling cancels stale reminders | partial | overlap_host_cancel_and_reminders | Participant checks, opt-out and revocation |
-| F-057 | Push notifications | Applications, events, provider, external adapter | Opt-out and invalid device tokens prevent delivery | open | — | Participant checks, opt-out and revocation |
+| F-056 | Automatic appointment reminders | Applications, events, provider, external adapter | Rescheduling cancels stale reminders | built | overlap_host_cancel_and_reminders, bilateral_rescheduling | Participant checks, opt-out and revocation |
+| F-057 | Push notifications | Applications, events, provider, external adapter | Opt-out and invalid device tokens prevent delivery | partial | push_optout_invalid_and_replay, push_live_disabled | Participant checks, opt-out and revocation |
 | F-058 | Notification when employer views profile | Applications, events, provider | Eligible view produces a deduplicated privacy-safe alert | partial | talent_and_visits | Participant checks, opt-out and revocation |
 | F-060 | Dedicated company profile | Membership, operator review | Verified company page displays its own data | partial | company, company_insights | Scope access by organization and office |
 | F-061 | Verification badge | Membership, operator review | Badge cannot be set by recruiter and disappears on revocation | partial | — | Scope access by organization and office |
-| F-062 | Logo and description | Membership, operator review | Logo and description persist with safe image handling | open | — | Scope access by organization and office |
+| F-062 | Logo and description | Membership, operator review | Logo and description persist with safe image handling | partial | owner_logo | Scope access by organization and office |
 | F-063 | Multiple locations | Membership, operator review | Multiple offices are addressable and permission scoped | partial | — | Scope access by organization and office |
 | F-064 | Published job video overview | Membership, operator review | Only live videos for selected company appear | partial | company_insights | Scope access by organization and office |
 | F-065 | Employee reviews | Membership, operator review | Moderated employee feedback can be reported | partial | review_eligibility | Scope access by organization and office |
@@ -84,13 +84,13 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-088 | Swipe candidate profiles | Applications, recruiter grants | Swipe and accessible alternative select same candidate | built | deck_revocation, requests | Tenant filtering, redact anonymous data and audit |
 | F-089 | Accept or reject candidates | Applications, recruiter grants | Recruiter records decision and rejected candidate is notified | partial | application | Tenant filtering, redact anonymous data and audit |
 | F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | built | ats_export | Tenant filtering, redact anonymous data and audit |
-| F-091 | AI candidate recommendations | Applications, recruiter grants, AI adapter | Show explainable suggestions without auto rejection | open | — | Tenant filtering, redact anonymous data and audit; no autonomous rejection |
+| F-091 | AI candidate recommendations | Applications, recruiter grants, AI adapter | Show explainable suggestions without auto rejection | partial | advice_scope | Tenant filtering, redact anonymous data and audit; no autonomous rejection |
 | F-092 | Shortlist candidates | Applications, recruiter grants | Shortlist survives reload and is visible to authorized team | built | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-093 | Internal notes | Applications, recruiter grants | Private notes never appear in candidate API or exports | built | messages | Tenant filtering, redact anonymous data and audit |
 | F-094 | Automatic application acknowledgement | Applications, recruiter grants | Exactly one acknowledgement per committed submission | partial | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-095 | Message templates | Applications, recruiter grants | Only authorized recruiters can reuse scoped templates | partial | templates | Tenant filtering, redact anonymous data and audit |
 | F-096 | Export candidate data | Applications, recruiter grants | Export contains only currently authorized fields and logs access | built | ats_export | Tenant filtering, redact anonymous data and audit |
-| F-097 | Integrate existing recruiting systems | Applications, recruiter grants, external adapter | Retry ATS sync without duplicate candidates | open | — | Tenant filtering, redact anonymous data and audit |
+| F-097 | Integrate existing recruiting systems | Applications, recruiter grants, external adapter | Retry ATS sync without duplicate candidates | partial | connector_retry, connector_disabled | Tenant filtering, redact anonymous data and audit |
 | F-098 | Video view and application statistics | Applications, recruiter grants | Views and submissions match deduplicated source events | partial | company_insights | Tenant filtering, redact anonymous data and audit |
 | F-099 | Cost per application | Applications, recruiter grants | Show attributed spend per application with zero handling | built | costs | Tenant filtering, redact anonymous data and audit |
 | F-100 | Collaborative CV and application management | Applications, recruiter grants | Shared edits preserve history and respect document revocation | partial | collaboration, collaboration_revocation | Tenant filtering, redact anonymous data and audit |
@@ -102,24 +102,24 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-106 | Live recruiting | Matching, integrations, events, external adapter | Moderated live room admits allowed attendees only | partial | moderated_room | Consent, human review and purpose limitation |
 | F-107 | Virtual career fairs | Matching, integrations, events, external adapter | Attendees navigate multiple authorized booths and sessions | partial | fair_and_provider | Consent, human review and purpose limitation |
 | F-108 | Referral program | Matching, integrations, events | Referral attribution is deduplicated with abuse controls | partial | referral_attribution | Consent, human review and purpose limitation |
-| F-109 | Trending jobs and popular employers | Matching, integrations, events | Trending lists use bounded time and eligible employers | partial | — | Consent, human review and purpose limitation |
+| F-109 | Trending jobs and popular employers | Matching, integrations, events | Trending lists use bounded time and eligible employers | built | popular_window_private_counts_and_eligibility | Consent, human review and purpose limitation |
 | F-110 | Daily personalized job recommendations | Matching, integrations, events | Daily opt-in digest omits applied and blocked jobs | partial | daily_digest_consent_explicit_interest_and_revocation | Consent, human review and purpose limitation |
 | F-111 | Talent pool | Matching, integrations, events | Pool membership requires consent and allows revocation | partial | talent_and_visits | Consent, human review and purpose limitation |
 | F-112 | Digital employment contracts and signatures | Matching, integrations, events, external adapter | PDF and template signing preserve evidence and validate callbacks | partial | verified_signature_and_private_feedback | Consent, human review and purpose limitation |
 | F-113 | Discover jobs abroad | Matching, integrations, events | Select another DACH country and show work eligibility preferences | partial | filters | Consent, human review and purpose limitation |
 | F-114 | Internships and apprenticeships | Matching, integrations, events | Internship and apprenticeship jobs are separately discoverable | partial | — | Consent, human review and purpose limitation |
 | F-115 | Professional development and courses | Matching, integrations, events | Course detail and participating provider links open safely | partial | fair_and_provider | Consent, human review and purpose limitation |
-| F-116 | Free basic candidate tier | Entitlements, provider ledger | Basic candidate access requires no payment method under approved limits | open | — | Signed events, no raw payment data, isolate tenants |
-| F-117 | Free basic job postings | Entitlements, provider ledger | Free listing entitlement consumed exactly once | open | — | Signed events, no raw payment data, isolate tenants |
+| F-116 | Free basic candidate tier | Entitlements, provider ledger | Basic candidate access requires no payment method under approved limits | partial | limit_redemption_and_rollback | Signed events, no raw payment data, isolate tenants |
+| F-117 | Free basic job postings | Entitlements, provider ledger | Free listing entitlement consumed exactly once | built | limit_redemption_and_rollback | Signed events, no raw payment data, isolate tenants |
 | F-118 | Paid video boosts | Entitlements, provider ledger | Only paid and relevant boosts receive time-limited visibility | open | — | Signed events, no raw payment data, isolate tenants |
 | F-119 | Monthly employer subscriptions | Entitlements, provider ledger | Renewals and cancellations update access idempotently | partial | checkout, ledger | Signed events, no raw payment data, isolate tenants |
-| F-120 | Pay per job posting | Entitlements, provider ledger | A single verified payment activates one posting | open | — | Signed events, no raw payment data, isolate tenants |
+| F-120 | Pay per job posting | Entitlements, provider ledger | A single verified payment activates one posting | partial | paid_posting | Signed events, no raw payment data, isolate tenants |
 | F-123 | Premium company profiles | Entitlements, provider ledger | Premium profile elements expire with entitlement | open | — | Signed events, no raw payment data, isolate tenants |
 | F-124 | Premium candidate subscriptions | Entitlements, provider ledger | Premium benefits follow candidate subscription lifecycle | partial | checkout, isolation | Signed events, no raw payment data, isolate tenants |
 | F-125 | Sponsored feed videos | Entitlements, provider ledger | Label sponsorship and enforce relevance and frequency | open | — | Signed events, no raw payment data, isolate tenants |
 | F-126 | Paid AI features | Entitlements, provider ledger, AI adapter | AI entitlement respects metered limits and refunds | open | — | Signed events, no raw payment data, isolate tenants; no autonomous rejection |
 | F-127 | Video production service | Entitlements, provider ledger | Production request tracks quote, consent and delivery | open | — | Signed events, no raw payment data, isolate tenants |
-| F-128 | Custom enterprise packages | Entitlements, provider ledger | Approved negotiated limits apply only to contracted tenant | open | — | Signed events, no raw payment data, isolate tenants |
+| F-128 | Custom enterprise packages | Entitlements, provider ledger | Approved negotiated limits apply only to contracted tenant | partial | limit_redemption_and_rollback | Signed events, no raw payment data, isolate tenants |
 | F-129 | Central admin dashboard | RBAC, audit, clients | Staff-only dashboard exposes scoped operations and audit | partial | — | Least privilege, data minimization, access logs |
 | F-130 | User and company management | RBAC, audit, clients | Suspension prevents login or company publication | partial | — | Least privilege, data minimization, access logs |
 | F-131 | Company review and approval | RBAC, audit, clients | Manual reviewer records evidence and approval before posting | partial | company | Least privilege, data minimization, access logs |
@@ -127,8 +127,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-133 | Report and block | RBAC, audit, clients | Block immediately and route report to reviewer | partial | anonymity | Least privilege, data minimization, access logs |
 | F-134 | Automated content moderation | RBAC, audit, clients, AI adapter | Quarantine flagged media with review and appeal | partial | — | Least privilege, data minimization, access logs; no autonomous rejection |
 | F-135 | Revenue and user statistics | RBAC, audit, clients | Aggregate user and revenue totals reconcile to source events | partial | staff_scopes_and_currency_totals | Least privilege, data minimization, access logs |
-| F-136 | Subscription and invoice management | RBAC, audit, clients | Invoice access and cancellation respect tenant scope | partial | ledger, staff_scopes_and_currency_totals | Least privilege, data minimization, access logs |
-| F-137 | Vouchers and discount codes | RBAC, audit, clients | Concurrent redemption respects usage and expiration | open | — | Least privilege, data minimization, access logs |
+| F-136 | Subscription and invoice management | RBAC, audit, clients | Invoice access and cancellation respect tenant scope | partial | ledger, staff_scopes_and_currency_totals, cancel | Least privilege, data minimization, access logs |
+| F-137 | Vouchers and discount codes | RBAC, audit, clients | Concurrent redemption respects usage and expiration | partial | limit_redemption_and_rollback, concurrent_redemption | Least privilege, data minimization, access logs |
 | F-138 | Integrated support system | RBAC, audit, clients | Support tickets isolate users and retain conversation status | partial | templates | Least privilege, data minimization, access logs |
 | F-139 | Multilingual support | RBAC, audit, clients | German and English cover all surfaces with persistent selection | partial | — | Least privilege, data minimization, access logs |
 | F-140 | Web version alongside iOS and Android | RBAC, audit, clients | Web and both native clients pass shared scenarios | partial | — | Least privilege, data minimization, access logs |
@@ -147,3 +147,7 @@ F-045, F-070 and F-088 include web/tests/employer.spec.ts. The recruiter can bro
 Integration through 0011 connects Assistant, account privacy, interviews and hiring, network, coordinate map, collaboration, and a gated subscription ledger. F-099 uses owner-entered attributed spend, with a null average at zero applications. F-110 is an opt-in on-demand list. Stripe transport and signed test fixtures are local simulations. No payment, tax or live entitlement acceptance. Native domain and screen coverage remains partial.
 
 Chromium regression coverage includes account, map, community, team, and assistant specs. The staff advisory UI test simulates the AI HTTP responses, with separate server permission tests. Daily picks rotate on the UTC day within relevant groups. No autonomous hiring decisions.
+
+### Post Stage 07 integration
+
+Development evidence in DISCOVERY.md, IDENTITY.md, MEDIA.md, ATS.md and BILLING.md. F-054 and F-056 exercise both proposers, all meeting modes and cancellation followed by new bookings. F-057 is a simulated device and receipt on reminder refresh only. Background transport, native registration and APNs/FCM delivery remain open. F-117 tests consumption under an explicit local allocation only. F-001–004, F-008, F-015 and F-083 have native controls with domain tests, pending device evidence. Built indicates development coverage only.

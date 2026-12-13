@@ -17,15 +17,16 @@ from . import schema as doc
 from .asset_store import delete_files, derivative, open_private
 from .discovery import available
 from .events import signal_update
-from .models import Asset, Audit, Profile
+from .models import Asset, Audit, Company, Profile
 from .tasks import process
 from .views import permitted, require, valid
 
 DOCUMENTS = ("cv", "certificate")
+IMAGES = ("photo", "logo")
 VIDEOS = ("intro", "job")
 MIB = 1024**2
 # Engineering ceilings for controlled testing, independent of commercial tiers.
-LIMITS = {DOCUMENTS: (10 * MIB, 12), VIDEOS: (100 * MIB, 3)}
+LIMITS = {IMAGES: (4 * MIB, 4), DOCUMENTS: (10 * MIB, 12), VIDEOS: (100 * MIB, 3)}
 
 
 def erase(a):
@@ -61,7 +62,7 @@ def assets(r):
         raise ValidationError("One file required")
     data = valid(doc.Upload, r).validated_data
     kind, upload = data["kind"], data["file"]
-    kinds = DOCUMENTS if kind in DOCUMENTS else VIDEOS
+    kinds = DOCUMENTS if kind in DOCUMENTS else IMAGES if kind in IMAGES else VIDEOS
     max_size, count = LIMITS[kinds]
     if not 0 < upload.size <= max_size:
         raise ValidationError("Invalid upload size")
@@ -72,9 +73,9 @@ def assets(r):
         require(
             profile.adult
             and (
-                kind in (*DOCUMENTS, "intro")
+                kind in (*DOCUMENTS, "intro", "photo")
                 if profile.role == "candidate"
-                else profile.role == "employer" and kind == "job"
+                else profile.role == "employer" and kind in ("job", "logo")
             )
         )
         # Include pending and quarantined uploads when reserving slots.
@@ -102,6 +103,8 @@ def approve(r, pk):
             signal_update(app)
         a.application_set.clear()
         a.job_set.clear()
+        if a.kind == "logo":
+            Company.objects.filter(logo=a).update(logo=None)
         action = "asset.revoke"
     if remove:
         action = "asset.delete"
@@ -126,7 +129,7 @@ def revoke(r, pk):
     require(r.user.profile.role == "candidate")
     app = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
     asset = valid(Revocation, r).validated_data["asset"]
-    a = one(app.documents.all(), pk=asset, owner=r.user, kind__in=DOCUMENTS)
+    a = one(app.documents.all(), pk=asset, owner=r.user, kind__in=(*DOCUMENTS, "photo"))
     app.documents.remove(a)
     Audit.objects.create(actor=r.user, action="asset.detach", reference=f"{pk}/{a.pk}")
     signal_update(app)
@@ -150,9 +153,19 @@ def extract(r, pk):
 def file(r, pk, name):
     a = one(Asset, pk=pk, state="ready")
     owner = a.owner_id == r.user.id
-    if name == "document.pdf" and a.kind in DOCUMENTS:
+    image = name == "image.jpg" and a.kind in IMAGES
+    if image and a.kind == "logo":
+        p = r.user.profile
+        require(p.adult and (owner or (
+            a.approved and a.owner.is_active and a.owner.profile.adult
+            and a.owner.profile.sandbox == p.sandbox
+            and (available(p).filter(company__logo=a).exists() or
+                 Company.objects.filter(logo=a, sandbox=p.sandbox, membership__user=r.user).exists())
+        )))
+        resp = FileResponse(open_private(a.file.storage, derivative(pk, name)), content_type="image/jpeg")
+    elif image or (name == "document.pdf" and a.kind in DOCUMENTS):
         require(
-            owner
+            (owner and (not image or r.user.profile.adult))
             or (
                 a.approved
                 and r.user.profile.adult
@@ -172,10 +185,10 @@ def file(r, pk, name):
             )
         )
         resp = FileResponse(
-            open_private(a.file.storage, a.file.name),
-            as_attachment=True,
-            filename="document.pdf",
-            content_type="application/pdf",
+            open_private(a.file.storage, derivative(pk, name) if image else a.file.name),
+            as_attachment=not image,
+            filename=name,
+            content_type="image/jpeg" if image else "application/pdf",
         )
         Audit.objects.create(actor=r.user, action="asset.read", reference=str(pk))
     else:

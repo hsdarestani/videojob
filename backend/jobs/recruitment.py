@@ -54,6 +54,11 @@ def candidates(r, pk):
     )
     rows = list(eligible.order_by("pk")[offset : offset + 50])
     if r.method == "GET":
+        from .federation import enabled
+        from .models import IdentityCheck
+        badges = set(IdentityCheck.objects.filter(
+            profile__in=rows, state="verified"
+        ).values_list("profile_id", flat=True)) if enabled() else set()
         requested = set(
             Invitation.objects.filter(
                 job=job, candidate_id__in=[a.user_id for a in rows]
@@ -64,6 +69,7 @@ def candidates(r, pk):
                 {
                     "alias": alias(a, job.company),
                     "availability": a.availability,
+                    **({"verified_fixture": True} if a.visibility == "visible" and a.pk in badges else {}),
                     "requested": a.user_id in requested,
                     "profession": a.profession if a.visibility == "visible" else None,
                     "city": a.city if a.visibility == "visible" else None,

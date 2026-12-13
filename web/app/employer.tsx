@@ -1,3 +1,4 @@
+import { Disconnect } from "./ReviewTools";
 import { Spend } from "./ATS";
 import { useEffect, useRef, useState } from "react";
 import { api, Job, Company } from "./api";
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 type Card = {
   alias: string;
+  verified_fixture?: boolean;
   profession: string | null;
   city: string | null;
   availability: string;
@@ -128,6 +130,7 @@ function Discovery({ job, en }: { job: Job; en: boolean }) {
                   t("Beruf nicht angegeben", "Profession not specified")}
             </h3>
             {card.city && <p>{card.city}</p>}
+            {card.verified_fixture && <b>{t("Testidentität bestätigt", "Test identity verified")}</b>}
             {card.requested && (
               <b role="status">
                 <UserRoundCheck size={18} />{" "}
@@ -235,6 +238,7 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
           ))}
         </select>
       </label>
+      <Disconnect key={current} company={current} en={en} />
       <div className="metrics">
         <div>
           <strong>{visible.length}</strong>
@@ -276,11 +280,13 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
   );
 }
 export function CompanyEditor({
+  logos,
   company,
   en,
   refresh,
 }: {
   company: Company;
+  logos: string[];
   en: boolean;
   refresh: (c: Company) => void;
 }) {
@@ -298,6 +304,13 @@ export function CompanyEditor({
         )}
       </small>
       <h2>{company.name}</h2>
+      {company.logo && (
+        <img
+          width={80}
+          alt={company.name}
+          src={"/api/assets/" + company.logo + "/image.jpg"}
+        />
+      )}
       {company.owner && (
         <form
           onSubmit={async (e) => {
@@ -309,6 +322,14 @@ export function CompanyEditor({
                 "companies/" + company.id + "/content/",
                 {
                   description: form.get("description"),
+                  ...(form.get("logo")
+                    ? {
+                        logo:
+                          form.get("logo") === "remove"
+                            ? null
+                            : form.get("logo"),
+                      }
+                    : {}),
                   benefits: String(form.get("benefits"))
                     .split(",")
                     .map((x) => x.trim())
@@ -335,6 +356,22 @@ export function CompanyEditor({
             {t("Vorteile, mit Komma trennen", "Benefits, separated by commas")}
             <input name="benefits" defaultValue={company.benefits.join(", ")} />
           </label>
+          {(logos.length > 0 || company.logo) && (
+            <label>
+              Logo
+              <select key={company.logo || "none"} name="logo">
+                <option value="">{t("Unverändert", "Keep current")}</option>
+                {company.logo && (
+                  <option value="remove">{t("Entfernen", "Remove")}</option>
+                )}
+                {logos.map((id) => (
+                  <option value={id} key={id}>
+                    {id.slice(0, 6)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button className="primary" disabled={status === "busy"}>
             {t("Firmenprofil speichern", "Save company profile")}
           </button>

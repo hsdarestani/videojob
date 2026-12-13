@@ -16,3 +16,22 @@ class SpendRevision(Record):
     author = m.ForeignKey(User, m.SET_NULL, null=True)
     amount = m.DecimalField(max_digits=12, decimal_places=2)
     currency = m.CharField(max_length=3)
+
+
+class SandboxConnection(Record):
+    company = m.OneToOneField("Company", m.CASCADE)
+
+
+class SandboxCandidate(Record):
+    connection = m.ForeignKey(SandboxConnection, m.CASCADE)
+    reference = m.CharField(max_length=64)
+
+    class Meta:
+        unique_together = ("connection", "reference")
+
+
+class SandboxSubmission(Record):
+    candidate = m.ForeignKey(SandboxCandidate, m.CASCADE)
+    application = m.OneToOneField(Application, m.CASCADE)
+    status = m.CharField(max_length=32)
+    updated = m.DateTimeField(auto_now=True)

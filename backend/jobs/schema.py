@@ -36,7 +36,7 @@ class Toggle(s.Serializer):
 
 
 class Upload(s.Serializer):
-    kind = s.ChoiceField(choices=["job", "intro", "cv", "certificate"])
+    kind = s.ChoiceField(choices=["job", "intro", "cv", "certificate", "logo", "photo"])
     file = s.FileField()
 
 
