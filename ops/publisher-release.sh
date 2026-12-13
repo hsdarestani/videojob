@@ -64,14 +64,34 @@ PY
   (cd android && bash ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease)
   aab=android/app/build/outputs/bundle/release/app-release.aab
   apk=android/app/build/outputs/apk/release/app-release.apk
-  tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
-  test -n "$tools"
-  cert=$(keytool -exportcert -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" \
-      -storepass:env ANDROID_KEYSTORE_PASSWORD | shasum -a 256 | cut -d' ' -f1)
-  apk_cert=$("$tools" verify --print-certs "$apk" | awk '/^Signer #1 certificate SHA-256 digest:/ {print tolower($NF)}')
-  aab_cert=$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/{gsub(/:/,"",$2); print tolower($2); exit}')
-  [[ -n "$cert" && "$apk_cert" == "$cert" && "$aab_cert" == "$cert" ]]
+  tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+  if [[ ! -x "$tools" || ! -x "${tools%/*}/aapt" ]]; then
+    echo "Missing executable Android release verification tools" >&2
+    exit 1
+  fi
   jarsigner -verify "$aab"
+  # Compare fingerprints from the same PEM representation. Keytool's human
+  # output varies with the JDK locale, and a valid bundle can include a
+  # certificate chain. Each artifact must have exactly the one upload signer.
+  signing_report=$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -rfc -jarfile "$aab")
+  signer_count=$(awk '/^Signer #[0-9]+:/ {count++} END {print count+0}' <<<"$signing_report")
+  if [[ "$signer_count" != 1 ]]; then
+    echo "Unexpected Android bundle signer count: $signer_count" >&2
+    exit 1
+  fi
+  cert=$(keytool -exportcert -rfc -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" \
+      -storepass:env ANDROID_KEYSTORE_PASSWORD | openssl x509 -outform DER | shasum -a 256 | cut -d' ' -f1)
+  aab_cert=$(openssl x509 -outform DER <<<"$signing_report" | shasum -a 256 | cut -d' ' -f1)
+  apk_report=$("$tools" verify --print-certs "$apk")
+  apk_cert=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<<"$apk_report")
+  if [[ ! "$cert" =~ ^[0-9a-f]{64}$ || "$aab_cert" != "$cert" ]]; then
+    echo "Android bundle signer does not match the Publisher upload certificate" >&2
+    exit 1
+  fi
+  if [[ "$apk_cert" != "$cert" ]]; then
+    echo "Android APK signer does not match the Publisher upload certificate" >&2
+    exit 1
+  fi
   badging=$("${tools%/*}/aapt" dump badging "$apk")
   grep -m1 "^package: name='$APP_IDENTIFIER' versionCode='$APP_BUILD_NUMBER' versionName='$APP_VERSION_NAME'" <<<"$badging"
   unzip -l "$aab" base/assets/index.android.bundle

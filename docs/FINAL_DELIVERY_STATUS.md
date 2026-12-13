@@ -16,7 +16,8 @@
 - F-003 adds browser evidence to the candidate-to-recruiter journey for swiping into confirmation with required questions and one submitted application. Applicable native behavior remains pending device acceptance.
 - Web and mobile account deletion reauthenticate the current user. The public web entry point is `/account-deletion`. Account deletion invalidates device tokens. A company owner's confirmed request opens a single unresolved support ticket for review of ownership and business records. Native device acceptance and the live staff procedure remain open.
 - `7897b15ce37888e2b551e1a88efe5ead131e4485` passed [verification 49157871761](https://github.com/hsdarestani/videojob/actions/runs/49157871761), including 126 backend tests on PostgreSQL, 12 Chromium tests and 39 native unit tests.
-- F-105 now exposes reviewed shifts from the submitted application in both clients. The browser recruitment test exercises request, employer confirmation, capacity readback and cancellation. The matrix remains partial until the updated CI and device acceptance have been recorded.
+- F-105 now exposes reviewed shifts from the submitted application in both clients. [Verification 49158796550](https://github.com/hsdarestani/videojob/actions/runs/49158796550) passed on `40e48d3fa104e9339f801d5f5c25ee2cf41ee336`, including a browser journey for request, employer confirmation, capacity readback and cancellation. Device acceptance remains open.
+- F-112 live synthetic smoke verified agreement creation and delivery, authorized PDF download, the PDF file signature and private no-store response headers. Native PDF sharing on physical devices remains open.
 
 ## Production and stores
 
@@ -25,6 +26,7 @@
 - [Publisher app 6](https://publisher.smarbiz.sbs/apps/6/) is the existing record for `de.aplussolution.videojob`. [Signing preparation 49153471378](https://github.com/hsdarestani/publisher/actions/runs/49153471378) verified five draft assets, creation of an Android upload key and an App Store distribution profile.
 - [Store and Publisher audit 49158052053](https://github.com/hsdarestani/publisher/actions/runs/49158052053) found [Apple App Store Connect](https://appstoreconnect.apple.com/apps/6846818536/distribution/ios/version/inflight) version `1.0` in Prepare for Submission with zero uploaded builds, and [Google Play](https://play.google.com/console/u/0/developers/5407401102636608516/app/4973566133089573823/app-dashboard) with zero bundles and empty production, beta, alpha and internal tracks.
 - [Publisher release 77](https://publisher.smarbiz.sbs/releases/77/) was queued in [49158244446](https://github.com/hsdarestani/publisher/actions/runs/49158244446) for version `1.0`, build `1`, source `7897b15ce37888e2b551e1a88efe5ead131e4485`. It uses the official production endpoint. [Android candidate](https://github.com/hsdarestani/publisher/actions/runs/49158311060) and [iOS candidate](https://github.com/hsdarestani/publisher/actions/runs/49158313642) have separate runner evidence. Public submission and rollout are pending.
+- Android build 1 compiled and packaged successfully, then failed the post-build signature checks before artifact registration. The revised check verifies each artifact against the configured upload certificate and emits a specific error for tool, signer and certificate failures. A synthetic signed archive verified the bundle certificate extraction.
 
 ## Remaining acceptance
 
