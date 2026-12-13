@@ -161,6 +161,10 @@ export default function Home() {
     language(localStorage.lang === "en");
     theme(localStorage.theme === "light");
     const followLink = () => {
+      if (location.hash === "#delete-account") {
+        go("erase");
+        return;
+      }
       const match = location.hash.match(/^#job=([1-9]\d{0,15})$/);
       if (match) {
         search("job=" + match[1]);
@@ -268,7 +272,7 @@ export default function Home() {
         consent: !!d.consent,
       });
       await refresh();
-      change("feed");
+      change(page === "erase" ? page : "feed");
     });
   };
   const themeButtons = (
@@ -483,12 +487,15 @@ export default function Home() {
                     ? t("Los geht’s", "Get started")
                     : t("Willkommen zurück", "Welcome back")}
                 </h2>
-                <p>
+                {localSignup && <p>
                   {t(
                     "Testumgebung · Nur fiktive Daten verwenden.",
                     "Sandbox · Synthetic information only.",
                   )}
-                </p>
+                </p>}
+                {page === "erase" && (
+                  <p>{t("Melde dich an, um dein Konto zu löschen.", "Sign in to delete your account.")}</p>
+                )}
                 {register && (
                   <div className="row">
                     {["candidate", "employer"].map((v, i) => (
@@ -1350,6 +1357,9 @@ export default function Home() {
                 </button>
               )}
               <a href="/api/export/">{t("Daten exportieren", "Export data")}</a>
+              {!sandbox && <button onClick={() => change("erase")}>
+                {t("Konto löschen", "Delete account")}
+              </button>}
               <div className="row settingsRow">
                 {themeButtons}
                 <button
@@ -1363,6 +1373,43 @@ export default function Home() {
                   {t("Abmelden", "Sign out")}
                 </button>
               </div>
+            </section>
+          )}
+          {page === "erase" && !sandbox && (
+            <section className="workspace">
+              <h1>{t("Konto löschen", "Delete account")}</h1>
+              <p>{t(
+                "Diese Aktion ist endgültig. Wenn du eine Firma verwaltest, bearbeitet der Support deinen Antrag.",
+                "This action is permanent. If you own a company account, support will review your request.",
+              )}</p>
+              <form className="stack" onSubmit={(event) => {
+                const form = event.currentTarget;
+                const data = fields(event);
+                run(async () => {
+                  try {
+                    const result = await api<{ status: string } | undefined>("me/", {
+                      password: data.password, consent: data.consent === "on",
+                    }, "DELETE");
+                    if (result?.status === "review_requested") {
+                      tell(t("Dein Löschantrag ist beim Support eingegangen.", "Support received your deletion request."));
+                    } else {
+                      history.replaceState(null, "", "/");
+                      location.reload();
+                    }
+                  } finally {
+                    form.reset();
+                  }
+                });
+              }}>
+                <label>{t("Aktuelles Passwort", "Current password")}
+                  <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
+                </label>
+                <label>
+                  <input name="consent" type="checkbox" required />
+                  {t("Ich bestätige die Kontolöschung.", "I confirm account deletion.")}
+                </label>
+                <button disabled={busy}>{t("Löschung bestätigen", "Confirm deletion")}</button>
+              </form>
             </section>
           )}
           {employer && page === "feed" && (

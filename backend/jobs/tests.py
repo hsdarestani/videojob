@@ -93,6 +93,32 @@ class Workflows(TestCase):
         c.post("/api/me/")
         self.assertEqual(c.get("/api/me/").status_code, 403)
 
+    def test_account_erasure(self):
+        from .models import Device, Ticket
+
+        password = "Synthetic-erasure-09!"
+        for user in self.users[:2]:
+            user.set_password(password)
+            user.save(update_fields=["password"])
+        payload = {"password": password, "consent": True}
+        for edits in ({"password": "wrong"}, {"consent": False}):
+            self.assertEqual(self.c.delete("/api/me/", {**payload, **edits}, format="json").status_code, 403)
+        candidate = self.users[0]
+        candidate_pk = candidate.pk
+        token = "synthetic-device-token"
+        from .auth import digest
+
+        Device.objects.create(user=candidate, digest=digest(token.encode()))
+        device = APIClient()
+        device.credentials(HTTP_AUTHORIZATION="Bearer " + token)
+        self.assertEqual(device.delete("/api/me/", payload, format="json").status_code, 204)
+        self.assertFalse(User.objects.filter(pk=candidate_pk).exists())
+        self.assertEqual(device.get("/api/me/").status_code, 403)
+        for _ in range(2):
+            self.assertEqual(self.e.delete("/api/me/", payload, format="json").status_code, 202)
+        self.assertEqual(Ticket.objects.filter(author=self.users[1], resolved=False).count(), 1)
+        self.assertTrue(Membership.objects.filter(user=self.users[1], company=self.org, owner=True).exists())
+
     def test_company(self):
         result = self.out.post(
             "/api/companies/", {"name": "Vienna", "approved": True}, format="json"

@@ -30,6 +30,7 @@ from .models import (
     Event,
     Invitation,
     Communication,
+    Ticket,
 )
 from .auth import digest
 from .serializers import (
@@ -124,7 +125,13 @@ def account(r, action):
     return Response(data)
 
 
-@extend_schema(request=Candidate, responses=Candidate)
+class ErasureConfirmation(serializers.Serializer):
+    password = serializers.CharField(trim_whitespace=False, max_length=128, write_only=True)
+    consent = serializers.BooleanField()
+
+
+@extend_schema(request=Candidate, responses=Candidate, methods=["GET", "PATCH", "POST"])
+@extend_schema(request=ErasureConfirmation, responses={202: dict, 204: None}, methods=["DELETE"])
 @api_view(["GET", "PATCH", "DELETE", "POST"])
 def me(r):
     u = r.user
@@ -135,16 +142,30 @@ def me(r):
         return Response(status=204)
     p = one(Profile, user=u)
     if r.method == "DELETE":
-        require(u.check_password(r.data.get("password", "")))
+        from django.conf import settings
+
+        submitted = valid(ErasureConfirmation, r).validated_data
+        require(submitted["consent"] and not settings.SANDBOX and p.sandbox is None)
         with transaction.atomic():
+            u = one(User.objects.select_for_update(), pk=u.pk, is_active=True, is_staff=False)
+            require(not u.is_superuser and u.check_password(submitted["password"]))
             if Membership.objects.filter(user=u, owner=True).exists():
-                raise ValidationError("Transfer ownership first")
+                ticket, created = Ticket.objects.get_or_create(
+                    author=u,
+                    subject="Account deletion request",
+                    body="Account deletion requested after password confirmation. Review company ownership before processing.",
+                    resolved=False,
+                )
+                if created:
+                    audit(u, "erasure.requested", ticket.pk)
+                return Response({"status": "review_requested"}, status=202)
             from .media import erase
 
             for a in Asset.objects.filter(owner=u):
                 erase(a)
             audit(u, "erasure", u.pk)
             u.delete()
+        logout(r)
         return Response(status=204)
     if r.method == "PATCH":
         s = valid(Candidate, r, instance=p, partial=True)

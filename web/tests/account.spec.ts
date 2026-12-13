@@ -54,4 +54,12 @@ test("private CV approval, profile use, privacy and revocation persist across re
   await page.getByText("Löschen", { exact: true }).click();
   await expect(cv).toHaveValue("");
   await expect(page.getByText("Design 01")).toHaveCount(0);
+
+  await page.goto("/account-deletion");
+  await page.getByRole("link", { name: /Zur Kontolöschung/ }).click();
+  await page.getByLabel("Aktuelles Passwort").fill("Fixture-Not-Real-127!");
+  await page.getByLabel("Ich bestätige die Kontolöschung.").check();
+  await page.getByRole("button", { name: "Löschung bestätigen" }).click();
+  await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
+  expect((await page.request.get("/api/me/")).status()).toBe(403);
 });

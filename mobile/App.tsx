@@ -206,6 +206,7 @@ type Screen =
   | "community"
   | "billing"
   | "support"
+  | "erase"
   | "documents"
   | "resumes"
   | "privacy"
@@ -271,6 +272,7 @@ function Workspace() {
     [tickets, setTickets] = useState<SupportTicket[]>([]),
     [ticketSubject, setTicketSubject] = useState(""),
     [ticketBody, setTicketBody] = useState(""),
+    [erasurePassword, setErasurePassword] = useState(""),
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
@@ -308,6 +310,9 @@ function Workspace() {
     job = items[index],
     candidate = profile?.role === "candidate",
     t = (de: string, eng: string) => (en ? eng : de);
+  useEffect(() => {
+    if (page !== "erase") setErasurePassword("");
+  }, [page]);
   function clear() {
     clearAgreementCopies();
     setEmployerName("");
@@ -828,6 +833,50 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "erase":
+        return (
+          <>
+            {txt(t("Konto löschen", "Delete account"), true)}
+            {txt(t(
+              "Diese Aktion ist endgültig. Wenn du eine Firma verwaltest, bearbeitet der Support deinen Antrag.",
+              "This action is permanent. If you own a company account, support will review your request.",
+            ))}
+            <Input
+              secureTextEntry
+              autoComplete="current-password"
+              maxLength={128}
+              accessibilityLabel={t("Aktuelles Passwort", "Current password")}
+              placeholder={t("Aktuelles Passwort", "Current password")}
+              value={erasurePassword}
+              onChangeText={setErasurePassword}
+            />
+            <Button
+              label={t("Löschung bestätigen", "Confirm deletion")}
+              variant="danger"
+              disabled={busy || !erasurePassword}
+              action={() => confirm(
+                t("Konto löschen", "Delete account"),
+                t("Möchtest du die Kontolöschung bestätigen?", "Confirm deletion of your VideoJob account?"),
+                async () => {
+                  try {
+                    const result = await api<{ status: string } | undefined>("me/", {
+                      password: erasurePassword, consent: true,
+                    }, "DELETE");
+                    if (result?.status === "review_requested") {
+                      Alert.alert(t("Dein Löschantrag ist beim Support eingegangen.", "Support received your deletion request."));
+                    } else {
+                      clear();
+                      await SecureStore.deleteItemAsync("session");
+                      Alert.alert(t("Konto gelöscht", "Account deleted"));
+                    }
+                  } finally {
+                    setErasurePassword("");
+                  }
+                },
+              )}
+            />
+          </>
+        );
       case "billing":
         return <Billing key={token} api={api} candidate={candidate} en={en} color={color}/>;
       case "community":
@@ -2061,6 +2110,7 @@ function Workspace() {
                       setTickets([]);setTicketSubject("");setTicketBody("");
                       setTickets(await api<SupportTicket[]>("support/"));go("support");
                     }))}
+                    {!sandbox&&option("trash-2",t("Konto löschen","Delete account"),()=>go("erase"),true)}
                     {sandbox&&option("repeat",candidate?t("Arbeitgeber","Employer"):t("Bewerber","Candidate"),()=>demo(candidate?"employer":"candidate"))}
                     {option("log-out",t("Abmelden","Sign out"),()=>run(async()=>{
                       try { await api("me/",{}); }
