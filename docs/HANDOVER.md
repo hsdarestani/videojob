@@ -29,3 +29,7 @@ Added bilingual native search options for all employment types, including distin
 ## Chat continuation · application questions
 
 F-086 now preserves question wording at submission and renders paired questions/answers in candidate and authorized recruiter web/mobile history and exports. Legacy submissions have numbered answers without inventing question wording. Withdrawal and anonymity still redact question/answer data for recruiters. Added focused backend regression and extended the existing cross-session browser journey. Fixed F-113/F-114 evidence labels to match ops/verify_scope.py (prior mobile CI passed; backend-web had stopped at the matrix format gate). F-086, F-113 and F-114 remain partial pending exact-head CI and applicable client acceptance. No schema migration or external activation.
+
+## Chat continuation · candidate preferences and availability
+
+Native profile now edits salary range, currency, period, hours, civil start date, DACH work permits and relocation. Optional numeric/date fields can be cleared on both clients without stale preferences. Incoming invitations are hidden when a candidate pauses availability or makes their profile private; existing acceptance authorization remains enforced. Focused API and native tests added for F-034/035/038/113. Keep rows partial until exact-head CI and client evidence are checked. No migration or external activation.

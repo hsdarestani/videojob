@@ -48,6 +48,8 @@ import {
   feedPath,
   tags,
   meetingProposal,
+  workPreferences,
+  workPreferencePatch,
   Role,
 } from "./core";
 const root = normalizeRoot(
@@ -202,6 +204,7 @@ function Workspace() {
     [reason, setReason] = useState(""),
     [languages, setLanguages] = useState(""),
     [availability, setAvailability] = useState("active"),
+    [workPrefs, setWorkPrefs] = useState(() => workPreferences({})),
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
@@ -1122,6 +1125,25 @@ function Workspace() {
               setLanguages,
               1000,
             )}
+            {txt(t("Beruf und Gehalt", "Career and salary"), true)}
+            {field(t("Brutto von", "Minimum gross"), workPrefs.salary, (salary) => setWorkPrefs({ ...workPrefs, salary }), 8)}
+            {field(t("Brutto bis", "Maximum gross"), workPrefs.maximum, (maximum) => setWorkPrefs({ ...workPrefs, maximum }), 8)}
+            {row(...["EUR", "CHF"].map((currency) =>
+              button((workPrefs.currency === currency ? "✓ " : "") + currency,
+                () => setWorkPrefs({ ...workPrefs, currency }))))}
+            {row(...[["hour", t("Stunde", "Hour")], ["month", t("Monat", "Month")], ["year", t("Jahr", "Year")]].map(([period, label]) =>
+              button((workPrefs.period === period ? "✓ " : "") + label,
+                () => setWorkPrefs({ ...workPrefs, period }))))}
+            {field(t("Wochenstunden", "Weekly hours"), workPrefs.hours, (hours) => setWorkPrefs({ ...workPrefs, hours }), 3)}
+            {field(t("Frühester Beginn (JJJJ-MM-TT)", "Earliest start (YYYY-MM-DD)"), workPrefs.start, (start) => setWorkPrefs({ ...workPrefs, start }), 10)}
+            {txt(t("Arbeitserlaubnis", "Work permit"))}
+            {row(...["DE", "AT", "CH"].map((country) =>
+              button((workPrefs.permits.includes(country) ? "✓ " : "") + country,
+                () => setWorkPrefs({ ...workPrefs, permits: workPrefs.permits.includes(country)
+                  ? workPrefs.permits.filter((value) => value !== country)
+                  : [...workPrefs.permits, country] }))))}
+            {button((workPrefs.relocate ? "✓ " : "") + t("Umzugsbereit", "Willing to relocate"),
+              () => setWorkPrefs({ ...workPrefs, relocate: !workPrefs.relocate }))}
             {txt(t("Verfügbarkeit", "Availability"))}
             {row(
               ...["active", "open", "unavailable"].map((item, i) =>
@@ -1177,6 +1199,7 @@ function Workspace() {
                     visibility,
                     availability,
                     preferences: {
+                      ...workPreferencePatch(workPrefs),
                       languages: tags(languages),
                       skills: tags(skills),
                       instant: visibility === "visible" && instant,
@@ -1681,6 +1704,7 @@ function Workspace() {
                       : "",
                   );
                   setAvailability(profile.availability);
+                  setWorkPrefs(workPreferences(profile.preferences));
                   show(profile.visibility);
                   enableInstant(profile.preferences.instant === true);
                   go("profile");

@@ -12,6 +12,42 @@ export type Profile = {
   blocked: number[];
   preferences: Record<string, string | number | string[] | boolean | undefined>;
 };
+export type WorkPreferences = {
+  salary: string;
+  maximum: string;
+  hours: string;
+  start: string;
+  currency: string;
+  period: string;
+  permits: string[];
+  relocate: boolean;
+};
+export function workPreferences(p: Profile["preferences"]): WorkPreferences {
+  return {
+    salary: String(p.salary ?? ""),
+    maximum: String(p.maximum ?? ""),
+    hours: String(p.hours ?? ""),
+    start: String(p.start ?? ""),
+    currency: String(p.currency ?? "EUR"),
+    period: String(p.period ?? "year"),
+    permits: Array.isArray(p.permits) ? p.permits : [],
+    relocate: p.relocate === true,
+  };
+}
+export function workPreferencePatch(p: WorkPreferences) {
+  const numeric = (value: string, min: number, max: number) => {
+    if (!value.trim()) return null;
+    if (!/^\d+$/.test(value.trim()) || Number(value) < min || Number(value) > max)
+      throw new Error("Invalid number");
+    return Number(value);
+  };
+  const salary = numeric(p.salary, 0, 10000000);
+  const maximum = numeric(p.maximum, 0, 10000000);
+  const hours = numeric(p.hours, 1, 168);
+  if (salary !== null && maximum !== null && maximum < salary)
+    throw new Error("Invalid salary range");
+  return { ...p, salary, maximum, hours, start: p.start.trim() || null };
+}
 export type Company = {
   id: number;
   name: string;

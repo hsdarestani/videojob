@@ -8,6 +8,8 @@ import {
   client,
   selected,
   tags,
+  workPreferences,
+  workPreferencePatch,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
 test("DACH clock changes and impossible dates cannot silently shift an interview", () => {
@@ -48,6 +50,16 @@ test("only approved ready candidate documents can accompany completed questions"
     message: "Hi",
     documents: ["a"],
   });
+});
+test("work preferences preserve date, currency and zero and can be cleared", () => {
+  const p = workPreferences({ salary: 0, maximum: 45000, hours: 32, start: "2026-10-25",
+    currency: "CHF", period: "year", permits: ["CH"], relocate: true });
+  assert.deepEqual(workPreferencePatch(p), { salary: 0, maximum: 45000, hours: 32,
+    start: "2026-10-25", currency: "CHF", period: "year", permits: ["CH"], relocate: true });
+  assert.equal(workPreferencePatch({ ...p, hours: "", start: "" }).start, null);
+  assert.equal(workPreferencePatch({ ...p, hours: "" }).hours, null);
+  assert.throws(() => workPreferencePatch({ ...p, hours: "0" }));
+  assert.throws(() => workPreferencePatch({ ...p, salary: "50000" }));
 });
 test("query encoding, tags and immutable toggles", () => {
   assert.equal(

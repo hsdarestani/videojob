@@ -329,6 +329,19 @@ class Workflows(TestCase):
                 400,
             )
 
+    def test_work_preferences_clear_and_round_trip(self):
+        path = "/api/me/"
+        fields = dict(salary=30000, maximum=45000, currency="CHF", period="year",
+                      hours=32, start="2026-10-25", permits=["AT", "CH"], relocate=True)
+        self.assertEqual(self.c.patch(path, {"preferences": fields}, format="json").status_code, 200)
+        self.assertEqual(self.c.get(path).data["preferences"], fields)
+        self.assertEqual(self.c.patch(path, {"preferences": {"salary": None, "maximum": None,
+                         "hours": None, "start": None, "permits": [], "relocate": False}},
+                         format="json").status_code, 200)
+        self.assertEqual(self.c.get(path).data["preferences"],
+                         {"currency": "CHF", "period": "year", "permits": [], "relocate": False})
+        self.assertEqual(self.c.patch(path, {"preferences": {"hours": 0}}, format="json").status_code, 400)
+
     def test_profile(self):
         self.users[0].refresh_from_db()
         result = self.c.patch(
@@ -465,6 +478,20 @@ class Workflows(TestCase):
             "match",
         )
         self.assertTrue(Application.objects.get().anonymous)
+
+    def test_availability_controls_invitations(self):
+        path = self.base + "candidates/"
+        self.assertEqual(self.c.patch("/api/me/", {"visibility": "visible", "availability": "open"}, format="json").status_code, 200)
+        card = self.e.get(path).data[0]
+        self.assertEqual(self.e.post(path, {"alias": card["alias"]}).status_code, 201)
+        req = self.c.get("/api/requests/").data[0]["id"]
+        self.assertEqual(self.c.patch("/api/me/", {"availability": "unavailable"}, format="json").status_code, 200)
+        self.assertEqual(self.e.get(path).data, [])
+        self.assertEqual(self.c.get("/api/requests/").data, [])
+        self.assertEqual(self.e.post(path, {"alias": card["alias"]}).status_code, 404)
+        self.assertEqual(self.c.post(f"/api/requests/{req}/accept/", {"consent": True}, format="json").status_code, 403)
+        self.assertEqual(self.c.patch("/api/me/", {"availability": "active"}, format="json").status_code, 200)
+        self.assertEqual(self.c.get("/api/requests/").data[0]["id"], req)
 
     def test_reservations(self):
         path = self.base + "shifts/"

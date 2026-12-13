@@ -1197,6 +1197,8 @@ export default function Home() {
                               .split(",")
                               .map((a) => a.trim())
                               .filter(Boolean);
+                          else if (["salary", "maximum", "hours", "start"].includes(key))
+                            preferences[key] = d[k] || null;
                           else if (d[k]) preferences[key] = d[k];
                           delete d[k];
                         }

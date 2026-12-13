@@ -27,7 +27,7 @@ class Preferences(s.Serializer):
     permits = s.ListField(
         child=s.ChoiceField(choices=["DE", "AT", "CH"]), max_length=3, required=False
     )
-    maximum = s.IntegerField(required=False, min_value=0, max_value=10000000)
+    maximum = s.IntegerField(required=False, allow_null=True, min_value=0, max_value=10000000)
     skills = s.ListField(
         child=s.CharField(max_length=60), max_length=40, required=False
     )
@@ -37,16 +37,18 @@ class Preferences(s.Serializer):
     interests = s.ListField(
         child=s.CharField(max_length=80), max_length=10, required=False
     )
-    hours = s.IntegerField(min_value=1, max_value=168, required=False)
-    salary = s.IntegerField(min_value=0, max_value=10000000, required=False)
+    hours = s.IntegerField(min_value=1, max_value=168, required=False, allow_null=True)
+    salary = s.IntegerField(min_value=0, max_value=10000000, required=False, allow_null=True)
     currency = s.ChoiceField(choices=["EUR", "CHF"], required=False)
     period = s.ChoiceField(choices=["hour", "month", "year"], required=False)
     instant = s.BooleanField(required=False)
-    start = s.RegexField(r"^\d{4}-\d{2}-\d{2}$", required=False)
+    start = s.RegexField(r"^\d{4}-\d{2}-\d{2}$", required=False, allow_null=True)
 
     def validate_start(self, value):
         from datetime import date
 
+        if value is None:
+            return None
         try:
             return date.fromisoformat(value).isoformat()
         except ValueError:
@@ -71,13 +73,17 @@ class Candidate(s.ModelSerializer):
 
     def validate_preferences(self, d):
         current = {**self.instance.preferences, **d} if self.instance else d
+        current = {k: v for k, v in current.items() if v is not None}
         if current.get("maximum", 10000000) < current.get("salary", 0):
             raise s.ValidationError("Invalid salary range")
         return d
 
     def update(self, instance, data):
         if "preferences" in data:
-            data["preferences"] = {**instance.preferences, **data["preferences"]}
+            data["preferences"] = {
+                k: v for k, v in {**instance.preferences, **data["preferences"]}.items()
+                if v is not None
+            }
         return super().update(instance, data)
 
 

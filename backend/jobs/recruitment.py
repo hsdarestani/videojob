@@ -104,6 +104,8 @@ def candidates(r, pk):
 @api_view(["GET"])
 def requests(r):
     p = role(r.user, "candidate")
+    if not p.adult or p.availability not in ("active", "open") or p.visibility not in ("visible", "anonymous"):
+        return Response([])
     q = Invitation.objects.filter(
         candidate=r.user, job__in=available(p), accepted=False
     )
