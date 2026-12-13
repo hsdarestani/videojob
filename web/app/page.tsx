@@ -28,6 +28,7 @@ import { api, Job, Profile, Company, Asset } from "./api";
 import { SearchFields, ProfileFields } from "./controls";
 import { Inbox, localInstant } from "./inbox";
 import { Vacancies, CompanyEditor } from "./employer";
+import { CompanyOverview } from "./CompanyOverview";
 import { Mailbox } from "./mailbox";
 import { Assistant } from "./Assistant";
 import { Studio } from "./Studio";
@@ -825,6 +826,7 @@ export default function Home() {
                         )}
                         <p>{job.organization.description}</p>
                         <p>{job.organization.benefits.join(" · ")}</p>
+                        <CompanyOverview key={job.company} company={job.company} en={en} />
                         <button
                           onClick={() => {
                             const reason = window.prompt(

@@ -50,6 +50,7 @@ import {
   meetingProposal,
   workPreferences,
   workPreferencePatch,
+  CompanyOverview,
   Role,
 } from "./core";
 const root = normalizeRoot(
@@ -205,6 +206,7 @@ function Workspace() {
     [languages, setLanguages] = useState(""),
     [availability, setAvailability] = useState("active"),
     [workPrefs, setWorkPrefs] = useState(() => workPreferences({})),
+    [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
@@ -984,6 +986,25 @@ function Workspace() {
               job.organization.logo &&
               picture(job.organization.logo, "Logo")}
             {job.organization.description && txt(job.organization.description)}
+            {candidate && button(t("Unternehmensprofil", "Company profile"), () =>
+              run(async () => {
+                setCompanyOverview(undefined);
+                setCompanyOverview(await api<CompanyOverview>("companies/" + job.company + "/"));
+              }))}
+            {candidate && companyOverview?.id === job.company && (
+              <View style={{ gap: 8 }}>
+                {txt(companyOverview.name, true)}
+                {companyOverview.approved && txt(t("Verifiziert", "Verified"))}
+                {txt(companyOverview.followers + " " + t("Follower", "Followers"))}
+                {txt(companyOverview.description)}
+                {!!companyOverview.locations?.length && txt(t("Standorte", "Locations") + ": " + companyOverview.locations.join(" · "))}
+                {txt(t("Aktuelle Stellen", "Current vacancies"), true)}
+                {companyOverview.jobs.map((vacancy) => <View key={vacancy.id}>
+                  {txt(vacancy.title + " · " + vacancy.city + " · " + vacancy.country)}
+                  {txt(vacancy.videos.length + " " + t("Videos", "videos"))}
+                </View>)}
+              </View>
+            )}
             {job.videos[preview] && (
               <View style={{ height: height * 0.48 }}>
                 <VideoPreview

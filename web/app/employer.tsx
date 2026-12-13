@@ -317,6 +317,7 @@ export function CompanyEditor({
           src={"/api/assets/" + company.logo + "/image.jpg"}
         />
       )}
+      {!!company.locations?.length && <p>{company.locations.join(" · ")}</p>}
       {company.owner && (
         <form
           onSubmit={async (e) => {
@@ -336,6 +337,10 @@ export function CompanyEditor({
                             : form.get("logo"),
                       }
                     : {}),
+                  locations: String(form.get("locations") || "")
+                    .split(",")
+                    .map((x) => x.trim())
+                    .filter(Boolean),
                   benefits: String(form.get("benefits"))
                     .split(",")
                     .map((x) => x.trim())
@@ -361,6 +366,10 @@ export function CompanyEditor({
           <label>
             {t("Vorteile, mit Komma trennen", "Benefits, separated by commas")}
             <input name="benefits" defaultValue={company.benefits.join(", ")} />
+          </label>
+          <label>
+            {t("Standorte, mit Komma trennen", "Locations, separated by commas")}
+            <input name="locations" defaultValue={(company.locations || []).join(", ")} />
           </label>
           {(logos.length > 0 || company.logo) && (
             <label>

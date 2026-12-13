@@ -148,11 +148,17 @@ class Journeys(TestCase):
         )
         self.post(self.out, "team", action="join", token=token)
         self.post(self.out, "team", 404, action="join", token=token)
-        self.assertEqual(len(self.out.get("/api/jobs/").data), 1)
+        other_office = Job.objects.create(company=self.co, title="QA Vienna", city="Vienna", country="AT", employment="full")
+        self.assertEqual(len(self.out.get("/api/jobs/").data), 2)
+        Application.objects.create(job=other_office, candidate=self.users[0], anonymous=False, snapshot={})
+        self.assertEqual(len(self.out.get("/api/applications/").data), 1)
+        self.assertEqual(self.out.get(f"/api/companies/{self.cid}/analytics/").status_code, 200)
         grant = Membership.objects.get(user=person)
         self.post(self.out, "team", 404, action="remove", company=self.cid, id=grant.pk)
         self.post(self.e, "team", action="remove", company=self.cid, id=grant.pk)
         self.assertFalse(self.out.get("/api/jobs/").data)
+        self.assertEqual(self.out.get("/api/applications/").data, [])
+        self.assertEqual(self.out.get(f"/api/companies/{self.cid}/analytics/").status_code, 404)
 
     def test_referral_attribution(self):
         code = self.post(self.c, "network", action="refer", job=self.j.pk)["code"]

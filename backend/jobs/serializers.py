@@ -44,6 +44,10 @@ class Preferences(s.Serializer):
     instant = s.BooleanField(required=False)
     start = s.RegexField(r"^\d{4}-\d{2}-\d{2}$", required=False, allow_null=True)
 
+    def to_representation(self, instance):
+        # Null clears an optional preference; do not emit phantom fields for absent keys.
+        return {k: v for k, v in super().to_representation(instance).items() if v is not None}
+
     def validate_start(self, value):
         from datetime import date
 

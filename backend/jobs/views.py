@@ -584,6 +584,9 @@ def folders(r):
 class CompanyContent(serializers.Serializer):
     logo = serializers.UUIDField(required=False, allow_null=True)
     description = serializers.CharField(max_length=4000, allow_blank=True)
+    locations = serializers.ListField(
+        child=serializers.CharField(max_length=100), max_length=50, required=False
+    )
     benefits = serializers.ListField(
         child=serializers.CharField(max_length=100), max_length=30
     )
@@ -612,6 +615,8 @@ def content(r, pk):
         company.logo = logo
     company.description = data["description"]
     company.benefits = list(dict.fromkeys(data["benefits"]))
-    company.save(update_fields=["description", "benefits", "logo"])
+    if "locations" in data:
+        company.locations = list({v.casefold(): v for v in reversed(data["locations"])}.values())[::-1]
+    company.save(update_fields=["description", "benefits", "logo", "locations"])
     audit(r.user, "company.content", pk)
     return Response(Organization(company).data)

@@ -533,6 +533,32 @@ class Workflows(TestCase):
         )
         self.assertEqual(self.e.get("/api/support/").data, [])
 
+    def test_company_profile_locations_and_verification(self):
+        path = f"/api/companies/{self.org.pk}/"
+        payload = {"description": "About", "benefits": ["Transit"],
+                   "locations": ["Berlin", "Vienna", "berlin"], "approved": False}
+        self.assertEqual(self.e.patch(path + "content/", payload, format="json").status_code, 200)
+        page = self.c.get(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.data["locations"], ["Berlin", "Vienna"])
+        self.assertTrue(page.data["approved"])
+        self.assertEqual(self.out.patch(path + "content/", payload, format="json").status_code, 404)
+        for kwargs in ({"publish": now() + timedelta(days=1)},
+                       {"expires": now() - timedelta(seconds=1)}, {"suspended": True}):
+            Job.objects.create(company=self.org, title="Hidden", **kwargs)
+        page = self.c.get(path).data
+        self.assertEqual([j["id"] for j in page["jobs"]], [self.j.pk])
+        self.assertEqual(self.c.post(path + "follow/").status_code, 200)
+        self.assertEqual(self.c.get(path).data["followers"], 1)
+        self.assertEqual(self.c.post(path + "block/").status_code, 200)
+        self.assertEqual(self.c.get(path).status_code, 404)
+        self.assertEqual(self.org.followers.count(), 0)
+        self.c.post(path + "block/", {"enabled": False}, format="json")
+        Company.objects.filter(pk=self.org.pk).update(approved=False)
+        self.assertEqual(self.c.get(path).status_code, 404)
+        self.assertEqual(self.c.get("/api/jobs/").data, [])
+        self.assertFalse(self.e.get("/api/companies/").data[0]["approved"])
+
     def test_company_insights(self):
         company = f"/api/companies/{self.org.pk}/"
         self.c.post(company + "follow/")

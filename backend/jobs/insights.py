@@ -1,14 +1,14 @@
 """Purpose-specific read models. Never join personal fields into aggregate outputs."""
 
 from datetime import timezone
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Prefetch
 from django.http import HttpResponse
 from django.utils.timezone import now
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
-from .models import Job, Company, Signal, Event
+from .models import Job, Company, Signal, Event, Asset
 from .views import role, permitted, one, require, audit
 from .discovery import available
 from .serializers import Organization, Vacancy
@@ -24,13 +24,17 @@ def company(r, pk):
     jobs = (
         available(p)
         .filter(company=c)
-        .prefetch_related("videos")
+        .prefetch_related(Prefetch("videos", queryset=Asset.objects.filter(
+            kind="job", approved=True, state="ready"
+        )))
         .select_related("company")
     )
     return Response(
         {
             **Organization(c).data,
-            "followers": c.followers.count(),
+            "followers": c.followers.filter(
+                sandbox=c.sandbox, role="candidate", user__is_active=True
+            ).exclude(blocked=c).count(),
             "jobs": Vacancy(jobs.order_by("-publish")[:50], many=True).data,
         }
     )

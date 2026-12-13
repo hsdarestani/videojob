@@ -21,6 +21,7 @@ export type Company = {
   owner?: boolean;
   logo?: string | null;
   benefits: string[];
+  locations?: string[];
   id: number;
   name: string;
   approved: boolean;
