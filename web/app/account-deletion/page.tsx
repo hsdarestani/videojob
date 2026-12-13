@@ -10,6 +10,7 @@ export default function AccountDeletion() {
       <p>Bei einem persönlichen Konto entfernen wir das Konto und die hochgeladenen Dateien. Unterlagen, die ein Unternehmen bereits außerhalb von VideoJob gespeichert hat, kannst du direkt bei diesem Unternehmen anfragen.</p>
       <p>Kein Zugriff mehr? Nutze die Passwortzurücksetzung auf der Anmeldeseite. Gib dein Passwort oder deinen Anmeldelink niemals an Dritte weiter.</p>
       <a href="/#delete-account">Zur Kontolöschung</a>
+      <p><a href="/support">Hilfe beim Kontozugriff</a></p>
     </>}
     english={<>
       <h1>Delete your account</h1>
@@ -18,6 +19,7 @@ export default function AccountDeletion() {
       <p>For a personal account we remove the account and its uploaded files. Contact the employer directly about copies they have already saved outside VideoJob.</p>
       <p>Locked out? Use password reset on the sign-in page. Never share your password or sign-in link.</p>
       <a href="/#delete-account">Open account deletion</a>
+      <p><a href="/support#english">Get help accessing your account</a></p>
     </>}
   />;
 }
