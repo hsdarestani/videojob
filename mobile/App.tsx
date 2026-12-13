@@ -1666,6 +1666,10 @@ function Workspace() {
           thread && (
             <>
               {txt(thread.job + " · " + thread.company, true)}
+              {candidate && profile.adult && thread.job_id > 0 && (
+                <ShiftPanel key={thread.job_id} api={api} job={thread.job_id} candidate en={en} color={color}
+                  applicationEligible={!thread.anonymous && !["withdrawn", "closed", "rejected"].includes(thread.status)} />
+              )}
               {!thread.anonymous&&profile.adult&&["offer","negotiation","contract_received","signed","hired"].includes(thread.status)&&
                 <Hiring key={thread.id+":"+thread.status} api={api} id={thread.id} candidate={candidate} en={en} color={color}
                   shareCopy={reference=>shareAgreementCopy(root, token, thread.id, reference)}

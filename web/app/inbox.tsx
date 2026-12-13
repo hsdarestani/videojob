@@ -5,6 +5,7 @@ import { Hiring, Reminders } from "./Hiring";
 import { ATS } from "./ATS";
 import { api, Application, Company, Message } from "./api";
 import { Requests } from "./controls";
+import { Shifts } from "./Shifts";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
 export function localInstant(value: string) {
@@ -281,6 +282,10 @@ export function Inbox({
                 run={run}
                 reload={inbox}
               />
+            )}
+            {!employer && a.job_id > 0 && (
+              <Shifts job={a.job_id} en={en} employer={false}
+                applicationEligible={!a.anonymous && !["withdrawn", "closed", "rejected"].includes(a.status)} />
             )}
             {a.photo && (
               <img

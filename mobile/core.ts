@@ -113,6 +113,7 @@ export type Asset = {
 export type Application = {
   id: number;
   job: string;
+  job_id: number;
   company: string;
   status: string;
   anonymous: boolean;

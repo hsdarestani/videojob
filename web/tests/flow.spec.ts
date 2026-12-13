@@ -25,6 +25,14 @@ test("employer publishes and candidate applies across separate sessions", async 
     .getByRole("button", { name: "Veröffentlichen", exact: true })
     .click();
   await expect(employer.getByText(title, { exact: false })).toBeVisible();
+  const vacancy = employer.locator(".vacancy").filter({ hasText: title });
+  await vacancy.getByText("Schichten", { exact: true }).click();
+  const shiftDay = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+  await vacancy.getByLabel("Schichtbeginn").fill(shiftDay + "T12:00");
+  await vacancy.getByLabel("Schichtende").fill(shiftDay + "T14:00");
+  await vacancy.getByLabel("Direkte Buchung").uncheck();
+  await vacancy.getByRole("button", { name: "Schicht erstellen" }).click();
+  await expect(vacancy.getByText(/0\/1 · Mit Bewerbung/)).toBeVisible();
   await page.goto("/");
   await page.getByText("Neu registrieren").click();
   await page
@@ -73,6 +81,20 @@ test("employer publishes and candidate applies across separate sessions", async 
   expect(submissions).toBe(1);
   await page.getByText("Bewerbungen", { exact: true }).click();
   await expect(page.getByText(title)).toBeVisible();
+  const candidateCard = page.locator("section.card").filter({ hasText: title });
+  await candidateCard.getByText("Schichten", { exact: true }).click();
+  page.once("dialog", dialog => dialog.accept());
+  await candidateCard.getByRole("button", { name: "Anfragen", exact: true }).click();
+  await expect(candidateCard.getByText("Ausstehend", { exact: true })).toBeVisible();
+  await vacancy.getByRole("button", { name: "Anfragen anzeigen" }).click();
+  employer.once("dialog", dialog => dialog.accept());
+  await vacancy.getByRole("button", { name: "Bestätigen", exact: true }).click();
+  await expect(vacancy.getByText(/1\/1 · Mit Bewerbung/)).toBeVisible();
+  await candidateCard.getByRole("button", { name: "Schichten aktualisieren" }).click();
+  await expect(candidateCard.getByText("Bestätigt", { exact: true })).toBeVisible();
+  page.once("dialog", dialog => dialog.accept());
+  await candidateCard.getByRole("button", { name: "Stornieren", exact: true }).click();
+  await expect(candidateCard.getByText(/0\/1 · Mit Bewerbung/)).toBeVisible();
   await page.getByRole("button", {name:"Chat", exact:true}).click();
   await page.context().setOffline(true);
   await employer.getByText("Bewerbungen", { exact: true }).click();

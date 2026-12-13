@@ -51,6 +51,7 @@ export type Job = {
 export type Application = {
   id: number;
   job: string;
+  job_id: number;
   company_id: number;
   company: string;
   status: string;

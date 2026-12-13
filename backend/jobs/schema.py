@@ -20,6 +20,7 @@ class Receipt(s.Serializer):
 
 class Entry(Receipt):
     job = s.CharField()
+    job_id = s.IntegerField()
     company = s.CharField()
     anonymous = s.BooleanField()
     profile = s.DictField()
