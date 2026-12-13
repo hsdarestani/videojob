@@ -137,7 +137,11 @@ export type Message = {
   cancelled: string | null;
   meeting: string;
 };
+export function courseLink(value:string){
+  try{const u=new URL(value);return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!/[\\\s]/.test(value)?u.href:null;}catch{return null;}
+}
 export type Shift = {
+  reserved?:boolean;confirmed?:boolean;occupied?:number;
   id: number;
   starts: string;
   ends: string;

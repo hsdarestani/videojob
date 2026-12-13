@@ -15,8 +15,13 @@ import {
   aiRequest,
   aiDraftText,
   agreementAction,
+  courseLink,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
+test("course links must be HTTPS without credentials or alternate ports",()=>{
+  assert.equal(courseLink("https://learn.example.org/course"),"https://learn.example.org/course");
+  for(const url of ["http://learn.example.org","https://learn.example.org@evil.org","https://learn.example.org:444/course","javascript:alert(1)","https://learn.example.org\\evil"])assert.equal(courseLink(url),null);
+});
 test("agreement actions are version-bound, consented and never mark a signature locally",()=>{
   const agreement={reference:"ref",digest:"digest",terms:"terms",delivered:"date",acknowledged:null,consented:null,envelope:null,signed:null,voided:null};
   const state={status:"contract_received",external:false,agreement,feedback:false};

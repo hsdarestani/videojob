@@ -64,3 +64,5 @@ Exact-head CI 49122456578 and 49122452883 passed at f7a8af3. Promoted F-030/031/
 
 ## Batch 7 · shift decisions and community safeguards
 CI 49123134493 and 49123130746 passed at a4cdc85; F-058 promoted to built (in-app only). Added role-scoped shift request decisions, capacity and conflict checks under candidate/shift locks, booking state readback, stricter course provider parsing and fair attendance expiry. No migration or external activation. F-105 remains partial until client integration and CI.
+
+Batch 7 client integration: native community connects pool membership/revocation, employer pool read, referrals, moderated event proposals, fair/booth attendance, Q&A and moderation, approved HTTPS courses. Web/native shift panels connect creation, direct booking, reviewed requests and cancellations. F-105/106/107/108/111/115 stay partial pending exact-head CI and device/browser acceptance. No live conferencing provider activated.

@@ -1,3 +1,4 @@
+import { Shifts } from "./Shifts";
 import { Disconnect } from "./ReviewTools";
 import { Spend } from "./ATS";
 import { useEffect, useRef, useState } from "react";
@@ -281,6 +282,7 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
             <h2>{j.title}</h2>
             <p>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
             {owners.has(j.company) && <VacancyEditor job={j} videos={videos} en={en} refresh={refresh}/>}
+            <Shifts job={j.id} en={en} employer={true}/>
             {metric && (
               <p>
                 {metric.unique_views} {t("Aufrufe", "views")} ·{" "}

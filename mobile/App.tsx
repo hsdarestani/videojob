@@ -24,6 +24,7 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import { Assistant } from "./Assistant";
 import { Hiring } from "./Hiring";
+import { Community, ShiftPanel } from "./Community";
 import type { AlertFeed } from "./core";
 import {
   client,
@@ -166,6 +167,7 @@ type SupportTicket = { id: number; subject: string; body: string; response: stri
 type Screen =
   | "assistant"
   | "alerts"
+  | "community"
   | "support"
   | "documents"
   | "resumes"
@@ -778,6 +780,8 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "community":
+        return <Community key={token} api={api} jobs={items} candidate={candidate} en={en} color={color}/>;
       case "alerts":
         return <AlertsScreen key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
       case "assistant":
@@ -1125,6 +1129,7 @@ function Workspace() {
                   ),
                 ),
               )}
+            {profile.adult&&<ShiftPanel key={job.id} api={api} job={job.id} candidate={candidate} en={en} color={color}/>}
             {candidate &&
               button(t("Bewerbung prüfen", "Review application"), () =>
                 act("apply"),
@@ -1888,6 +1893,7 @@ function Workspace() {
                 button(t("Datenschutz", "Privacy"), () =>
                   run(() => privacyView()),
                 )}
+              {profile.adult&&button(t("Community","Community"),()=>go("community"))}
               {candidate&&button(t("Mitteilungen","Notifications"),()=>go("alerts"))}
               {profile.adult &&
                 button(t("Kalender", "Calendar"), () => run(() => bookings()))}

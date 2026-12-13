@@ -29,6 +29,7 @@ import { SearchFields, ProfileFields } from "./controls";
 import { Inbox, localInstant } from "./inbox";
 import { Vacancies, CompanyEditor } from "./employer";
 import { CompanyOverview } from "./CompanyOverview";
+import { Shifts } from "./Shifts";
 import { Mailbox } from "./mailbox";
 import { Assistant } from "./Assistant";
 import { Studio } from "./Studio";
@@ -834,6 +835,7 @@ export default function Home() {
                         <p>{job.organization.description}</p>
                         <p>{job.organization.benefits.join(" · ")}</p>
                         <CompanyOverview key={job.company} company={job.company} en={en} />
+                        <Shifts key={"shifts:"+job.id} job={job.id} en={en} employer={false}/>
                         <button
                           onClick={() => {
                             const reason = window.prompt(
