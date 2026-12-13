@@ -63,6 +63,7 @@ urlpatterns = (
         path("api/folders/", v.folders),
         path("api/jobs/", v.jobs),
         path("api/jobs/<int:pk>/apply/", v.apply),
+        path("api/jobs/<int:pk>/manage/", v.manage_vacancy),
         path("api/jobs/<int:pk>/<str:action>/", v.interact),
         path("api/applications/", v.applications),
         path("api/applications/<int:pk>/messages/", v.conversation),

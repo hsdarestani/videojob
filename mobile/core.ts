@@ -99,7 +99,7 @@ export type Job = {
   expires: string | null;
   shifts: boolean;
 };
-export type CompanyOverview = Company & { followers: number; jobs: Job[] };
+export type CompanyOverview = Company & { followers: number; jobs: Job[]; reviews?: {id:number;kind:string;score:number;body:string}[] };
 export type Asset = {
   id: string;
   kind: string;

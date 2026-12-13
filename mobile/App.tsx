@@ -218,6 +218,9 @@ function Workspace() {
     [ownAssets, setOwnAssets] = useState<Asset[]>([]),
     [assetPreview, setAssetPreview] = useState(""),
     [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
+    [companyClip, setCompanyClip] = useState(""),
+    [reviewBody, setReviewBody] = useState(""),
+    [reviewScore, setReviewScore] = useState("5"),
     [tickets, setTickets] = useState<SupportTicket[]>([]),
     [ticketSubject, setTicketSubject] = useState(""),
     [ticketBody, setTicketBody] = useState(""),
@@ -271,7 +274,7 @@ function Workspace() {
     setLanguages("");
     setAvailability("active");
     setExtraPrefs(extraProfile({})); setWorkPrefs(workPreferences({})); setEmployment("");
-    setOwnAssets([]); setAssetPreview(""); setCompanyOverview(undefined);
+    setOwnAssets([]); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
     setTickets([]); setTicketSubject(""); setTicketBody("");
     setPrivacy(undefined);
     setUpdates(undefined);
@@ -1054,7 +1057,7 @@ function Workspace() {
             {job.organization.description && txt(job.organization.description)}
             {candidate && button(t("Unternehmensprofil", "Company profile"), () =>
               run(async () => {
-                setCompanyOverview(undefined);
+                setCompanyOverview(undefined); setCompanyClip("");
                 setCompanyOverview(await api<CompanyOverview>("companies/" + job.company + "/"));
               }))}
             {candidate && companyOverview?.id === job.company && (
@@ -1067,11 +1070,18 @@ function Workspace() {
                 {txt(t("Aktuelle Stellen", "Current vacancies"), true)}
                 {companyOverview.jobs.map((vacancy) => <View key={vacancy.id}>
                   {txt(vacancy.title + " · " + vacancy.city + " · " + vacancy.country)}
-                  {txt(vacancy.videos.length + " " + t("Videos", "videos"))}
+                  {row(...vacancy.videos.map((id,i)=>button("Video "+(i+1),()=>setCompanyClip(companyClip===id?"":id))))}
+                  {vacancy.videos.includes(companyClip) && <View style={{height:280}}><VideoPreview key={companyClip} id={companyClip} token={token}/></View>}
+                </View>)}
+                {txt(t("Bewertungen","Reviews"),true)}
+                {(companyOverview.reviews||[]).map(review=><View key={review.id}>
+                  {txt((review.kind==="employee"?t("Mitarbeit","Employment"):t("Bewerbungsprozess","Application process"))+" · "+review.score+"/5",true)}
+                  {txt(review.body)}
+                  {profile.adult && button(t("Bewertung melden","Report review"),()=>confirm(t("Melden","Report"),review.body,async()=>{await api("network/",{action:"flag",id:review.id});Alert.alert(t("Gemeldet","Reported"));}))}
                 </View>)}
               </View>
             )}
-            {job.videos[preview] && (
+            {!companyClip && job.videos[preview] && (
               <View style={{ height: height * 0.48 }}>
                 <VideoPreview
                   key={job.videos[preview]}
@@ -1548,6 +1558,15 @@ function Workspace() {
                     )}
                   </View>
                 ))}
+              {candidate && profile.adult && !thread.anonymous && ["hired","closed","rejected"].includes(thread.status) && <>
+                {txt(t("Bewertung abgeben","Submit review"),true)}
+                {field(t("Bewertung (1–5)","Rating (1–5)"),reviewScore,setReviewScore,1)}
+                {field(t("Erfahrung","Experience"),reviewBody,setReviewBody,800)}
+                {row(...(thread.status==="hired"?["process","employee"]:["process"]).map(kind=>button(kind==="employee"?t("Mitarbeit bewerten","Review employment"):t("Bewerbungsprozess bewerten","Review application process"),()=>confirm(t("Bewertung senden","Submit review"),t("Die Bewertung wird vor Veröffentlichung geprüft.","Review is moderated before publication."),async()=>{
+                  await api("network/",{action:"review",application:thread.id,kind,score:Number(reviewScore),body:reviewBody.trim(),consent:true});
+                  setReviewBody("");setReviewScore("5");Alert.alert(t("Zur Prüfung gesendet","Submitted for moderation"));
+                }))))}
+              </>}
               {active &&
                 candidate &&
                 row(

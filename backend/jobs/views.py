@@ -249,6 +249,44 @@ def jobs(r):
     return Response(feed(r.user.profile, r.query_params))
 
 
+class VacancyManagement(serializers.Serializer):
+    title = serializers.CharField(max_length=140, required=False)
+    description = serializers.CharField(max_length=10000, required=False)
+    close = serializers.BooleanField(default=False)
+    consent = serializers.BooleanField(default=False)
+
+    def validate(self, data):
+        if data["close"] and not data["consent"]:
+            raise serializers.ValidationError("Confirm closing the vacancy")
+        if not data["close"] and not any(k in data for k in ("title", "description")):
+            raise serializers.ValidationError("No changes")
+        return data
+
+
+@extend_schema(request=VacancyManagement, responses=Vacancy)
+@api_view(["PATCH"])
+@transaction.atomic
+def manage_vacancy(r, pk):
+    p = role(r.user, "employer")
+    require(p.adult)
+    job = one(Job.objects.select_for_update(of=("self",)), pk=pk,
+              company__sandbox=p.sandbox, company__approved=True,
+              company__membership__user=r.user, company__membership__owner=True)
+    data = valid(VacancyManagement, r).validated_data
+    changes = []
+    for key in ("title", "description"):
+        if key in data:
+            setattr(job, key, data[key])
+            changes.append(key)
+    if data["close"] and (job.expires is None or job.expires > now()):
+        job.expires = now()
+        changes.append("expires")
+    if changes:
+        job.save(update_fields=changes)
+        audit(r.user, "vacancy.close" if data["close"] else "vacancy.edit", pk)
+    return Response(Vacancy(job).data)
+
+
 @extend_schema(operation_id="interact", request=doc.Toggle, responses={204: None})
 @api_view(["POST"])
 def interact(r, pk, action):

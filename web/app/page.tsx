@@ -741,7 +741,7 @@ export default function Home() {
                   </div>
                   <div className="info" key={job.id}>
                     <span className="eyebrow">
-                      {job.organization.name} <Verified size={17} />
+                      {job.organization.name} {job.organization.approved && <Verified size={17} />}
                     </span>
                     <h2 aria-live="polite">
                       <button
@@ -1334,7 +1334,7 @@ export default function Home() {
           {employer && page === "feed" && (
             <section className="workspace">
               <h1>{t("Deine Stellen", "Your jobs")}</h1>
-              <Vacancies jobs={jobs} en={en} />
+              <Vacancies jobs={jobs} companies={companies} en={en} refresh={load} />
               {!companies.some((c) => c.approved) ? (
                 <button onClick={() => go("profile")}>
                   {t("Firma verifizieren", "Verify company")}

@@ -610,6 +610,27 @@ class Workflows(TestCase):
         self.assertTrue(self.c.get("/api/support/").data[0]["resolved"])
         self.assertEqual(self.c.post("/api/support/", {"subject": "x", "body": "x" * 4001}, format="json").status_code, 400)
 
+    def test_vacancy_management_owner_scope_and_close(self):
+        path = self.base + "manage/"
+        self.assertEqual(self.c.patch(path, {"title": "No"}, format="json").status_code, 403)
+        self.assertEqual(self.out.patch(path, {"title": "No"}, format="json").status_code, 404)
+        Membership.objects.create(user=self.users[2], company=self.org, owner=False)
+        self.assertEqual(self.out.patch(path, {"title": "No"}, format="json").status_code, 404)
+        receipt = self.e.patch(path, {"title": "Updated", "description": "New description"}, format="json")
+        self.assertEqual(receipt.status_code, 200, receipt.data)
+        self.assertEqual(receipt.data["publication_state"], "live")
+        self.assertEqual(self.c.get("/api/jobs/").data[0]["title"], "Updated")
+        app = self.submit()
+        self.assertEqual(self.e.patch(path, {"close": True}, format="json").status_code, 400)
+        receipt = self.e.patch(path, {"close": True, "consent": True}, format="json")
+        self.assertEqual(receipt.status_code, 200, receipt.data)
+        self.assertEqual(receipt.data["publication_state"], "closed")
+        self.assertEqual(self.c.get("/api/jobs/").data, [])
+        self.assertEqual(self.c.post(self.base + "apply/", {"consent":True}, format="json").status_code, 404)
+        self.assertEqual(len(self.e.get("/api/applications/").data), 1)
+        self.assertEqual(self.e.get(app + "messages/").status_code, 200)
+        self.assertEqual(self.e.patch(path, {"close": True, "consent": True}, format="json").status_code, 200)
+
     def test_company_insights(self):
         company = f"/api/companies/{self.org.pk}/"
         self.c.post(company + "follow/")

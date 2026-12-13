@@ -112,6 +112,17 @@ class Organization(s.ModelSerializer):
 
 
 class Vacancy(s.ModelSerializer):
+    publication_state = s.SerializerMethodField()
+
+    def get_publication_state(self, obj) -> str:
+        from django.utils.timezone import now
+        current = now()
+        if obj.suspended or not obj.company.approved:
+            return "suspended"
+        if obj.expires and obj.expires <= current:
+            return "closed"
+        return "scheduled" if obj.publish > current else "live"
+
     country = s.ChoiceField(choices=["DE", "AT", "CH"])
     employment = s.ChoiceField(
         choices=["full", "part", "mini", "apprenticeship", "internship", "temporary"]

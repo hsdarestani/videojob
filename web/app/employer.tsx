@@ -203,15 +203,17 @@ function Discovery({ job, en }: { job: Job; en: boolean }) {
     </details>
   );
 }
-export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
+export function Vacancies({ jobs, companies, en, refresh }: { jobs: Job[]; companies: Company[]; en: boolean; refresh: () => Promise<void> }) {
   const [stats, show] = useState<Metrics[]>([]);
   const [company, choose] = useState(0);
   const t = (de: string, eng: string) => (en ? eng : de);
-  const organizations = new Map(
-    jobs.map((j) => [j.company, j.organization.name]),
-  );
-  const current = company || jobs[0]?.company;
-  const visible = jobs.filter((j) => j.company === current);
+  const organizations = new Map(companies.map(c => [c.id, c.name]));
+  const current = organizations.has(company) ? company : companies[0]?.id || jobs[0]?.company;
+  const [office, setOffice] = useState("");
+  const offices = [...new Set(jobs.filter(j => j.company === current).map(j => j.city + ", " + j.country))];
+  const selectedOffice = offices.includes(office) ? office : "";
+  const owners = new Set(companies.filter(c => c.owner && c.approved).map(c => c.id));
+  const visible = jobs.filter((j) => j.company === current && (!selectedOffice || j.city + ", " + j.country === selectedOffice));
   useEffect(() => {
     let active = true;
     show([]);
@@ -227,20 +229,26 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
       active = false;
     };
   }, [current, jobs]);
-  if (!jobs.length) return null;
+  if (!companies.length || !current) return null;
   return (
     <section className="vacancies">
       <label>
         {t("Unternehmen", "Organization")}
         <select
           value={current}
-          onChange={(e) => choose(Number(e.target.value))}
+          onChange={(e) => { choose(Number(e.target.value)); setOffice(""); }}
         >
           {[...organizations].map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
+        </select>
+      </label>
+      <label>{t("Standort", "Location")}
+        <select value={selectedOffice} onChange={e => setOffice(e.target.value)}>
+          <option value="">{t("Alle Standorte", "All locations")}</option>
+          {offices.map(o => <option key={o}>{o}</option>)}
         </select>
       </label>
       <Disconnect key={current} company={current} en={en} />
@@ -262,6 +270,7 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
           {t("Eingänge", "Submissions")}
         </div>
       </div>
+      {!visible.length && <p>{t("Keine Stellen an diesem Standort", "No vacancies at this location")}</p>}
       {visible.map((j) => {
         const metric = stats.find((x) => x.id === j.id);
         return (
@@ -270,6 +279,8 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
               {j.city} · {j.country}
             </small>
             <h2>{j.title}</h2>
+            <p>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
+            {owners.has(j.company) && <VacancyEditor job={j} en={en} refresh={refresh}/>}
             {metric && (
               <p>
                 {metric.unique_views} {t("Aufrufe", "views")} ·{" "}
@@ -402,4 +413,27 @@ export function CompanyEditor({
       )}
     </section>
   );
+}
+
+
+function VacancyEditor({job,en,refresh}:{job:Job;en:boolean;refresh:()=>Promise<void>}) {
+  const t=(de:string,eng:string)=>en?eng:de;
+  const [busy,wait]=useState(false),[message,setMessage]=useState("");
+  async function change(data:object) {
+    if(busy)return;
+    wait(true);setMessage("");
+    try {await api("jobs/"+job.id+"/manage/",data,"PATCH");await refresh();setMessage(t("Gespeichert","Saved"));}
+    catch {setMessage(t("Änderung fehlgeschlagen","Change failed"));}
+    finally {wait(false);}
+  }
+  return <details>
+    <summary>{t("Stelle verwalten","Manage vacancy")}</summary>
+    <form onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void change({title:d.get("title"),description:d.get("description")});}}>
+      <label>{t("Stellentitel","Vacancy title")}<input name="title" defaultValue={job.title} required maxLength={140}/></label>
+      <label>{t("Stellenbeschreibung","Vacancy description")}<textarea name="description" defaultValue={job.description} required maxLength={10000}/></label>
+      <button disabled={busy}>{t("Änderungen speichern","Save changes")}</button>
+    </form>
+    {job.publication_state!=="closed" && job.publication_state!=="suspended" && <button disabled={busy} onClick={()=>{if(window.confirm(t("Stelle endgültig schließen? Bestehende Bewerbungen bleiben erhalten.","Close vacancy permanently? Existing applications remain available.")))void change({close:true,consent:true});}}>{t("Stelle schließen","Close vacancy")}</button>}
+    {message && <p role="status">{message}</p>}
+  </details>;
 }

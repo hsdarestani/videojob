@@ -29,6 +29,7 @@ export type Company = {
 };
 export type Job = {
   sponsored?: boolean;
+  publication_state?: string;
   id: number;
   title: string;
   description: string;

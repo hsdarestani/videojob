@@ -130,6 +130,10 @@ class Journeys(TestCase):
         public = self.c.get("/api/network/").data["reviews"][0]
         self.assertNotIn("application_id", public)
         self.assertEqual(public["body"], "Quick")
+        overview = self.c.get(f"/api/companies/{self.cid}/").data
+        self.assertEqual(overview["reviews"], [{"id": public["id"], "kind": "process", "score": 4, "body": "Quick"}])
+        other = Company.objects.create(name="Other", approved=True)
+        self.assertEqual(self.c.get(f"/api/companies/{other.pk}/").data["reviews"], [])
         from .models import Report
         for _ in range(2):
             self.post(self.c, "network", action="flag", id=public["id"])

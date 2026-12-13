@@ -8,7 +8,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
-from .models import Job, Company, Signal, Event, Asset
+from .models import Job, Company, Signal, Event, Asset, Review
 from .views import role, permitted, one, require, audit
 from .discovery import available
 from .serializers import Organization, Vacancy
@@ -35,7 +35,14 @@ def company(r, pk):
             "followers": c.followers.filter(
                 sandbox=c.sandbox, role="candidate", user__is_active=True
             ).exclude(blocked=c).count(),
-            "jobs": Vacancy(jobs.order_by("-publish")[:50], many=True).data,
+            "jobs": Vacancy(jobs.order_by("-publish", "-pk")[:50], many=True).data,
+            "reviews": list(Review.objects.filter(
+                published=True, application__anonymous=False,
+                application__job__company=c, application__candidate__is_active=True,
+            ).exclude(application__candidate__profile__blocked=c).filter(
+                Q(kind="employee", application__status="hired")
+                | Q(kind="process", application__status__in=["hired", "closed", "rejected"])
+            ).order_by("-pk").values("id", "kind", "score", "body")[:50]),
         }
     )
 

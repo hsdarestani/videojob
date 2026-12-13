@@ -45,3 +45,7 @@ Instant apply now has an explicit server-side flag with a fresh locked profile c
 ## Closure batch 2 of 10 · candidate profile and media
 
 Exact-head CI 49118617366 and 49118612126 passed at fb01434. Promoted F-004/034/035/038/040/086/113/114/138 to built (development path, not cross-platform release acceptance). Native extended profile and document picker, private asset list, approval/revocation/delete, introduction preview and consent-based PDF-to-draft added; web intro upload and clearable profile fields added. Kept uploads disabled in public sandbox. F-026/027/028/029/032 remain partial pending new CI and real client acceptance; intro sharing beyond owner remains unimplemented. AI CV and external identity remain separate batches. No migrations or provider changes.
+
+## Closure batch 3 of 10 · employer dashboard and company profile
+
+Both CI runs 49119371820 and 49119367148 passed at d37b507. Promoted F-026/027/029/032/061/062/068/069 to built (development path only). Added owner-scoped vacancy title/description editing and irreversible close, preserving existing applications and billing rules. Added location filter, publication state and empty-company dashboard. Company overview now plays approved vacancy videos and exposes scoped moderated reviews with flagging; mobile can submit eligible reviews for moderation. F-060/063/064/065/066/070 remain partial until applicable acceptance. Location filter is not separate office-level authorization. Intro sharing and live identity still pending. No migration or external activation.
