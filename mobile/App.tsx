@@ -2,7 +2,9 @@ import React, { useEffect, useState, useRef } from "react";
 import {
   View,
   Text,
-  TextInput,
+  Modal,
+  StatusBar,
+  Keyboard,
   Pressable,
   StyleSheet,
   PanResponder,
@@ -17,6 +19,9 @@ import {
   useWindowDimensions,
   ActivityIndicator,
 } from "react-native";
+import { useEvent } from "expo";
+import Feather from "@expo/vector-icons/Feather";
+import { Button, Input, Field, Tab, Theme, palette, lime } from "./ui";
 import { useVideoPlayer, VideoView } from "expo-video";
 import * as SecureStore from "expo-secure-store";
 import * as DocumentPicker from "expo-document-picker";
@@ -70,7 +75,20 @@ const root = normalizeRoot(
 const sandbox =
   root === "https://videojob.smarbiz.sbs/api/" ||
   process.env.EXPO_PUBLIC_SANDBOX === "1";
+type FeatherName = React.ComponentProps<typeof Feather>["name"];
+function MediaAction({icon, label, action, selected}:{
+  icon:FeatherName; label:string; action:()=>void; selected?:boolean;
+}) {
+  return <Pressable onPress={action} accessibilityRole="button" accessibilityLabel={label}
+    accessibilityState={{selected}}
+    style={({pressed})=>[styles.mediaAction,{opacity:pressed?0.65:1}]}>
+    <Feather name={icon} color={selected?lime:"#fff"} size={21}/>
+  </Pressable>;
+}
+
 function Clip({
+  menu,
+  en,
   id,
   token,
   active,
@@ -80,6 +98,8 @@ function Clip({
   token: string;
   active: boolean;
   vacancy?: number;
+  menu: boolean;
+  en: boolean;
 }) {
   const player = useVideoPlayer(
     {
@@ -89,6 +109,7 @@ function Clip({
     },
     (p) => {
       p.loop = true;
+      p.muted = true;
       p.staysActiveInBackground = false;
     },
   );
@@ -129,15 +150,41 @@ function Clip({
       played.remove();
     };
   }, [active, player, vacancy, token, id]);
+  // A sheet should neither count a second impression nor resume a manual pause.
+  const resumeOnClose = useRef(false);
+  useEffect(() => {
+    if (!active) {
+      resumeOnClose.current = false;
+    } else if (menu) {
+      resumeOnClose.current = player.playing;
+      player.pause();
+    } else if (resumeOnClose.current && AppState.currentState === "active") {
+      player.play();
+      resumeOnClose.current = false;
+    }
+  }, [menu, active, player]);
+  const ref = useRef<VideoView>(null);
+  const {isPlaying} = useEvent(player, "playingChange", {isPlaying:player.playing});
+  const {muted} = useEvent(player, "mutedChange", {muted:player.muted});
+  const {status} = useEvent(player, "statusChange", {status:player.status});
   if (!active) return null;
-  return (
-    <VideoView
-      style={StyleSheet.absoluteFill}
-      player={player}
-      contentFit="cover"
-      nativeControls
-    />
-  );
+  return <>
+    <VideoView ref={ref} style={StyleSheet.absoluteFill} player={player}
+      contentFit="cover" nativeControls={false} surfaceType="textureView"
+      fullscreenOptions={{enable:true}} />
+    <View style={styles.mediaBar}>
+      {status==="loading" && <ActivityIndicator color={lime} />}
+      {status==="error" ? <Text style={styles.label}>{en?"Video unavailable":"Video nicht verfügbar"}</Text> : <>
+        <MediaAction icon={isPlaying?"pause":"play"} label={isPlaying?"Pause":en?"Play":"Abspielen"}
+          action={()=>isPlaying?player.pause():player.play()} />
+        <MediaAction icon={muted?"volume-x":"volume-2"}
+          label={muted?(en?"Unmute":"Ton an"):(en?"Mute":"Ton aus")}
+          action={()=>{player.muted=!player.muted;}} />
+        <MediaAction icon="maximize" label={en?"Full screen":"Vollbild"}
+          action={()=>void ref.current?.enterFullscreen().catch(()=>Alert.alert(en?"Full screen unavailable":"Vollbild nicht verfügbar"))} />
+      </>}
+    </View>
+  </>;
 }
 function VideoPreview({ id, token }: { id: string; token: string }) {
   const player = useVideoPlayer({
@@ -152,17 +199,6 @@ function VideoPreview({ id, token }: { id: string; token: string }) {
       contentFit="contain"
       nativeControls
     />
-  );
-}
-function Button({ label, action }: { label: string; action: () => void }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={action}
-      style={({ pressed }) => [styles.button, pressed && { opacity: 0.68 }]}
-    >
-      <Text style={{ fontWeight: "700", fontSize: 16 }}>{label}</Text>
-    </Pressable>
   );
 }
 type SupportTicket = { id: number; subject: string; body: string; response: string; resolved: boolean };
@@ -249,6 +285,7 @@ function Workspace() {
     [page, go] = useState<Screen>("feed"),
     [filters, filter] = useState(initialFilters),
     [draft, edit] = useState(initialFilters),
+    [menu, setMenu] = useState(false),
     [more, canLoad] = useState(false),
     [assets, files] = useState<Asset[]>([]),
     [documents, choose] = useState<string[]>([]),
@@ -272,6 +309,7 @@ function Workspace() {
     candidate = profile?.role === "candidate",
     t = (de: string, eng: string) => (en ? eng : de);
   function clear() {
+    setMenu(false);
     auth("");
     setInvites([]);
     setCards([]);
@@ -518,12 +556,21 @@ function Workspace() {
       Math.max(Math.abs(g.dx), Math.abs(g.dy)) > 15,
     onPanResponderRelease: (_, g) => act(swipe(g.dx, g.dy, width, height)),
   });
-  const color = dark ? "white" : "#161629";
+  const colors = dark ? palette.dark : palette.light;
+  const color = colors.ink;
+  const card = {padding:16, gap:10, backgroundColor:colors.panel, borderRadius:18};
+  const primary = (label:string,action:()=>void) =>
+    <Button label={label} action={action} variant="primary" disabled={busy}/>;
+  const option = (icon:FeatherName,label:string,action:()=>void, danger=false) =>
+    <Button icon={icon} label={label} variant={danger?"danger":"menu"} disabled={busy}
+      action={()=>{setMenu(false); action();}}/>;
   const txt = (label: string, bold = false) => (
     <Text
       style={{
         color,
-        fontSize: bold ? 22 : 16,
+        fontSize: bold ? 23 : 16,
+        lineHeight: bold ? 29 : 23,
+        letterSpacing: bold ? -0.5 : 0,
         fontWeight: bold ? "800" : "400",
       }}
     >
@@ -539,17 +586,7 @@ function Workspace() {
     setter: (s: string) => void,
     maxLength = 120,
   ) => (
-    <View style={{ gap: 4 }}>
-      {txt(label)}
-      <TextInput
-        accessibilityLabel={label}
-        value={value}
-        onChangeText={setter}
-        style={styles.input}
-        maxLength={maxLength}
-        multiline={maxLength > 160}
-      />
-    </View>
+    <Field label={label} value={value} onChangeText={setter} maxLength={maxLength} multiline={maxLength > 160}/>
   );
   const row = (...children: React.ReactNode[]) => (
     <View style={styles.row}>{React.Children.toArray(children)}</View>
@@ -814,7 +851,7 @@ function Workspace() {
             {!cards.length &&
               txt(t("Keine weiteren Profile", "No further profiles"))}
             {cards.map((c, i) => (
-              <View key={c.alias} style={{ gap: 8 }}>
+              <View key={c.alias} style={card}>
                 {txt(
                   "#" +
                     (offset + i + 1) +
@@ -880,7 +917,7 @@ function Workspace() {
               {!schedule.bookings.length &&
                 txt(t("Keine Termine", "No meetings"))}
               {schedule.bookings.map((b) => (
-                <View key={b.id} style={{ gap: 6 }}>
+                <View key={b.id} style={card}>
                   {txt(
                     formats[b.meeting] +
                       " · " +
@@ -997,7 +1034,7 @@ function Workspace() {
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
           ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
           {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
-          {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={{gap: 8}}>
+          {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
             {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+a.moderation_note)}
@@ -1045,7 +1082,7 @@ function Workspace() {
               }),
             )}
             {resumes.map((cv) => (
-              <View key={cv.id} style={{ gap: 8 }}>
+              <View key={cv.id} style={card}>
                 {txt(cv.title, true)}
                 {txt(cv.body)}
                 {profile.preferences.cv === cv.body &&
@@ -1154,7 +1191,7 @@ function Workspace() {
               )}
             {profile.adult&&<ShiftPanel key={job.id} api={api} job={job.id} candidate={candidate} en={en} color={color}/>}
             {candidate &&
-              button(t("Bewerbung prüfen", "Review application"), () =>
+              primary(t("Bewerbung prüfen", "Review application"), () =>
                 act("apply"),
               )}
             {candidate && (
@@ -1352,7 +1389,7 @@ function Workspace() {
                 )}
               </>
             )}
-            {button(t("Speichern", "Save"), () =>
+            {primary(t("Speichern", "Save"), () =>
               run(async () => {
                 const p = await api<Profile>(
                   "me/",
@@ -1390,7 +1427,7 @@ function Workspace() {
             setTickets(await api<SupportTicket[]>("support/"));
           }))}
           {button(t("Aktualisieren", "Refresh"), () => run(async () => setTickets(await api<SupportTicket[]>("support/"))))}
-          {tickets.map(ticket => <View key={ticket.id} style={{ gap: 6 }}>
+          {tickets.map(ticket => <View key={ticket.id} style={card}>
             {txt("#" + ticket.id + " · " + (ticket.resolved ? t("Erledigt", "Resolved") : t("Offen", "Open")))}
             {txt(ticket.subject, true)}{txt(ticket.body)}
             {!!ticket.response && <>{txt(t("Antwort vom Support", "Support response"), true)}{txt(ticket.response)}</>}
@@ -1497,7 +1534,7 @@ function Workspace() {
                 edit({ ...draft, remote: draft.remote ? "" : "true" }),
               ),
               button(t("Zurücksetzen", "Reset"), () => edit(initialFilters)),
-              button(t("Suchen", "Search"), () => run(() => load(draft))),
+              primary(t("Suchen", "Search"), () => run(() => load(draft))),
             )}
           </>
         );
@@ -1506,7 +1543,7 @@ function Workspace() {
           <>
             {button(t("Aktualisieren", "Refresh"), () => run(() => list()))}
             {invites.map((inv) => (
-              <View key={inv.id} style={{ gap: 8 }}>
+              <View key={inv.id} style={card}>
                 {txt(inv.job__title + " · " + inv.job__company__name, true)}
                 {txt(stamp(inv.created))}
                 {button(t("Einladung annehmen", "Accept invitation"), () =>
@@ -1649,7 +1686,9 @@ function Workspace() {
                   key={m.id}
                   style={{
                     padding: 14,
-                    backgroundColor: "#8477db35",
+                    backgroundColor: m.mine ? colors.soft : colors.panel,
+                    alignSelf: m.mine ? "flex-end" : "flex-start",
+                    maxWidth: "94%",
                     gap: 8,
                     borderRadius: 18,
                   }}
@@ -1714,7 +1753,7 @@ function Workspace() {
                   )}
                   {row(
                     !thread.anonymous &&
-                      button(t("Senden", "Send"), () =>
+                      primary(t("Senden", "Send"), () =>
                         run(() => post({ kind: "chat", text: message })),
                       ),
                     !candidate &&
@@ -1791,38 +1830,43 @@ function Workspace() {
     }
   }
   return (
-    <SafeAreaView
-      style={[styles.screen, !dark && { backgroundColor: "#f6f5ff" }]}
-    >
+    <Theme.Provider value={colors}>
+    <SafeAreaView style={{flex:1,backgroundColor:colors.bg}}>
+      <StatusBar backgroundColor={colors.bg} barStyle={dark?"light-content":"dark-content"}/>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <View style={styles.top}>
-          <Text style={[styles.logo, !dark && { color: "#554198" }]}>
-            ▼ videojob
-          </Text>
-          {button(en ? "DE" : "EN", () => {
+          <View style={styles.wordmark}>
+            <Feather name="play-circle" size={23} color={dark?lime:colors.accent} />
+            <Text style={[styles.logo,{color}]}>videojob</Text>
+          </View>
+          <Pressable accessibilityRole="button" style={styles.tool} onPress={()=>{
             lang(!en);
             void SecureStore.setItemAsync("language",en?"de":"en").catch(()=>Alert.alert(t("Gerätespeicher prüfen","Check device storage")));
-          })}
-          {button(dark ? t("Hell", "Light") : t("Dunkel", "Dark"), () =>
-            theme(!dark),
-          )}
+          }}>
+            <Text style={{color,fontWeight:"700"}}>{en?"DE":"EN"}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={dark?t("Hell","Light"):t("Dunkel","Dark")}
+            onPress={()=>theme(!dark)} style={styles.tool}>
+            <Feather name={dark?"sun":"moon"} size={20} color={color}/>
+          </Pressable>
         </View>
-        {busy && <ActivityIndicator color={dark ? "#ceff64" : "#554198"} />}
+        {busy && <ActivityIndicator style={styles.busy} color={dark?lime:colors.accent}/>}
         {!profile ? (
           <ScrollView
-            contentContainerStyle={styles.form}
-            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[styles.form,{justifyContent:"center"}]}
+            keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
           >
             {sandbox ? (
               <>
-                {txt(t("Testbereich", "Sandbox"), true)}
+                <Text style={[styles.intro,{color}]}>{t("Dein Job.\nIn Bewegung.","Your job.\nIn motion.")}</Text>
+                <Text style={{color:colors.accent,fontSize:13,fontWeight:"700"}}>{t("TESTBEREICH","SANDBOX")}</Text>
                 {txt(
                   t("Nur fiktive Daten verwenden.", "Use fictional data only."),
                 )}
-                {button(t("Als Bewerber starten", "Start as candidate"), () =>
+                {primary(t("Als Bewerber starten", "Start as candidate"), () =>
                   demo("candidate"),
                 )}
                 {button(t("Als Arbeitgeber starten", "Start as employer"), () =>
@@ -1832,22 +1876,18 @@ function Workspace() {
             ) : (
               <>
                 {txt(t("Anmelden", "Sign in"), true)}
-                <TextInput
+                <Input
                   autoCapitalize="none"
                   keyboardType="email-address"
                   autoComplete="email"
                   placeholder="E-Mail"
-                  placeholderTextColor="#444"
                   accessibilityLabel="E-Mail"
-                  style={styles.input}
                   onChangeText={setEmail}
                 />
-                <TextInput
+                <Input
                   secureTextEntry
                   accessibilityLabel={t("Passwort", "Password")}
                   placeholder={t("Passwort", "Password")}
-                  placeholderTextColor="#444"
-                  style={styles.input}
                   onChangeText={setPassword}
                   value={password}
                 />
@@ -1860,7 +1900,7 @@ function Workspace() {
                       requestLink("reset"),
                     ),
                   )}
-                {button(t("Weiter", "Continue"), () =>
+                {primary(t("Weiter", "Continue"), () =>
                   run(async () => {
                     const d = await api<{ token: string }>("auth/login/", {
                       email,
@@ -1875,20 +1915,81 @@ function Workspace() {
           </ScrollView>
         ) : (
           <>
-            <ScrollView
-              horizontal
-              style={{ flexGrow: 0 }}
-              contentContainerStyle={{ gap: 8, padding: 8 }}
-            >
-              {button("Jobs", () => run(() => load()))}
-              {candidate &&
-                button(t("Suche", "Search"), () => {
-                  const { job: selectedJob, ...rest } = filters;
-                  edit(rest);
-                  go("search");
-                })}
-              {candidate &&
-                button(t("Profil", "Profile"), () => {
+            {page === "feed" ? (
+              <>
+                {job ? (
+                  <View style={styles.clip} {...pan.panHandlers}>
+                    {clipQueue(items, index).map(({ job, id, active }) => (
+                      <Clip vacancy={candidate ? job : undefined} key={job}
+                        id={id} token={token} active={active} menu={menu} en={en}/>
+                    ))}
+                    <Text style={styles.counter}>{index+1} / {items.length}{more?"+":""}</Text>
+                    <View style={styles.caption}>
+                      <ScrollView style={{flexGrow:0,flexShrink:1}} contentContainerStyle={styles.metadata}>
+                        <Text style={styles.company}>
+                          {job.sponsored&&t("Anzeige · ","Sponsored · ")}{job.organization.name}
+                        </Text>
+                        <Pressable accessibilityRole="button" style={{minHeight:44,justifyContent:"center"}}
+                          onPress={()=>{
+                            if (!lock.current) {
+                              selectVideo(0);setReason("");setFolder(job.folder||"");go("details");
+                            }
+                          }}>
+                          <Text numberOfLines={2} style={styles.title}>{job.title} ›</Text>
+                        </Pressable>
+                        <Text style={styles.label}>
+                          {job.city}{job.salary ? " · "+job.salary.toLocaleString(en?"en-GB":"de-DE")+" "+job.currency+
+                            " / "+(({year:t("Jahr","year"),month:t("Monat","month"),hour:t("Stunde","hour")} as Record<string,string>)[job.period] || job.period) : ""}
+                        </Text>
+                        {height>=720 && <Text numberOfLines={2} style={styles.excerpt}>{job.description}</Text>}
+                      </ScrollView>
+                      {candidate ? (
+                        <View style={styles.actions}>
+                          <View style={{flex:1}}>
+                            {primary(instantApplication(profile,job)?t("Direkt senden","Apply instantly"):t("Bewerben","Apply"),()=>act("apply"))}
+                          </View>
+                          <MediaAction icon="bookmark" selected={job.saved} label={job.saved?t("Entfernen","Unsave"):t("Merken","Save")} action={()=>act("save")}/>
+                          <MediaAction icon="heart" selected={job.liked} label={job.liked?t("Gefällt nicht mehr","Unlike"):t("Gefällt mir","Like")} action={()=>act("like")}/>
+                          <MediaAction icon={profile.following.includes(job.company)?"user-check":"user-plus"} selected={profile.following.includes(job.company)}
+                            label={profile.following.includes(job.company)?t("Entfolgen","Unfollow"):t("Folgen","Follow")} action={()=>act("follow")}/>
+                        </View>
+                      ) : profile.adult && primary(t("Profile suchen","Find candidates"),()=>run(()=>deck(0)))}
+                    </View>
+                  </View>
+                ) : (
+                  <View style={styles.empty}>
+                    <Feather name="compass" size={35} color={colors.accent}/>
+                    {txt(t("Keine weiteren Treffer","No further results"),true)}
+                    {primary(t("Aktualisieren","Refresh"),()=>run(()=>load()))}
+                  </View>
+                )}
+                {job && <View style={styles.steps}>
+                  <Button variant="ghost" label={t("Zurück","Back")} action={()=>act("previous")} disabled={!index}/>
+                  {candidate && <Button variant="ghost" label={t("Überspringen","Skip")} action={()=>act("skip")}/>}
+                  <Button variant="ghost" label={t("Weiter","Next")} action={()=>act("next")} disabled={!more&&index===items.length-1}/>
+                </View>}
+              </>
+            ) : (
+              <ScrollView
+                key={page} keyboardDismissMode="on-drag"
+                contentContainerStyle={styles.form}
+                keyboardShouldPersistTaps="handled"
+              >
+                {screen()}
+                {button(t("Zurück", "Back"), () =>
+                  page === "thread" ? run(() => list()) : go("feed"),
+                )}
+              </ScrollView>
+            )}
+            <View style={[styles.tabs,{backgroundColor:colors.panel}]}>
+              <Tab label="Jobs" icon="compass" selected={["feed","details","apply","candidates"].includes(page)}
+                action={()=>run(()=>load())} disabled={busy}/>
+              {candidate && <Tab label={t("Suche","Search")} icon="search" selected={page==="search"} disabled={busy}
+                action={()=>{const {job: selectedJob,...rest}=filters;edit(rest);go("search");}}/>}
+              <Tab label={t("Postfach","Inbox")} accessibilityLabel={t("Bewerbungen","Applications")} icon="inbox"
+                selected={page==="inbox"||page==="thread"} action={()=>run(()=>list())} disabled={busy}/>
+              {candidate && <Tab label={t("Profil","Profile")} icon="user" selected={page==="profile"} disabled={busy}
+                action={()=>{
                   work(profile.profession);
                   locate(profile.city);
                   train(
@@ -1907,191 +2008,78 @@ function Workspace() {
                   show(profile.visibility);
                   enableInstant(profile.preferences.instant === true);
                   go("profile");
-                })}
-              {candidate &&
-                profile.adult &&
-                button(t("Lebensläufe", "CVs"), () => run(() => resumeView()))}
-              {profile.adult && !sandbox &&
-                button(t("KI-Assistent","AI assistant"),()=>go("assistant"))}
-              {profile.adult &&
-                button(candidate?t("Dateien","Documents"):t("Jobvideos","Job videos"), () => run(ownDocuments))}
-              {candidate &&
-                button(t("Datenschutz", "Privacy"), () =>
-                  run(() => privacyView()),
-                )}
-              {profile.adult&&!sandbox&&button(t("Abos und Rechnungen","Plans and invoices"),()=>go("billing"))}
-              {profile.adult&&button(t("Community","Community"),()=>go("community"))}
-              {candidate&&button(t("Mitteilungen","Notifications"),()=>go("alerts"))}
-              {profile.adult &&
-                button(t("Kalender", "Calendar"), () => run(() => bookings()))}
-              {button(t("Bewerbungen", "Applications"), () =>
-                run(() => list()),
-              )}
-              {button(t("Support", "Support"), () => run(async () => {
-                setTickets([]); setTicketSubject(""); setTicketBody("");
-                setTickets(await api<SupportTicket[]>("support/")); go("support");
-              }))}
-              {sandbox &&
-                button(
-                  candidate
-                    ? t("Arbeitgeber", "Employer")
-                    : t("Bewerber", "Candidate"),
-                  () => demo(candidate ? "employer" : "candidate"),
-                )}
-              {button(t("Abmelden", "Sign out"), () =>
-                run(async () => {
-                  try {
-                    await api("me/", {});
-                  } finally {
-                    clear();
-                    await SecureStore.deleteItemAsync("session");
-                  }
-                }),
-              )}
-            </ScrollView>
-            {page === "feed" ? (
-              <>
-                {job ? (
-                  <View style={styles.clip} {...pan.panHandlers}>
-                    {clipQueue(items, index).map(({ job, id, active }) => (
-                      <Clip
-                        vacancy={candidate ? job : undefined}
-                        key={job}
-                        id={id}
-                        token={token}
-                        active={active}
-                      />
-                    ))}
-                    <View style={styles.caption}>
-                      <Text style={styles.label}>
-                        {job.sponsored&&t("Anzeige · ","Sponsored · ")}{job.organization.name} · {job.city}
-                        {job.salary
-                          ? " · " +
-                            job.salary +
-                            " " +
-                            job.currency +
-                            " / " +
-                            job.period
-                          : ""}
-                      </Text>
-                      <Pressable
-                        accessibilityRole="button"
-                        onPress={() => {
-                          if (!lock.current) {
-                            selectVideo(0);
-                            setReason("");
-                            setFolder(job.folder || "");
-                            go("details");
-                          }
-                        }}
-                      >
-                        <Text numberOfLines={2} style={styles.title}>
-                          {job.title} ›
-                        </Text>
-                      </Pressable>
-                      <Text numberOfLines={3} style={styles.label}>
-                        {job.description}
-                      </Text>
-                      {!candidate &&
-                        profile.adult &&
-                        button(t("Profile suchen", "Find candidates"), () =>
-                          run(() => deck(0)),
-                        )}
-                      {candidate &&
-                        row(
-                          button(
-                            job.saved
-                              ? t("Entfernen", "Unsave")
-                              : t("Merken", "Save"),
-                            () => act("save"),
-                          ),
-                          button(
-                            instantApplication(profile, job)
-                              ? t("Direkt senden", "Apply instantly")
-                              : t("Bewerben", "Apply"),
-                            () => act("apply"),
-                          ),
-                          button(
-                            job.liked
-                              ? t("Gefällt nicht mehr", "Unlike")
-                              : t("Gefällt mir", "Like"),
-                            () => act("like"),
-                          ),
-                          button(
-                            profile.following.includes(job.company)
-                              ? t("Entfolgen", "Unfollow")
-                              : t("Folgen", "Follow"),
-                            () => act("follow"),
-                          ),
-                        )}
-                    </View>
+                }}/>}
+              {!candidate && profile.adult && <Tab label={t("Kalender","Calendar")} icon="calendar" selected={page==="calendar"}
+                action={()=>run(()=>bookings())} disabled={busy}/>}
+              <Tab label={t("Mehr","More")} icon="grid" selected={menu||!["feed","details","apply","candidates","search","inbox","thread","profile",...(!candidate?["calendar"]:[])].includes(page)}
+                action={()=>{Keyboard.dismiss();setMenu(true);}}/>
+            </View>
+            <Modal visible={menu} transparent animationType="slide" onRequestClose={()=>setMenu(false)}>
+              <View style={styles.backdrop}>
+                <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t("Schließen","Close")} onPress={()=>setMenu(false)}/>
+                <SafeAreaView edges={["bottom","left","right"]} style={[styles.sheet,{backgroundColor:colors.panel}]}>
+                  <View style={styles.sheetTitle}>
+                    {txt(t("Mehr","More"),true)}
+                    <Pressable accessibilityRole="button" accessibilityLabel={t("Schließen","Close")} style={styles.tool} onPress={()=>setMenu(false)}>
+                      <Feather name="x" size={22} color={color}/>
+                    </Pressable>
                   </View>
-                ) : (
-                  txt(t("Keine weiteren Treffer", "No further results"))
-                )}
-                <View style={styles.top}>
-                  {button(t("Zurück", "Back"), () => act("previous"))}
-                  {candidate &&
-                    job &&
-                    button(t("Überspringen", "Skip"), () => act("skip"))}
-                  {button(t("Weiter", "Next"), () =>
-                    job ? act("next") : run(() => load()),
-                  )}
-                </View>
-              </>
-            ) : (
-              <ScrollView
-                key={page}
-                contentContainerStyle={styles.form}
-                keyboardShouldPersistTaps="handled"
-              >
-                {screen()}
-                {button(t("Zurück", "Back"), () =>
-                  page === "thread" ? run(() => list()) : go("feed"),
-                )}
-              </ScrollView>
-            )}
+                  <ScrollView contentContainerStyle={{paddingBottom:16}}>
+                    {candidate && profile.adult && option("file-text",t("Lebensläufe","CVs"),()=>run(()=>resumeView()))}
+                    {profile.adult && !sandbox && option("cpu",t("KI-Assistent","AI assistant"),()=>go("assistant"))}
+                    {profile.adult && option("folder",candidate?t("Dateien","Documents"):t("Jobvideos","Job videos"),()=>run(ownDocuments))}
+                    {candidate && option("shield",t("Datenschutz","Privacy"),()=>run(()=>privacyView()))}
+                    {profile.adult&&!sandbox&&option("credit-card",t("Abos und Rechnungen","Plans and invoices"),()=>go("billing"))}
+                    {profile.adult&&option("users","Community",()=>go("community"))}
+                    {candidate&&option("bell",t("Mitteilungen","Notifications"),()=>go("alerts"))}
+                    {candidate&&profile.adult&&option("calendar",t("Kalender","Calendar"),()=>run(()=>bookings()))}
+                    {option("help-circle","Support",()=>run(async()=>{
+                      setTickets([]);setTicketSubject("");setTicketBody("");
+                      setTickets(await api<SupportTicket[]>("support/"));go("support");
+                    }))}
+                    {sandbox&&option("repeat",candidate?t("Arbeitgeber","Employer"):t("Bewerber","Candidate"),()=>demo(candidate?"employer":"candidate"))}
+                    {option("log-out",t("Abmelden","Sign out"),()=>run(async()=>{
+                      try { await api("me/",{}); }
+                      finally { clear();await SecureStore.deleteItemAsync("session"); }
+                    }),true)}
+                  </ScrollView>
+                </SafeAreaView>
+              </View>
+            </Modal>
           </>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </Theme.Provider>
   );
 }
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#101117" },
-  top: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: 14,
-  },
-  logo: { fontSize: 20, fontWeight: "900", color: "#ceff64" },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  form: { flexGrow: 1, justifyContent: "center", gap: 18, padding: 24 },
-  input: {
-    backgroundColor: "white",
-    padding: 16,
-    borderRadius: 16,
-    color: "#101117",
-  },
-  title: {
-    color: "white",
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-  },
-  button: { backgroundColor: "#ceff64", padding: 12, borderRadius: 16 },
-  clip: {
-    flex: 1,
-    backgroundColor: "#554198",
-    justifyContent: "flex-end",
-    borderRadius: 24,
-    overflow: "hidden",
-  },
-  caption: { backgroundColor: "#11111cbd", gap: 10, padding: 12 },
-  label: { fontSize: 16, color: "white" },
+  top:{flexDirection:"row",alignItems:"center",paddingHorizontal:14,paddingVertical:4},
+  wordmark:{flexDirection:"row",alignItems:"center",gap:6,flex:1},
+  logo:{fontSize:22,fontWeight:"900",letterSpacing:-1.1,flexShrink:1},
+  tool:{width:46,minHeight:46,justifyContent:"center",alignItems:"center"},
+  busy:{position:"absolute",top:16,alignSelf:"center",zIndex:2},
+  intro:{fontSize:36,fontWeight:"800",letterSpacing:-1.5},
+  row:{flexDirection:"row",flexWrap:"wrap",gap:8},
+  form:{flexGrow:1,gap:16,padding:20,width:"100%",maxWidth:680,alignSelf:"center"},
+  tabs:{flexDirection:"row",gap:3,paddingHorizontal:5,paddingVertical:5,borderRadius:18},
+  backdrop:{flex:1,justifyContent:"flex-end",backgroundColor:"#0407119c"},
+  sheet:{maxHeight:"86%",borderTopLeftRadius:26,borderTopRightRadius:26,paddingHorizontal:14},
+  sheetTitle:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingLeft:14,paddingTop:10},
+  empty:{flex:1,alignItems:"center",justifyContent:"center",gap:16,padding:18},
+  clip:{flex:1,backgroundColor:"#322953",justifyContent:"flex-end",borderRadius:22,overflow:"hidden",width:"100%",maxWidth:550,alignSelf:"center"},
+  counter:{position:"absolute",top:16,left:14,backgroundColor:"#080a12c9",color:"#fff",fontWeight:"700",paddingHorizontal:12,paddingVertical:8,borderRadius:20},
+  mediaBar:{position:"absolute",top:9,right:10,flexDirection:"row",gap:6,alignItems:"center"},
+  mediaAction:{width:46,height:46,alignItems:"center",justifyContent:"center",borderRadius:23,backgroundColor:"#070a14cd"},
+  caption:{backgroundColor:"#0b0e18de",maxHeight:"75%",gap:12,padding:14},
+  metadata:{gap:6},
+  company:{fontSize:12,letterSpacing:1.2,fontWeight:"700",color:lime,textTransform:"uppercase"},
+  title:{fontSize:28,fontWeight:"800",color:"white",letterSpacing:-0.8},
+  label:{fontSize:15,color:"white",fontWeight:"500"},
+  excerpt:{fontSize:14,lineHeight:20,color:"#d1d6e1"},
+  actions:{flexDirection:"row",gap:6,alignItems:"center"},
+  steps:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"},
 });
-
 
 function AlertsScreen({api,en,color,openApplication}:{api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
   const t=(de:string,eng:string)=>en?eng:de;

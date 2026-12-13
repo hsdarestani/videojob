@@ -115,6 +115,7 @@ export default function JobMap({
         </select>
       </label>
       <button className="tile" onClick={() => open(active.i)}>
+        <span className="monogram" aria-hidden>{job.organization.name.slice(0, 2)}</span>
         <span>
           <strong>{job.title}</strong>
           <br />

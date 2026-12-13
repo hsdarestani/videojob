@@ -1,3 +1,5 @@
+import { BriefcaseBusiness, Inbox as Tray, BellRing, Download } from "lucide-react";
+import { Heading, Blank, Skeleton } from "./surfaces";
 import { useEffect, useRef, useState } from "react";
 import { Hiring, Reminders } from "./Hiring";
 import { ATS } from "./ATS";
@@ -21,6 +23,26 @@ export function localInstant(value: string) {
   return date.toISOString();
 }
 
+const status: Record<string, string> = {
+    submitted: "Eingegangen",
+    match: "Match",
+    rejected: "Abgelehnt",
+    withdrawn: "Zurückgezogen",
+    shortlist: "Engere Wahl",
+    interview_requested: "Terminvorschlag",
+    interview_scheduled: "Termin bestätigt",
+    viewed: "Gesehen",
+    offer: "Angebot",
+    review: "In Prüfung",
+    interview_completed: "Gespräch abgeschlossen",
+    trial: "Probearbeit",
+    negotiation: "Verhandlung",
+    contract_received: "Vertrag erhalten",
+    signed: "Unterzeichnet",
+    hired: "Eingestellt",
+    closed: "Geschlossen",
+  };
+
 export function Inbox({
   companies,
   en,
@@ -37,6 +59,7 @@ export function Inbox({
   const t = (de: string, eng: string) => (en ? eng : de);
   const [skill, setSkill] = useState(""),
     [thread, open] = useState<number>(),
+    [pending, setPending] = useState(true),
     [apps, setApps] = useState<Application[]>([]),
     [messages, read] = useState<Message[]>([]),
     [pages, setPages] = useState<number[]>([]),
@@ -50,6 +73,7 @@ export function Inbox({
     read([]);
     setApps([]);
     setMore(false);
+    setPending(true);
     setPages(next);
     window.scrollTo(0, 0);
   }
@@ -77,6 +101,8 @@ export function Inbox({
         setMore(false);
         setError(true);
       }
+    } finally {
+      if (id === serial.current) setPending(false);
     }
   }
   useEffect(() => {
@@ -130,37 +156,23 @@ export function Inbox({
       }
     };
   }, [pages, thread, skill]);
-  const status: Record<string, string> = {
-    submitted: "Eingegangen",
-    match: "Match",
-    rejected: "Abgelehnt",
-    withdrawn: "Zurückgezogen",
-    shortlist: "Engere Wahl",
-    interview_requested: "Terminvorschlag",
-    interview_scheduled: "Termin bestätigt",
-    viewed: "Gesehen",
-    offer: "Angebot",
-    review: "In Prüfung",
-    interview_completed: "Gespräch abgeschlossen",
-    trial: "Probearbeit",
-    negotiation: "Verhandlung",
-    contract_received: "Vertrag erhalten",
-    signed: "Unterzeichnet",
-    hired: "Eingestellt",
-    closed: "Geschlossen",
-  };
   return (
-    <section className="workspace">
-      <h1>
+    <section className="workspace inboxPage">
+      <Heading icon={BriefcaseBusiness}>
         {t("Bewerbungen", "Applications")} · {apps.length}
         {more ? "+" : ""}
-      </h1>
-      <Reminders en={en} run={run} />
+      </Heading>
+      <div className="agenda">
+      <details>
+        <summary><BellRing size={17} aria-hidden />{t("Erinnerungen", "Reminders")}</summary>
+        <Reminders en={en} run={run} />
+      </details>
       <CalendarPanel en={en}/>
       {!employer&&<AlertPanel en={en}/>}
       <a href="/api/calendar/?download=ics">
-        {t("Termine exportieren", "Export calendar")} · ICS
+        <Download size={16} aria-hidden />{t("Termine exportieren", "Export calendar")} · ICS
       </a>
+      </div>
       {employer ? (
         <form
           onSubmit={(e) => {
@@ -185,8 +197,13 @@ export function Inbox({
           {t("Erneut versuchen", "Retry")}
         </button>
       )}
-      {!error && !apps.length && (
-        <p role="status">{t("Keine Bewerbungen", "No applications")}</p>
+      {pending && <Skeleton label={t("Bewerbungen laden", "Loading applications")} />}
+      {!pending && !error && !apps.length && (
+        <Blank icon={Tray} hint={skill ? t("Versuche eine andere Fähigkeit.", "Try another skill.") : employer
+          ? t("Neue Bewerbungen auf deine Stellen erscheinen hier.", "New applications to your jobs will appear here.")
+          : t("Nach dem Bewerben findest du hier den Status und deine Nachrichten.", "Track each application and its messages here after you apply.")}>
+          {t("Keine Bewerbungen", "No applications")}
+        </Blank>
       )}
       {apps.map((a) => {
         const owner = companies.some(
@@ -207,9 +224,9 @@ export function Inbox({
             await inbox();
           });
         return (
-          <section className="card" key={a.id}>
+          <section className="card application" key={a.id}>
             <small>
-              {a.company} / {en ? a.status : status[a.status] || a.status}
+              {a.company} / <span className="statusChip">{en ? a.status.replaceAll("_", " ") : status[a.status] || a.status}</span>
             </small>
             <h2>{a.job}</h2>
             {!employer && submitted && (
@@ -397,7 +414,7 @@ export function Inbox({
               <>
                 <p>
                   {a.history
-                    .map((h) => (en ? h.status : status[h.status] || h.status) + " · " + new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE"))
+                    .map((h) => (en ? h.status.replaceAll("_"," ") : status[h.status] || h.status) + " · " + new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE"))
                     .join(" → ")}
                 </p>
                 {messages.map((m) => (
@@ -590,7 +607,7 @@ function AlertPanel({en}:{en:boolean}){
   return <details onToggle={e=>show(e.currentTarget.open)}>
     <summary>{t("Mitteilungen","Notifications")}</summary>
     {data?.visits.map(v=><p key={"v"+v.id}>{v.day} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</p>)}
-    {data?.events.map(v=><p key={"e"+v.id}>{new Date(v.created).toLocaleString(en?"en-GB":"de-DE")} · {v.application__job__title} · {v.status}</p>)}
+    {data?.events.map(v=><p key={"e"+v.id}>{new Date(v.created).toLocaleString(en?"en-GB":"de-DE")} · {v.application__job__title} · {en ? v.status.replaceAll("_"," ") : status[v.status] || v.status}</p>)}
     {data&&!data.events.length&&!data.visits.length&&<p>{t("Keine Mitteilungen","No notifications")}</p>}
   </details>;
 }

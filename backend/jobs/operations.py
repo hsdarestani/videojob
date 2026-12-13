@@ -251,6 +251,8 @@ class PrivilegedUsers(UserAdmin):
         return request.user.is_superuser
 
 
+admin.site.site_header = "VideoJob · Operations"
+admin.site.site_title = "VideoJob"
 admin.site.index_template = "admin/jobs/operations_index.html"
 
 

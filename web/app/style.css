@@ -9,13 +9,13 @@ body {
     sans-serif;
 }
 main {
-  --bg: #101117;
-  --panel: #1b1d26;
+  --bg: #0c0f16;
+  --panel: #171c27;
   --ink: #fafafa;
-  --soft: #bebfce;
-  --line: #393946;
-  --accent: #ceff64;
-  --pop: #b49aff;
+  --soft: #aeb7c9;
+  --line: #333b4c;
+  --accent: #c3fa63;
+  --pop: #b9a6ff;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
@@ -23,13 +23,13 @@ main {
   letter-spacing: -0.02em;
 }
 main.light {
-  --bg: #f4f4f8;
+  --bg: #f5f6fa;
   --panel: #fff;
   --line: #d5d6e0;
   --soft: #585968;
-  --ink: #16171e;
-  --accent: #b4ed41;
-  --pop: #5e37aa;
+  --ink: #11141c;
+  --accent: #b6ef54;
+  --pop: #6144c7;
   color-scheme: light;
 }
 button,
@@ -396,7 +396,7 @@ video {
   margin-right: 48px;
 }
 .eyebrow svg {
-  color: #ceff64;
+  color: #c3fa63;
 }
 .info b {
   display: block;
@@ -742,7 +742,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .position span:first-child {
-  color: #ceff64;
+  color: #c3fa63;
 }
 .gesture {
   position: absolute;
@@ -753,7 +753,7 @@ body {
   padding: 14px 22px;
 }
 .gesture.apply {
-  background: #ceff64;
+  background: #c3fa63;
   color: #15151a;
 }
 .sound {
@@ -769,7 +769,7 @@ body {
   z-index: 2;
 }
 .progress div {
-  background: #ceff64;
+  background: #c3fa63;
   height: 100%;
   transform-origin: left;
   transform: scaleX(0);
@@ -785,7 +785,7 @@ body {
 }
 .rail [aria-pressed="true"],
 .sound [aria-pressed="true"] {
-  color: #ceff64;
+  color: #c3fa63;
   background: #10111a;
 }
 .rail [aria-pressed="true"] svg {
@@ -810,7 +810,7 @@ body {
   color: white;
 }
 .folderEdit button {
-  background: #ceff64;
+  background: #c3fa63;
   color: #12170c;
 }
 .tile strong {
@@ -985,7 +985,7 @@ body {
   margin: 14px 0;
 }
 .candidate b {
-  color: #ceff64;
+  color: #c3fa63;
 }
 .talent .row button:not(.primary) {
   border: 1px solid var(--line);

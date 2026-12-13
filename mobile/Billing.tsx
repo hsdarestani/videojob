@@ -1,5 +1,6 @@
+import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
-import {Alert,Linking,Pressable,Text,TextInput,View} from "react-native";
+import {Alert,Linking,Text,View} from "react-native";
 import {Api,Company,invoiceLink} from "./core";
 type Statement={available:boolean;subscription:string|null;until:string|null;invoices:{invoice:string;hosted:string}[]};
 type Plan={tier:"basic"|"employer";basic?:number;contract?:number;credits?:number;purchase?:boolean};
@@ -13,8 +14,8 @@ export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:b
  const lock=useRef(false);
  const path=(endpoint:string,id=company)=>endpoint+(candidate?"":"?company="+id);
  const txt=(s:string,bold=false)=><Text style={{color,fontSize:bold?19:15,fontWeight:bold?"700":"400"}}>{s}</Text>;
- const btn=(s:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={{padding:11,backgroundColor:"#d8e6ff",borderRadius:10,opacity:busy||disabled?0.5:1}}><Text style={{color:"#101117",fontWeight:"700"}}>{s}</Text></Pressable>;
- const field=(s:string,v:string,change:(v:string)=>void,max:number,multi=false)=><View style={{gap:4}}>{txt(s)}<TextInput accessibilityLabel={s} value={v} onChangeText={change} maxLength={max} multiline={multi} editable={!busy} style={{backgroundColor:"white",color:"#101117",padding:10,borderRadius:10}}/></View>;
+ const btn=(label:string,action:()=>void,disabled=false)=><Button label={label} action={action} disabled={busy||disabled}/>;
+ const field=(label:string,value:string,setter:(v:string)=>void,maxLength:number,multiline=false,editable=true)=><Field label={label} value={value} onChangeText={setter} maxLength={maxLength} multiline={multiline} editable={!busy&&editable}/>;
  async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;wait(true);tell("");try{await fn();}catch{tell(t("Vorgang nicht verfügbar. Bitte aktualisieren.","Action unavailable. Please refresh."));}finally{lock.current=false;wait(false);}}
  const confirm=(label:string,detail:string,fn:()=>Promise<void>)=>Alert.alert(label,detail,[{text:t("Abbrechen","Cancel"),style:"cancel"},{text:t("Bestätigen","Confirm"),onPress:()=>void run(fn)}]);
  async function load(id=company){

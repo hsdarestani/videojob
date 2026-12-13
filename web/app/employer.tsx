@@ -256,13 +256,13 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
       <div className="metrics">
         <div>
           <strong>{visible.length}</strong>
-          {t("Stellen in der Liste", "Listed roles")}
+          {t("Stellen", "Listed roles")}
         </div>
         <div>
           <strong>
             {stats.length ? stats.reduce((n, x) => n + x.unique_views, 0) : "–"}
           </strong>
-          {t("Aufrufe je Stelle summiert", "Total job views")}
+          {t("Aufrufe", "Total job views")}
         </div>
         <div>
           <strong>

@@ -1,3 +1,5 @@
+import { CalendarDays, UsersRound, RefreshCw } from "lucide-react";
+import { Heading, Blank } from "./surfaces";
 import { useState, useEffect, FormEvent } from "react";
 import { api, Profile, Company, Job } from "./api";
 import { localInstant } from "./inbox";
@@ -146,9 +148,8 @@ export function Community({
     ));
   const path = "network/?company=" + pool;
   return (
-    <section className="workspace">
-      <h1>Community</h1>
-      <button
+    <section className="workspace communityPage">
+      <Heading icon={UsersRound} action={<button className="refresh" aria-label={t("Aktualisieren","Refresh")}
         onClick={() =>
           run(async () => {
             enter(0);
@@ -158,8 +159,8 @@ export function Community({
           })
         }
       >
-        {t("Aktualisieren", "Refresh")}
-      </button>
+        <RefreshCw aria-hidden />
+      </button>}>Community</Heading>
       <div role="status">{notice}</div>
       <fieldset disabled={busy} style={{ padding: 0, border: 0, minWidth: 0 }}>
         {host && (
@@ -330,7 +331,7 @@ export function Community({
         )}
         <h2>{t("Messen, Kurse & Live-Fragen", "Fairs, courses & live Q&A")}</h2>
         {!events.length && (
-          <p>{t("Keine Veranstaltungen", "No events available")}</p>
+          <Blank icon={CalendarDays}>{t("Keine Veranstaltungen", "No events available")}</Blank>
         )}
         {events.map((ev) => (
           <details className="card" key={ev.id}>
@@ -641,7 +642,7 @@ export function Community({
                 </div>
               ))}
             </details>
-            <h2>{t("Heute", "Today")}</h2>
+            {(network.daily.length > 0 || network.deadlines.length > 0) && <h2>{t("Heute", "Today")}</h2>}
             {network.daily.map((j) => (
               <a
                 style={{ color: "var(--pop)", display: "block" }}

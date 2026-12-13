@@ -1,5 +1,6 @@
+import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
-import {Alert,Linking,Pressable,Share,Text,TextInput,View} from "react-native";
+import {Alert,Linking,Share,Text,View} from "react-native";
 import {Api,Company,Job,Shift,instant,courseLink} from "./core";
 type Programme={id:number;kind:string;title:string;description:string;organization:string;starts:string;ends:string;capacity:number;occupied:number;registered:boolean;published:boolean;fair?:number|null;fair_title?:string;provider?:string};
 type Question={id:number;body:string;answer:string};
@@ -12,8 +13,8 @@ function useControls(en:boolean,color:string){
  const lock=useRef(false);
  async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;wait(true);tell("");try{await fn();}catch{tell(t("Vorgang nicht verfügbar. Prüfe Eingaben und Berechtigung.","Action unavailable. Check input and access."));}finally{lock.current=false;wait(false);}}
  const txt=(s:string,bold=false)=><Text style={{color,fontSize:bold?19:15,fontWeight:bold?"700":"400"}}>{s}</Text>;
- const btn=(s:string,fn:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={fn} style={{padding:11,backgroundColor:"#d8e6ff",borderRadius:10,opacity:busy||disabled?0.5:1}}><Text style={{color:"#101117",fontWeight:"700"}}>{s}</Text></Pressable>;
- const field=(s:string,v:string,change:(v:string)=>void,max:number,multi=false)=><View style={{gap:4}}>{txt(s)}<TextInput accessibilityLabel={s} value={v} onChangeText={change} maxLength={max} multiline={multi} editable={!busy} style={{backgroundColor:"white",color:"#101117",padding:10,borderRadius:10}}/></View>;
+ const btn=(label:string,action:()=>void,disabled=false)=><Button label={label} action={action} disabled={busy||disabled}/>;
+ const field=(label:string,value:string,setter:(v:string)=>void,maxLength:number,multiline=false,editable=true)=><Field label={label} value={value} onChangeText={setter} maxLength={maxLength} multiline={multiline} editable={!busy&&editable}/>;
  const confirm=(label:string,fn:()=>Promise<void>)=>Alert.alert(label,t("Aktion bestätigen?","Confirm action?"),[{text:t("Abbrechen","Cancel"),style:"cancel"},{text:t("Bestätigen","Confirm"),onPress:()=>void run(fn)}]);
  return {t,txt,btn,field,confirm,run,notice,tell};
 }

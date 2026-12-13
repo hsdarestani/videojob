@@ -14,8 +14,23 @@ node_modules/.bin/expo prebuild --platform "$platform" --no-install
 if [[ "$platform" == android ]]; then
   (
     cd android
-    bash ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64 \
-      :app:bundleDebug :app:assembleDebug
+    log=$(mktemp)
+    trap 'rm -f "$log"' EXIT
+    for attempt in 1 2 3; do
+      if bash ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,x86_64 \
+          :app:bundleDebug :app:assembleDebug 2>&1 | tee "$log"; then
+        break
+      else
+        status=$?
+      fi
+      # Keep the Gradle cache. Never retry a compiler, signing or test failure.
+      if (( attempt == 3 )) || ! grep -Ei 'https://(repo.maven.apache.org|repo1.maven.org|dl.google.com|maven.google.com)/.*(status code (429|50[0234])|Too Many Requests|timed out)' "$log" >/dev/null; then
+        exit "$status"
+      fi
+      delay=$((45 * attempt))
+      echo "Transient Maven failure. Retrying in ${delay}s ($attempt/2)."
+      sleep "$delay"
+    done
   )
   unzip -tq android/app/build/outputs/bundle/debug/app-debug.aab
   unzip -tq android/app/build/outputs/apk/debug/app-debug.apk

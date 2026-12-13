@@ -1,4 +1,6 @@
 "use client";
+import { Heading, Skeleton } from "./surfaces";
+import { Building2, Search, Play, RefreshCw } from "lucide-react";
 import { Production } from "./Production";
 import { Federation } from "./Federation";
 import { useEffect, useRef, useState, FormEvent } from "react";
@@ -436,13 +438,13 @@ export default function Home() {
         <div className="gate">
           {logo}
           <section className="intro">
-            <small>DACH &nbsp; / &nbsp; STUDIO 01</small>
+            <small>DE &nbsp;•&nbsp; AT &nbsp;•&nbsp; CH</small>
             <h1>
               {t("Dein Job.", "Your job.")}
               <br />
               {t("In Bewegung.", "In motion.")}
             </h1>
-            <div className="orbit">
+            <div className="orbit" aria-hidden><Play fill="currentColor" />
               <i />
               <i />
               <i />
@@ -451,24 +453,25 @@ export default function Home() {
           <section className="entry">
             {sandbox ? (
               <>
-                <h2>{t("Teste VideoJob", "Try VideoJob")}</h2>
+                <div className="previewTag">{t("Private Vorschau", "Private preview")}</div>
+                <h2>{t("Wie möchtest du starten?", "How would you like to start?")}</h2>
                 <p>
                   {t(
-                    "Privater Testbereich. Bitte nur erfundene Angaben machen. Du kannst im Profil die Rolle wechseln.",
-                    "Private sandbox. Use fictional details only. Switch roles in your profile.",
+                    "Nutze nur fiktive Daten. Du kannst die Rolle später im Profil wechseln.",
+                    "Use fictional details only. You can switch roles later in your profile.",
                   )}
                 </p>
-                <div className="stack">
+                <div className="stack rolePicker">
                   <button
                     className="primary"
                     disabled={busy}
                     onClick={() => enter("candidate")}
                   >
-                    {t("Ich suche Arbeit", "I want a job")}
+                    <Search aria-hidden />{t("Ich suche Arbeit", "I want a job")}
                     <ArrowUpRight />
                   </button>
                   <button onClick={() => enter("employer")}>
-                    {t("Ich suche Personal", "I’m hiring")}
+                    <Building2 aria-hidden />{t("Ich suche Personal", "I’m hiring")}
                     <ArrowUpRight />
                   </button>
                 </div>
@@ -571,7 +574,7 @@ export default function Home() {
         </div>
       ) : (
         <>
-          <nav>
+          <nav aria-label={t("Hauptnavigation", "Main navigation")}>
             {brand}
             {[
               [
@@ -590,6 +593,7 @@ export default function Home() {
             ].map(([p, label, Icon]) => (
               <button
                 key={String(p)}
+                aria-current={page === p ? "page" : undefined}
                 aria-pressed={page === p}
                 onClick={() => change(String(p))}
               >
@@ -657,8 +661,8 @@ export default function Home() {
                   </select>
                 )}
               {loading ? (
-                <section className="empty" role="status">
-                  {t("Stellen werden geladen…", "Loading jobs…")}
+                <section className="empty loadingReel">
+                  <Skeleton label={t("Stellen werden geladen…", "Loading jobs…")} />
                 </section>
               ) : job ? (
                 <Reel
@@ -918,7 +922,7 @@ export default function Home() {
                       if (!query && mode === "for-you") load();
                     }}
                   >
-                    {t("Aktualisieren", "Refresh")}
+                    <RefreshCw aria-hidden />{t("Aktualisieren", "Refresh")}
                   </button>
                 </section>
               )}
@@ -1051,8 +1055,8 @@ export default function Home() {
             <Community en={en} me={me} jobs={jobs} companies={companies} />
           )}
           {page === "list" && (
-            <section className="workspace">
-              <h1>{t("Stellen suchen", "Find roles")}</h1>
+            <section className="workspace searchPage">
+              <Heading icon={Search}>{t("Stellen suchen", "Find roles")}</Heading>
               <form
                 className="grid"
                 onSubmit={(e) => {
@@ -1063,7 +1067,7 @@ export default function Home() {
                   search(new URLSearchParams(d).toString());
                 }}
               >
-                <input aria-label="Job" placeholder="Job" name="q" />
+                <input aria-label="Job" placeholder={t("Jobtitel oder Stichwort", "Job title or keyword")} name="q" />
                 <input
                   name="city"
                   aria-label={t("Ort", "City")}
@@ -1073,7 +1077,7 @@ export default function Home() {
                   name="employment"
                   aria-label={t("Arbeitsmodell", "Type")}
                 >
-                  <option value="">{t("Alle", "All")}</option>
+                  <option value="">{t("Alle Arbeitsmodelle", "All job types")}</option>
                   {options}
                 </select>
                 <label>
@@ -1081,8 +1085,9 @@ export default function Home() {
                   Remote
                 </label>
                 <SearchFields en={en} />
-                <button className="primary">{t("Suchen", "Search")}</button>
+                <button className="primary"><Search aria-hidden />{t("Suchen", "Search")}</button>
               </form>
+              {loading && <Skeleton label={t("Suche läuft", "Searching")} />}
               {!loading && !jobs.length && (
                 <p role="status">
                   {t(
@@ -1102,7 +1107,7 @@ export default function Home() {
                   }}
                 />
               )}
-              {jobs.map((j, i) => (
+              {!loading && jobs.map((j, i) => (
                 <button
                   className="tile"
                   key={j.id}
@@ -1112,6 +1117,7 @@ export default function Home() {
                     show(true);
                   }}
                 >
+                  <span className="monogram" aria-hidden>{j.organization.name.slice(0, 2)}</span>
                   <span>
                     <strong>{j.sponsored && t("Anzeige · ", "Sponsored · ")}{j.title}</strong>
                     <br />
@@ -1123,12 +1129,16 @@ export default function Home() {
             </section>
           )}
           {page === "profile" && (
-            <section className="workspace">
-              <h1>
+            <section className="workspace profilePage">
+              <Heading icon={employer ? Building2 : UserRound}>
                 {employer
                   ? t("Organisation", "Organization")
                   : t("Mein Profil", "My profile")}
-              </h1>
+              </Heading>
+              {!employer && (me.profession || me.city) && <div className="identity">
+                <span className="monogram" aria-hidden>{me.profession?.slice(0,2) || <UserRound />}</span>
+                <div><strong>{me.profession}</strong><div>{[me.city, kinds[me.employment]].filter(Boolean).join(" · ")}</div></div>
+              </div>}
               <Assistant
                 onStoryboard={!sandbox && employer ? setStoryboard : undefined}
                 onVacancy={employer&&!sandbox?(id,text)=>{
@@ -1340,7 +1350,7 @@ export default function Home() {
                 </button>
               )}
               <a href="/api/export/">{t("Daten exportieren", "Export data")}</a>
-              <div className="row">
+              <div className="row settingsRow">
                 {themeButtons}
                 <button
                   onClick={() =>
@@ -1356,8 +1366,11 @@ export default function Home() {
             </section>
           )}
           {employer && page === "feed" && (
-            <section className="workspace">
-              <h1>{t("Deine Stellen", "Your jobs")}</h1>
+            <section className="workspace jobsPage">
+              <Heading icon={BriefcaseBusiness} action={companies.some(c => c.approved) &&
+                <button className="primary jump" onClick={() => document.querySelector<HTMLInputElement>("#newRole input[name=title]")?.focus()}>
+                  <Plus aria-hidden />{t("Stelle erstellen", "New role")}
+                </button>}>{t("Deine Stellen", "Your jobs")}</Heading>
               <Vacancies jobs={jobs} companies={companies} videos={assets.filter(a=>a.kind==="job"&&a.approved&&a.state==="ready").map(a=>a.id)} en={en} refresh={load} />
               {!companies.some((c) => c.approved) ? (
                 <button onClick={() => go("profile")}>
@@ -1365,7 +1378,7 @@ export default function Home() {
                   <ArrowUpRight />
                 </button>
               ) : (
-                <form
+                <form id="newRole"
                   className="grid"
                   onSubmit={(e) => {
                     let { video, video2, video3, salary, question, q2, q3, benefit, ...d } =
@@ -1400,6 +1413,7 @@ export default function Home() {
                     });
                   }}
                 >
+                  <h2>{t("Neue Stelle", "New vacancy")}</h2>
                   <label>
                     {t("Firma", "Company")}
                     <select name="company" defaultValue={vacancyDraft?.company}>

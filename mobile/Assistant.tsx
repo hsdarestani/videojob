@@ -1,5 +1,6 @@
+import { Button, Field } from "./ui";
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, Pressable, Switch } from "react-native";
+import { View, Text, Switch } from "react-native";
 import { Api, Job, Profile, Company, AIOptions, AIDraft, aiRequest, aiDraftText, aiTarget, aiStaff } from "./core";
 
 type Props={api:Api;profile:Profile;jobs:Job[];en:boolean;color:string;onApplication:(job:number,text:string)=>Promise<void>;onResume:()=>void};
@@ -38,8 +39,8 @@ export function Assistant({api,profile,jobs,en,color,onApplication,onResume}:Pro
     return()=>{live.current=false;};
   },[]);
   const txt=(value:string,bold=false)=><Text style={{color,fontSize:bold?19:16,fontWeight:bold?"700":"400"}}>{value}</Text>;
-  const btn=(label:string,action:()=>void,disabled=false)=><Pressable accessibilityRole="button" disabled={busy||disabled} onPress={action} style={{padding:12,borderRadius:12,backgroundColor:"#d8e6ff",opacity:busy||disabled?0.5:1}}><Text style={{color:"#101117",fontWeight:"700"}}>{label}</Text></Pressable>;
-  const field=(label:string,value:string,setter:(v:string)=>void,maxLength:number,multiline=false,editable=true)=><View style={{gap:4}}>{txt(label)}<TextInput accessibilityLabel={label} value={value} onChangeText={setter} maxLength={maxLength} multiline={multiline} editable={!busy&&editable} style={{backgroundColor:"white",color:"#101117",padding:12,borderRadius:12,minHeight:multiline?100:44}}/></View>;
+  const btn=(label:string,action:()=>void,disabled=false)=><Button label={label} action={action} disabled={busy||disabled}/>;
+  const field=(label:string,value:string,setter:(v:string)=>void,maxLength:number,multiline=false,editable=true)=><Field label={label} value={value} onChangeText={setter} maxLength={maxLength} multiline={multiline} editable={!busy&&editable}/>;
   async function run(fn:()=>Promise<void>){
     if(locked.current)return;locked.current=true;wait(true);tell("");
     try{await fn();}catch{if(live.current)tell(t("Nicht verfügbar. Prüfe Eingaben, Berechtigungen und Limit.","Unavailable. Check input, permissions and limit."));}

@@ -1,4 +1,6 @@
 import "./style.css";
+import "./surfaces.css";
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
 export const metadata = {
   title: "VideoJob · Discover",
   description: "DACH · VideoJob",
