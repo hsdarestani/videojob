@@ -1,0 +1,9 @@
+{
+  "framework": "react_native",
+  "build_config": {
+    "android_command": "cd mobile && npm ci && npx expo prebuild --platform android --no-install && cd android && chmod +x gradlew && ./gradlew bundleDebug",
+    "android_artifact": "mobile/android/app/build/outputs/bundle/debug/*.aab",
+    "ios_command": "cd mobile && npm ci && npx expo prebuild --platform ios && xcodebuild -workspace ios/VideoJob.xcworkspace -scheme VideoJob -configuration Debug -sdk iphonesimulator -derivedDataPath simulator CODE_SIGNING_ALLOWED=NO build && ditto -c -k --keepParent simulator/Build/Products/Debug-iphonesimulator/VideoJob.app VideoJob-simulator.zip",
+    "ios_artifact": "mobile/VideoJob-simulator.zip"
+  }
+}

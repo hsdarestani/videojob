@@ -15,9 +15,12 @@ if ! test -s .env; then
 fi
 project(){ docker compose --env-file .env -p videojob-staging -f "releases/$RELEASE/compose.yml" "$@"; }
 project config -q
-test -s "releases/$RELEASE/images.tgz"
+if test -s "releases/$RELEASE/images.tgz"; then
 nice -n 18 ionice -c3 docker load -i "releases/$RELEASE/images.tgz" >/dev/null
 rm "releases/$RELEASE/images.tgz"
+else
+ docker image inspect "videojob-api:$RELEASE" "videojob-web:$RELEASE" >/dev/null
+fi
 project up -d --wait --wait-timeout 120 db queue
 project run --rm --no-deps api python manage.py migrate --noinput
 project run --rm --no-deps api python manage.py demo
