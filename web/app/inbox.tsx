@@ -156,6 +156,8 @@ export function Inbox({
         {more ? "+" : ""}
       </h1>
       <Reminders en={en} run={run} />
+      <CalendarPanel en={en}/>
+      {!employer&&<AlertPanel en={en}/>}
       <a href="/api/calendar/?download=ics">
         {t("Termine exportieren", "Export calendar")} · ICS
       </a>
@@ -560,4 +562,35 @@ export function Inbox({
       </div>
     </section>
   );
+}
+
+
+function CalendarPanel({en}:{en:boolean}){
+  const t=(de:string,eng:string)=>en?eng:de;
+  const [items,set]=useState<{id:number;starts:string;ends:string|null;meeting:string;application_id:number}[]>();
+  const [error,fail]=useState(false);
+  async function reload(){try{set(await api<typeof items>("calendar/"));fail(false);}catch{set(undefined);fail(true);}}
+  return <details onToggle={e=>{if(e.currentTarget.open)void reload();else set(undefined);}}>
+    <summary>{t("Kalender · bestätigte Termine","Calendar · confirmed appointments")}</summary>
+    <button onClick={()=>void reload()}>{t("Aktualisieren","Refresh")}</button>
+    {error&&<p role="status">{t("Kalender nicht verfügbar","Calendar unavailable")}</p>}
+    {items?.map(m=><p key={m.id}>{new Date(m.starts).toLocaleString(en?"en-GB":"de-DE")}{m.ends?" – "+new Date(m.ends).toLocaleString(en?"en-GB":"de-DE"):""} · {({video:t("Video","Video"),phone:t("Telefon","Phone"),onsite:t("Vor Ort","On site")} as Record<string,string>)[m.meeting]||m.meeting} · #{m.application_id}</p>)}
+    {items?.length===0&&<p>{t("Keine Termine","No appointments")}</p>}
+  </details>;
+}
+function AlertPanel({en}:{en:boolean}){
+  const t=(de:string,eng:string)=>en?eng:de;
+  const [data,set]=useState<{events:{id:number;application__job__title:string;status:string;created:string}[];visits:{id:number;company__name:string;day:string}[]}>();
+  const [open,show]=useState(false);
+  useEffect(()=>{if(!open)return;let live=true;
+    const refresh=()=>api<NonNullable<typeof data>>("notifications/?include_visits=1").then(r=>{if(live)set(r);}).catch(()=>{if(live)set(undefined);});
+    void refresh();const timer=setInterval(refresh,60000);
+    return()=>{live=false;clearInterval(timer);set(undefined);};
+  },[open]);
+  return <details onToggle={e=>show(e.currentTarget.open)}>
+    <summary>{t("Mitteilungen","Notifications")}</summary>
+    {data?.visits.map(v=><p key={"v"+v.id}>{v.day} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</p>)}
+    {data?.events.map(v=><p key={"e"+v.id}>{new Date(v.created).toLocaleString(en?"en-GB":"de-DE")} · {v.application__job__title} · {v.status}</p>)}
+    {data&&!data.events.length&&!data.visits.length&&<p>{t("Keine Mitteilungen","No notifications")}</p>}
+  </details>;
 }

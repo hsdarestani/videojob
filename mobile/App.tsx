@@ -23,6 +23,8 @@ import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import { Assistant } from "./Assistant";
+import { Hiring } from "./Hiring";
+import type { AlertFeed } from "./core";
 import {
   client,
   freshThread,
@@ -163,6 +165,7 @@ function Button({ label, action }: { label: string; action: () => void }) {
 type SupportTicket = { id: number; subject: string; body: string; response: string; resolved: boolean };
 type Screen =
   | "assistant"
+  | "alerts"
   | "support"
   | "documents"
   | "resumes"
@@ -775,6 +778,8 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "alerts":
+        return <AlertsScreen key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
       case "assistant":
         return <Assistant key={token} api={api} profile={profile} jobs={items} en={en} color={color}
           onResume={()=>run(()=>resumeView())}
@@ -843,6 +848,13 @@ function Workspace() {
                   t("Erinnerungen für 24 Stunden", "24-hour reminders"),
                 () => run(() => bookings(!schedule.enabled)),
               )}
+              {schedule.push&&<>
+                {txt(t("Push-Simulation · kein externer Versand","Push simulation · no external delivery"),true)}
+                {button((schedule.push.enabled?"✓ ":"")+t("Testgerät verbinden","Connect test device"),()=>run(async()=>{await api("hiring/destination/",{action:schedule.push?.enabled?"disable":"enable"});await bookings();}))}
+                {schedule.push.enabled&&button(t("Testgerät widerrufen","Revoke test device"),()=>run(async()=>{await api("hiring/destination/",{action:"invalidate"});await bookings();}))}
+                {txt(schedule.push.invalid?t("Gerät ungültig","Invalid device"):t("Simulierte Erinnerungen: ","Simulated reminders: ")+schedule.push.receipts)}
+              </>}
+              {button(t("Aktualisieren","Refresh"),()=>run(()=>bookings()))}
               {schedule.due.map((d) => (
                 <View key={d.id}>
                   {txt(
@@ -1517,6 +1529,9 @@ function Workspace() {
           thread && (
             <>
               {txt(thread.job + " · " + thread.company, true)}
+              {!thread.anonymous&&profile.adult&&["offer","negotiation","contract_received","signed","hired"].includes(thread.status)&&
+                <Hiring key={thread.id+":"+thread.status} api={api} id={thread.id} candidate={candidate} en={en} color={color}
+                  reload={async()=>{await view(thread,false);identify(await api<Profile>("me/"));}}/>}
               {thread.history.map((e, i) => (
                 <View key={i}>
                   {txt(stamp(e.at) + " · " + status(e.status))}
@@ -1873,6 +1888,7 @@ function Workspace() {
                 button(t("Datenschutz", "Privacy"), () =>
                   run(() => privacyView()),
                 )}
+              {candidate&&button(t("Mitteilungen","Notifications"),()=>go("alerts"))}
               {profile.adult &&
                 button(t("Kalender", "Calendar"), () => run(() => bookings()))}
               {button(t("Bewerbungen", "Applications"), () =>
@@ -2042,3 +2058,22 @@ const styles = StyleSheet.create({
   caption: { backgroundColor: "#11111cbd", gap: 10, padding: 12 },
   label: { fontSize: 16, color: "white" },
 });
+
+
+function AlertsScreen({api,en,color,openApplication}:{api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
+  const t=(de:string,eng:string)=>en?eng:de;
+  const [data,set]=useState<AlertFeed>(),[error,fail]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    const refresh=()=>api<AlertFeed>("notifications/?include_visits=1").then(r=>{if(live){set(r);fail(false);}}).catch(()=>{if(live){set(undefined);fail(true);}});
+    void refresh();const timer=setInterval(refresh,60000);
+    return()=>{live=false;clearInterval(timer);};
+  },[]);
+  return <View style={{gap:12}}>
+    <Text style={{color,fontSize:22,fontWeight:"700"}}>{t("Mitteilungen","Notifications")}</Text>
+    {error&&<Text style={{color}}>{t("Mitteilungen nicht verfügbar","Notifications unavailable")}</Text>}
+    {data?.visits.map(v=><Text key={"v"+v.id} style={{color}}>{v.day} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</Text>)}
+    {data?.events.map(e=><View key={"e"+e.id}><Button label={new Date(e.created).toLocaleString(en?"en-GB":"de-DE")+" · "+e.application__job__title+" · "+e.status} action={()=>openApplication(e.application_id)}/></View>)}
+    {data&&!data.events.length&&!data.visits.length&&<Text style={{color}}>{t("Keine Mitteilungen","No notifications")}</Text>}
+  </View>;
+}

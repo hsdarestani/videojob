@@ -469,6 +469,7 @@ export type Booking = Pick<
   "id" | "starts" | "ends" | "meeting" | "text"
 > & { application_id: number };
 export type Reminders = {
+  push?: {enabled:boolean;invalid:boolean;receipts:number}|null;
   enabled: boolean;
   due: (Omit<Booking, "text"> & { application__job__title: string })[];
 };
@@ -499,7 +500,31 @@ export async function calendar(api: Api, enabled?: boolean) {
       ? reminders.due.filter((d) => accepted.has(d.id))
       : [],
     enabled: reminders.enabled,
+    push: reminders.push,
   };
+}
+
+export type AlertFeed = {
+  events: {id:number;application_id:number;application__job__title:string;status:string;created:string}[];
+  visits: {id:number;company__name:string;day:string}[];
+};
+export type Agreement = {
+  reference:string;terms:string;digest:string;created:string;
+  delivered:string|null;acknowledged:string|null;consented:string|null;
+  envelope:string|null;signed:string|null;evidence_digest:string;voided:string|null;
+};
+export type HiringState={status:string;external:boolean;feedback:boolean;agreement:Agreement|null};
+export function agreementAction(state:HiringState,candidate:boolean,action:string,value="") {
+  const d=state.agreement;
+  if (state.status==="signed"||state.status==="hired")return null;
+  if (action==="draft")return !candidate&&!d&&["offer","negotiation"].includes(state.status)&&value.trim()&&value.length<=16000?{action,terms:value,consent:true}:null;
+  if(!d||d.signed||d.voided)return null;
+  const allowed=action==="deliver"&&!candidate&&!d.delivered||
+    action==="void"&&!candidate&&!d.envelope||
+    action==="acknowledge"&&candidate&&!!d.delivered&&!d.acknowledged||
+    action==="authorize"&&candidate&&state.external&&!!d.acknowledged&&!d.consented||
+    action==="link"&&!candidate&&state.external&&!!d.consented&&!d.envelope&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
+  return allowed?{action,consent:true,reference:d.reference,digest:d.digest,...(action==="link"?{envelope:value}:{})}:null;
 }
 
 export type Updates = {

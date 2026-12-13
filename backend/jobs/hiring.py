@@ -308,6 +308,27 @@ def context(user, pk):
     return a, candidate
 
 
+@extend_schema(responses=dict)
+@api_view(["GET"])
+@transaction.atomic
+def agreement_copy(r, pk):
+    """Version-bound downloadable terms and evidence, never a signature substitute."""
+    a, candidate = context(r.user, pk)
+    doc = one(a.agreement_set, voided=None)
+    require(not candidate or doc.delivered is not None)
+    require(hashlib.sha256(doc.terms.encode()).hexdigest() == doc.digest)
+    audit(r.user, "agreement.copy", doc.reference)
+    from django.http import HttpResponse
+    from django.core.serializers.json import DjangoJSONEncoder
+    import json
+    payload = agreement_payload(doc)
+    response = HttpResponse(json.dumps(payload, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2),
+                            content_type="application/json; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="agreement-{doc.reference}.json"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 @extend_schema(request=AgreementForm, responses=dict)
 @api_view(["GET", "POST"])
 @transaction.atomic

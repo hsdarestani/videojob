@@ -14,8 +14,19 @@ import {
   extraProfilePatch,
   aiRequest,
   aiDraftText,
+  agreementAction,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
+test("agreement actions are version-bound, consented and never mark a signature locally",()=>{
+  const agreement={reference:"ref",digest:"digest",terms:"terms",delivered:"date",acknowledged:null,consented:null,envelope:null,signed:null,voided:null};
+  const state={status:"contract_received",external:false,agreement,feedback:false};
+  assert.equal(agreementAction(state,false,"acknowledge"),null);
+  assert.deepEqual(agreementAction(state,true,"acknowledge"),{action:"acknowledge",consent:true,reference:"ref",digest:"digest"});
+  assert.equal(agreementAction(state,true,"authorize"),null);
+  assert.equal(agreementAction(state,true,"signed"),null);
+  assert.equal(agreementAction({...state,status:"signed"},false,"void"),null);
+  assert.equal(agreementAction({...state,external:true,agreement:{...agreement,acknowledged:"date",consented:"date"}},false,"link","bad envelope"),null);
+});
 test("AI request is limited to explicit consent, eligible purpose and selected target",()=>{
   const config={enabled:true,policy:"fixture",providers:["test"],purposes:["application","parse","vacancy","variant"],applications_per_day:1,premium_variants_left:0};
   assert.equal(aiRequest(config,"application","de","QA",false,4,0),null);

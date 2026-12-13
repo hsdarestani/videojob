@@ -76,7 +76,15 @@ class Journeys(TestCase):
                 self.e.post(path, {"card": key}).data, {"skills": ["Testing"]}
             )
         self.assertEqual(len(self.c.get("/api/network/").data["visits"]), 1)
+        path_alerts = "/api/notifications/?include_visits=1"
+        alerts = self.c.get(path_alerts)
+        self.assertEqual(alerts.status_code, 200)
+        self.assertEqual(alerts["Cache-Control"], "private, no-store")
+        self.assertEqual(len(alerts.data["visits"]), 1)
+        self.assertEqual(alerts.data["visits"][0]["company__name"], self.co.name)
+        self.assertEqual(self.out.get(path_alerts).status_code, 403)
         self.post(self.c, "privacy", action="visits", enabled=False)
+        self.assertEqual(self.c.get(path_alerts).data["visits"], [])
         self.assertFalse(ProfileVisit.objects.exists())
         self.post(self.c, f"companies/{self.cid}/block")
         self.assertFalse(Talent.objects.exists())

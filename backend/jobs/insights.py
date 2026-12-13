@@ -82,15 +82,20 @@ def salaries(r):
 @extend_schema(responses=dict)
 @api_view(["GET"])
 def notifications(r):
-    role(r.user, "candidate")
+    p = role(r.user, "candidate")
     q = Event.objects.filter(application__candidate=r.user).order_by("-created", "-pk")
-    return Response(
-        list(
-            q.values(
-                "id", "application_id", "application__job__title", "status", "created"
-            )[:100]
-        )
-    )
+    events = list(q.values("id", "application_id", "application__job__title", "status", "created")[:100])
+    if r.query_params.get("include_visits") != "1":
+        return Response(events)
+    from .accounts import current
+    from .community import visible
+    from .models import ProfileVisit
+    visits = []
+    if p.adult and current(p, "visits"):
+        visits = list(ProfileVisit.objects.filter(candidate=p, company__in=visible(p))
+                      .order_by("-day", "-pk").values("id", "company__name", "day")[:20])
+    from .hiring import private
+    return private({"events": events, "visits": visits})
 
 
 @extend_schema(request=dict, responses={204: None})
