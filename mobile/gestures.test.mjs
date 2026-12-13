@@ -11,3 +11,16 @@ for (const [x, y, action] of [
 ]) {
   test(action + " " + x, () => assert.equal(swipe(x, y, 390, 800), action));
 }
+import { applicationConsent } from "./gestures.ts";
+test("anonymous submissions explicitly withhold identity", () => {
+  assert.deepEqual(applicationConsent(true), {
+    consent: true,
+    anonymous: true,
+    share_identity: false,
+  });
+  assert.deepEqual(applicationConsent(false), {
+    consent: true,
+    anonymous: false,
+    share_identity: true,
+  });
+});

@@ -28,3 +28,9 @@ Remaining tests include actual mobile hardware and assistive technology, live sc
 [Post-deployment checks](https://github.com/hsdarestani/beonmeet/actions/runs/49088915555) confirmed current and previous revision markers, migration completion, Celery pong, HSTS and the blocked public admin endpoint. The host retained 14,732 MiB available RAM and 78 GiB free disk. VideoJob containers used about 235 MiB collectively in this sample. Existing container counts and research-service state were unchanged. [Monitor installation](https://github.com/hsdarestani/beonmeet/actions/runs/49088663267) confirmed a healthy local check and a journal entry. No remote paging confirmation.
 
 On the first external rerun of both scenarios, anonymous matching and tenant isolation passed. A separate application scenario timed out after five seconds waiting for the employer dashboard. The test now checks the actual role-switch POST response before waiting for the new page and records elapsed time. There is no launch latency signoff.
+
+## Continuation 1 · 13 December 2026
+
+Recovered d4cd07f. Push 49089068761, PR 49089071566 and staging 49089068768 all succeeded. [Status-04](https://github.com/hsdarestani/beonmeet/actions/runs/49090632108) checked ab1eb2d / previous ba46b6a, all three migrations applied, both HTTP 200, worker pong, no restarts or OOM. Load 0.32, RAM available 14,228 MiB, swap free 1,004 MiB, disk free 78 GiB. Five containers totaled 252.9 MiB. Controller OK, no queued deliveries or unhealthy flags in 12/3/8/1/1/1, research active. Manual staging Chromium opened the third job from search. German controls included untranslated labels.
+
+Local candidate for review ran 22 Django tests on SQLite, migration drift and strict schema checks, Next production build, separate employer and candidate Chromium flow with axe, three DACH clock-change tests and seven native JS tests with TypeScript. No device or staging acceptance of these changes yet.

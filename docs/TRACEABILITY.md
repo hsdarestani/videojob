@@ -44,16 +44,16 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-039 | Apply without cover letter | Visibility, jobs, snapshots | Submit without message or cover letter | built | application | No identity leak, record consent and human decisions |
 | F-040 | Apply using saved profile | Visibility, jobs, snapshots | Snapshot selected profile, CV and approved documents at submission | partial | application | No identity leak, record consent and human decisions |
 | F-041 | Optional personal application message | Visibility, jobs, snapshots | Optional text delivered intact and hidden if anonymous | built | application | No identity leak, record consent and human decisions |
-| F-042 | Real-time application status | Visibility, jobs, snapshots | Status arrives without reload and recovers after reconnect | partial | — | No identity leak, record consent and human decisions |
+| F-042 | Real-time application status | Visibility, jobs, snapshots | Status arrives without reload and recovers after reconnect | partial | socket_revocation | No identity leak, record consent and human decisions |
 | F-043 | Withdraw application | Visibility, jobs, snapshots | Withdrawal persists and disables further recruiter changes | built | application | No identity leak, record consent and human decisions |
 | F-044 | Application history | Visibility, jobs, snapshots | Ordered events include time, vacancy and final outcome | built | application | No identity leak, record consent and human decisions |
 | F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | partial | requests | No identity leak, record consent and human decisions |
 | F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | partial | requests, application | No identity leak, record consent and human decisions |
-| F-047 | Anonymous application | Visibility, jobs, snapshots | Withhold identity and file metadata until explicit release | partial | anonymity | No identity leak, record consent and human decisions |
+| F-047 | Anonymous application | Visibility, jobs, snapshots | Withhold identity and file metadata until explicit release | partial | anonymity, identity_consent | No identity leak, record consent and human decisions |
 | F-048 | AI job-fit indicator | Visibility, jobs, snapshots, AI adapter | Explain job fit with correction and human review | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-049 | AI-assisted applications (individual approval) | Visibility, jobs, snapshots, AI adapter | Cap daily proposals and require per-application approval | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
-| F-050 | Direct chat | Applications, events, provider | Both parties exchange messages after unlock with isolation and reconnect | partial | messages | Participant checks, opt-out and revocation |
-| F-054 | Schedule interviews | Applications, events, provider | Both parties can propose and book each meeting type | partial | messages | Participant checks, opt-out and revocation |
+| F-050 | Direct chat | Applications, events, provider | Both parties exchange messages after unlock with isolation and reconnect | partial | messages, socket_revocation, identity_consent | Participant checks, opt-out and revocation |
+| F-054 | Schedule interviews | Applications, events, provider | Both parties can propose and book each meeting type | partial | messages, interview_clock | Participant checks, opt-out and revocation |
 | F-055 | Integrated calendar | Applications, events, provider, external adapter | Calendar shows accepted times and provider sync avoids duplicates | partial | messages, calendar | Participant checks, opt-out and revocation |
 | F-056 | Automatic appointment reminders | Applications, events, provider, external adapter | Rescheduling cancels stale reminders | open | — | Participant checks, opt-out and revocation |
 | F-057 | Push notifications | Applications, events, provider, external adapter | Opt-out and invalid device tokens prevent delivery | open | — | Participant checks, opt-out and revocation |
@@ -80,7 +80,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-084 | Job postings without video | Approval, storage, worker | Publish and discover a card without an asset | built | company | Quarantine uploads, check ownership and limits |
 | F-085 | Automatically deactivate expired postings | Approval, storage, worker | Expired vacancy vanishes and rejects new submissions | built | filters | Quarantine uploads, check ownership and limits |
 | F-086 | Custom application questions | Approval, storage, worker | Reject fourth question and show answers to authorized reviewers | partial | company | Quarantine uploads, check ownership and limits |
-| F-087 | Applicant overview | Applications, recruiter grants | Each recruiter sees only permitted applicants | built | application | Tenant filtering, redact anonymous data and audit |
+| F-087 | Applicant overview | Applications, recruiter grants | Each recruiter sees only permitted applicants | built | application, inbox_cursor | Tenant filtering, redact anonymous data and audit |
 | F-088 | Swipe candidate profiles | Applications, recruiter grants | Swipe and accessible alternative select same candidate | open | — | Tenant filtering, redact anonymous data and audit |
 | F-089 | Accept or reject candidates | Applications, recruiter grants | Recruiter records decision and rejected candidate is notified | partial | application | Tenant filtering, redact anonymous data and audit |
 | F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | built | ats_export | Tenant filtering, redact anonymous data and audit |

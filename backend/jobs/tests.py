@@ -438,6 +438,64 @@ class Workflows(TestCase):
         self.c.post(path + "withdrawn/")
         self.assertEqual(self.e.get(path + "export/").status_code, 404)
 
+    def test_inbox_cursor(self):
+        jobs = Job.objects.bulk_create(
+            [Job(company=self.org, title=str(i)) for i in range(104)]
+        )
+        Application.objects.bulk_create(
+            [
+                Application(candidate=self.users[0], job=j, snapshot={}, anonymous=True)
+                for j in jobs
+            ]
+        )
+        path = "/api/applications/"
+        first = self.e.get(path).data
+        self.assertEqual(len(first), 100)
+        self.submit()
+        page = path + "?before=" + str(first[-1]["id"])
+        rest = self.e.get(page).data
+        self.assertEqual(len(rest), 4)
+        self.assertEqual(len({x["id"] for x in first + rest}), 104)
+        self.assertEqual(self.out.get(page).data, [])
+        self.assertEqual(self.c.get(path + "?limit=101").status_code, 400)
+        self.c.post(f"/api/companies/{self.org.pk}/block/")
+        self.assertEqual(self.e.get(page).data, [])
+
+    def test_identity_consent(self):
+        self.c.patch("/api/me/", {"visibility": "anonymous"}, format="json")
+        self.users[0].refresh_from_db()
+        for value in [False, "true", None]:
+            self.assertEqual(
+                self.c.post(
+                    self.base + "apply/",
+                    {"consent": True, "share_identity": value},
+                    format="json",
+                ).status_code,
+                403 if value is not None else 400,
+            )
+        path = self.submit(share_identity=True)
+        self.c.post(path + "messages/", {"kind": "chat", "text": "private"})
+        self.c.post(path + "withdrawn/")
+        self.assertEqual(self.e.get(path + "messages/").data, [])
+
+    def test_interview_clock(self):
+        path = self.submit() + "messages/"
+        when = (now() + timedelta(days=1)).replace(microsecond=0)
+        data = {
+            "text": "Call",
+            "kind": "interview",
+            "starts": when.replace(tzinfo=None).isoformat(),
+        }
+        self.assertEqual(self.e.post(path, data).status_code, 400)
+        data["starts"] = when.isoformat()
+        self.assertEqual(self.e.post(path, {**data, "kind": "chat"}).status_code, 400)
+        for expected in [200, 409]:
+            proposal = self.e.post(path, data)
+            self.assertEqual(
+                self.c.post(path, {"accept": proposal.data["id"]}).status_code, expected
+            )
+        self.assertEqual(len(self.c.get("/api/calendar/").data), 1)
+
     def test_calendar(self):
         path = self.submit() + "messages/"
         result = self.e.post(
@@ -481,3 +539,39 @@ class Sandbox(TestCase):
         self.assertEqual(len(c.get("/api/applications/").data), 1)
         self.assertEqual(d.get("/api/applications/").data, [])
         self.assertEqual(d.post("/api/auth/register/", {}).status_code, 403)
+
+
+@override_settings(
+    CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+)
+class SocketSessions(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="socket")
+        self.client.force_login(self.user)
+        self.cookie = self.client.cookies["sessionid"].value
+
+    async def test_socket_revocation(self):
+        from channels.layers import get_channel_layer
+        from channels.testing import WebsocketCommunicator
+        from config.asgi import application
+        from asgiref.sync import sync_to_async
+
+        headers = [(b"origin", b"http://localhost")]
+        anon = WebsocketCommunicator(application, "/ws/", headers=headers)
+        self.assertFalse((await anon.connect())[0])
+        await anon.disconnect()
+        ws = WebsocketCommunicator(
+            application,
+            "/ws/",
+            headers=headers + [(b"cookie", ("sessionid=" + self.cookie).encode())],
+        )
+        self.assertTrue((await ws.connect())[0])
+        group = f"user.{self.user.pk}"
+        await get_channel_layer().group_send(group, {"type": "refresh"})
+        self.assertEqual(await ws.receive_json_from(), {"refresh": True})
+        await sync_to_async(self.client.logout)()
+        await get_channel_layer().group_send(group, {"type": "refresh"})
+        self.assertEqual(
+            await ws.receive_output(), {"type": "websocket.close", "code": 4401}
+        )
+        await ws.disconnect()

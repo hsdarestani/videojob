@@ -1,0 +1,306 @@
+import { useEffect, useRef, useState } from "react";
+import { api, Application, Message } from "./api";
+import { Requests } from "./controls";
+
+// Reject missing and repeated civil minutes at DACH clock changes.
+export function localInstant(value: string) {
+  if (!value) return null;
+  const date = new Date(value);
+  const wall = (d: Date) =>
+    new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    wall(date) !== value ||
+    wall(new Date(date.getTime() + 3600000)) === value
+  )
+    return null;
+  return date.toISOString();
+}
+
+export function Inbox({
+  en,
+  employer,
+  run,
+  tell,
+}: {
+  en: boolean;
+  employer: boolean;
+  run: (fn: () => Promise<void>) => void;
+  tell: (v: string) => void;
+}) {
+  const t = (de: string, eng: string) => (en ? eng : de);
+  const [skill, setSkill] = useState(""),
+    [thread, open] = useState<number>(),
+    [apps, setApps] = useState<Application[]>([]),
+    [messages, read] = useState<Message[]>([]),
+    [pages, setPages] = useState<number[]>([]),
+    [more, setMore] = useState(false),
+    [error, setError] = useState(false);
+  const serial = useRef(0);
+  const before = pages.at(-1);
+  function navigate(next: number[]) {
+    serial.current++;
+    open(undefined);
+    read([]);
+    setApps([]);
+    setMore(false);
+    setPages(next);
+    window.scrollTo(0, 0);
+  }
+  async function inbox() {
+    const id = ++serial.current;
+    try {
+      const params = new URLSearchParams({ limit: "26", skill });
+      if (before) params.set("before", String(before));
+      const rows = await api<Application[]>("applications/?" + params);
+      if (id !== serial.current) return;
+      const visible = rows.slice(0, 25);
+      setApps(visible);
+      setMore(rows.length > 25);
+      setError(false);
+      if (thread && visible.some((a) => a.id === thread)) {
+        const data = await api<Message[]>(
+          "applications/" + thread + "/messages/",
+        );
+        if (id === serial.current) read(data);
+      } else read([]);
+    } catch {
+      if (id === serial.current) {
+        read([]);
+        setApps([]);
+        setMore(false);
+        setError(true);
+      }
+    }
+  }
+  useEffect(() => {
+    inbox();
+    const interval = setInterval(inbox, 20000);
+    const socket =
+      location.protocol === "https:"
+        ? new WebSocket("wss://" + location.host + "/ws/")
+        : null;
+    if (socket) socket.onmessage = inbox;
+    return () => {
+      serial.current++;
+      clearInterval(interval);
+      if (socket) {
+        socket.onmessage = null;
+        socket.close();
+      }
+    };
+  }, [pages, thread, skill]);
+  const status: Record<string, string> = {
+    submitted: "Eingegangen",
+    match: "Match",
+    rejected: "Abgelehnt",
+    withdrawn: "Zurückgezogen",
+    shortlist: "Engere Wahl",
+    interview_requested: "Terminvorschlag",
+    interview_scheduled: "Termin bestätigt",
+    viewed: "Gesehen",
+    offer: "Angebot",
+  };
+  return (
+    <section className="workspace">
+      <h1>
+        {t("Bewerbungen", "Applications")} · {apps.length}
+        {more ? "+" : ""}
+      </h1>
+      <a href="/api/calendar/?download=ics">
+        {t("Termine exportieren", "Export calendar")} · ICS
+      </a>
+      {employer ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSkill(String(new FormData(e.currentTarget).get("skill") || ""));
+            navigate([]);
+          }}
+          className="grid"
+        >
+          <input
+            aria-label={t("Fähigkeit", "Skill")}
+            placeholder={t("Nach Fähigkeit filtern", "Filter by skill")}
+            name="skill"
+          />
+          <button>{t("Filtern", "Filter")}</button>
+        </form>
+      ) : (
+        <Requests en={en} refresh={inbox} />
+      )}
+      {error && (
+        <button onClick={() => inbox()}>
+          {t("Erneut versuchen", "Retry")}
+        </button>
+      )}
+      {!error && !apps.length && (
+        <p role="status">{t("Keine Bewerbungen", "No applications")}</p>
+      )}
+      {apps.map((a) => {
+        let base = "applications/" + a.id + "/";
+        const action = (path: string, data = {}) =>
+          run(async () => {
+            await api(base + path + "/", data);
+            await inbox();
+          });
+        return (
+          <section className="card" key={a.id}>
+            <small>
+              {a.company} / {en ? a.status : status[a.status] || a.status}
+            </small>
+            <h2>{a.job}</h2>
+            <p>
+              {a.anonymous ? t("Anonym", "Anonymous") : a.profile.email} ·{" "}
+              {a.profile.profession}
+            </p>
+            <p>
+              {a.message} {a.answers.join(" · ")}
+            </p>
+            {employer && !a.anonymous && a.status !== "withdrawn" && (
+              <a href={"/api/" + base + "export/"}>
+                {t("Bewerbung exportieren", "Export application")}
+              </a>
+            )}
+            {a.documents.map((id) => (
+              <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
+                PDF
+              </a>
+            ))}
+            <div className="row">
+              <button
+                onClick={() => {
+                  read([]);
+                  open(thread === a.id ? undefined : a.id);
+                }}
+              >
+                Chat
+              </button>
+              {!["withdrawn", "hired", "rejected", "closed"].includes(
+                a.status,
+              ) &&
+                (employer ? (
+                  ["shortlist", "match", "rejected"].map((v) => (
+                    <button key={v} onClick={() => action(v)}>
+                      {en ? v : status[v]}
+                    </button>
+                  ))
+                ) : (
+                  <>
+                    {a.anonymous && (
+                      <button
+                        onClick={() =>
+                          window.confirm(
+                            t(
+                              "E-Mail und Profil für diese Firma freigeben?",
+                              "Release email and profile to this company?",
+                            ),
+                          ) && action("reveal", { consent: true })
+                        }
+                      >
+                        {t("Profil freigeben", "Reveal profile")}
+                      </button>
+                    )}
+                    <button onClick={() => action("withdrawn")}>
+                      {t("Zurückziehen", "Withdraw")}
+                    </button>
+                  </>
+                ))}
+            </div>
+            {thread === a.id && (
+              <>
+                <p>
+                  {a.history
+                    .map((h) => (en ? h.status : status[h.status] || h.status))
+                    .join(" → ")}
+                </p>
+                {messages.map((m) => (
+                  <p className={m.mine ? "mine" : ""} key={m.id}>
+                    {m.kind === "note" ? "🔒 " : ""}
+                    {m.text}{" "}
+                    {m.starts &&
+                      new Date(m.starts).toLocaleString(
+                        en ? "en-GB" : "de-DE",
+                        { dateStyle: "medium", timeStyle: "long" },
+                      )}{" "}
+                    {m.starts && !m.accepted && !m.mine && (
+                      <button
+                        onClick={() => action("messages", { accept: m.id })}
+                      >
+                        {t("Annehmen", "Accept")}
+                      </button>
+                    )}
+                  </p>
+                ))}
+                {!["withdrawn", "closed", "rejected"].includes(a.status) &&
+                  (!a.anonymous || employer) && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const { starts, ...d } = Object.fromEntries(
+                          new FormData(e.currentTarget),
+                        ) as Record<string, string>;
+                        const time =
+                          d.kind === "interview" ? localInstant(starts) : null;
+                        if (d.kind === "interview" && !time)
+                          return tell(
+                            t(
+                              "Eindeutige Ortszeit für den Termin wählen",
+                              "Choose an unambiguous local interview time",
+                            ),
+                          );
+                        e.currentTarget.reset();
+                        action("messages", {
+                          ...d,
+                          starts: time,
+                        });
+                      }}
+                    >
+                      <input aria-label="Message" required name="text" />
+                      <select name="kind" aria-label="Type">
+                        {!a.anonymous && <option value="chat">Chat</option>}
+                        {!a.anonymous && (
+                          <option value="interview">Interview</option>
+                        )}
+                        {employer && (
+                          <option value="note">
+                            {t("Interne Notiz", "Private note")}
+                          </option>
+                        )}
+                      </select>
+                      <label>
+                        {t("Termin", "Interview")} ·{" "}
+                        {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                        <input
+                          name="starts"
+                          aria-label="Interview"
+                          type="datetime-local"
+                        />
+                      </label>
+                      <button className="primary">{t("Senden", "Send")}</button>
+                    </form>
+                  )}
+              </>
+            )}
+          </section>
+        );
+      })}
+      <div className="row">
+        {pages.length > 0 && (
+          <button onClick={() => navigate(pages.slice(0, -1))}>
+            {t("Zurück", "Previous page")}
+          </button>
+        )}
+        {more && (
+          <button
+            onClick={() => navigate([...pages, apps[apps.length - 1].id])}
+          >
+            {t("Weitere Bewerbungen", "More applications")}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

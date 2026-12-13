@@ -17,3 +17,9 @@ Use PR 1 on branch feat/recruitment-platform. Fetch the branch and inspect its t
 3. Move scanning and encoding into separate workers with least privilege, add bounded upload transport and private object storage, audit redaction, implement approved CV variants and restore media alongside PostgreSQL. Exercise real clamd, corrupted inputs, decoder resource exhaustion and scan outages.
 4. Implement remaining discovery signals, maps, accessible candidate swipe, saved folders, notifications, interview conflict handling, review eligibility, approved ATS transition and export policy and a durable outbox. Test simultaneous requests and shift capacity in PostgreSQL.
 5. Wire provider contracts only after contracts, processors, product limits and DACH review. Continue the remaining workstreams in ROADMAP.md. Never let a model reject an applicant. Complete the matrix with precise automated test references, actual signed-device verification, restore receipts and operational signoff before launch.
+
+## Continuation 1 · consent, messaging and scheduling
+
+Recovered d4cd07f from PR 1. Status-04 confirmed ab1eb2d live, see RELEASE.md. The inbox now owns its subscription, fetches 25 applications plus a lookahead by decreasing ID and discards stale responses. Websocket invalidations recheck the original Django session before delivery. Withdrawal hides candidate chat from recruiters. Anonymous profiles require explicit share_identity for identifying submissions. Use both updated clients together. Mobile questions still require web. The interview guard checks identical candidate start times only. Durations, rescheduling and recruiter availability remain unresolved.
+
+Next implement feed selection stability across refresh, touch and keyboard parity, usable playback controls, bilingual empty states and reduced-motion behavior. Run full CI before a protected staging promotion. Do not mark any feature accepted from unit checks. No schema changes.

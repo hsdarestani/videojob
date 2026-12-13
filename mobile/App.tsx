@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import * as SecureStore from "expo-secure-store";
-import { swipe } from "./gestures";
+import { swipe, applicationConsent } from "./gestures";
 const root =
   process.env.EXPO_PUBLIC_API_URL || "https://videojob.smarbiz.sbs/api/";
 type Job = {
@@ -121,9 +121,12 @@ export default function App() {
           Math.min(items.length - 1, index + (v === "next" ? 1 : -1)),
         ),
       );
-    const submit = () =>
+    const submit = (anonymous = false) =>
       run(async () => {
-        await api("jobs/" + job.id + "/" + v + "/", { consent: true });
+        await api(
+          "jobs/" + job.id + "/" + v + "/",
+          v === "apply" ? applicationConsent(anonymous) : {},
+        );
         if (["apply", "skip"].includes(v)) {
           set(items.filter((j) => j.id !== job.id));
           move(Math.max(0, Math.min(index, items.length - 2)));
@@ -137,12 +140,16 @@ export default function App() {
       Alert.alert(
         job.title,
         t(
-          "E-Mail und Profil inklusive Lebenslauf senden?",
-          "Send email and profile including CV?",
+          "Anonym bleiben oder E-Mail und Profil inklusive Lebenslauf teilen?",
+          "Stay anonymous or share email and profile including CV?",
         ),
         [
           { text: t("Abbrechen", "Cancel"), style: "cancel" },
-          { text: t("Bewerben", "Apply"), onPress: submit },
+          { text: t("Anonym", "Anonymous"), onPress: () => submit(true) },
+          {
+            text: t("Profil teilen", "Share profile"),
+            onPress: () => submit(false),
+          },
         ],
       );
     } else submit();

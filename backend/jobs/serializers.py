@@ -142,6 +142,7 @@ class Vacancy(s.ModelSerializer):
 
 
 class Submission(s.Serializer):
+    share_identity = s.BooleanField(default=False)
     anonymous = s.BooleanField(default=False)
     consent = s.BooleanField()
     message = s.CharField(max_length=1500, required=False, allow_blank=True, default="")
@@ -152,6 +153,19 @@ class Submission(s.Serializer):
 class Discussion(s.ModelSerializer):
     kind = s.ChoiceField(choices=["chat", "note", "interview"])
     text = s.CharField(max_length=2000)
+
+    def validate(self, data):
+        if data["kind"] == "interview":
+            from django.utils.dateparse import parse_datetime
+            from django.utils.timezone import is_aware
+
+            raw = self.initial_data.get("starts")
+            parsed = parse_datetime(raw) if isinstance(raw, str) else None
+            if not parsed or not is_aware(parsed):
+                raise s.ValidationError("Interview time needs a UTC offset")
+        elif data.get("starts") is not None:
+            raise s.ValidationError("Only interviews can be scheduled")
+        return data
 
     class Meta:
         model = Communication

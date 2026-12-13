@@ -13,7 +13,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, ValidationError
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, OpenApiParameter
 from .models import (
     User,
     Device,
@@ -266,6 +266,8 @@ def apply(r, pk):
         if Application.objects.filter(job=job, candidate=r.user).exists():
             return Response({"detail": "Duplicate"}, 409)
         anon = d["anonymous"]
+        if p.visibility == "anonymous" and not anon:
+            require(r.data.get("share_identity") is True)
         if anon and (d["documents"] or d["message"] or d["answers"]):
             raise ValidationError(
                 "Free text and files unavailable for anonymous submissions"
@@ -324,7 +326,14 @@ def permitted(user):
     ).filter(~Exists(blocked))
 
 
-@extend_schema(responses=doc.Entry(many=True))
+@extend_schema(
+    responses=doc.Entry(many=True),
+    parameters=[
+        OpenApiParameter("limit", int),
+        OpenApiParameter("before", int),
+        OpenApiParameter("skill", str),
+    ],
+)
 @api_view(["GET"])
 def applications(r):
     result = []
@@ -333,14 +342,32 @@ def applications(r):
     if skill:
         require(r.user.profile.role == "employer")
         q = q.filter(anonymous=False).exclude(status="withdrawn")
-    for a in q.order_by("-created").iterator(chunk_size=100):
-        if len(result) >= 100:
-            break
-        if skill and not any(
-            skill == v.casefold()
-            for v in a.snapshot.get("preferences", {}).get("skills", [])
+    from rest_framework.serializers import IntegerField
+
+    limit = IntegerField(min_value=1, max_value=100).run_validation(
+        r.query_params.get("limit", 100)
+    )
+    if "before" in r.query_params:
+        before = IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
+            r.query_params["before"]
+        )
+        q = q.filter(pk__lt=before)
+    # Fetch only IDs and skill snapshots while filtering. Never prefetch
+    # documents or history for non-matches.
+    if skill:
+        matches = []
+        for pk, snapshot in (
+            q.order_by("-pk").values_list("pk", "snapshot").iterator(chunk_size=100)
         ):
-            continue
+            if any(
+                skill == v.casefold()
+                for v in snapshot.get("preferences", {}).get("skills", [])
+            ):
+                matches.append(pk)
+                if len(matches) == limit:
+                    break
+        q = q.filter(pk__in=matches)
+    for a in q.order_by("-pk")[:limit]:
         hide = r.user != a.candidate and (a.anonymous or a.status == "withdrawn")
         result.append(
             dict(
@@ -354,7 +381,8 @@ def applications(r):
                 answers=[] if hide else a.answers,
                 documents=[] if hide else [d.pk for d in a.documents.all()],
                 history=[
-                    dict(status=e.status, at=e.created) for e in a.event_set.all()
+                    dict(status=e.status, at=e.created)
+                    for e in sorted(a.event_set.all(), key=lambda event: event.pk)
                 ],
             )
         )
@@ -410,9 +438,11 @@ def transition(r, pk, action):
 def conversation(r, pk):
     a = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
     candidate = a.candidate == r.user
-    q = a.communication_set.all().order_by("created")
+    q = a.communication_set.all().order_by("created", "pk")
     if candidate:
         q = q.exclude(kind="note")
+    elif a.status == "withdrawn":
+        q = q.filter(kind="note")
     if r.method == "GET":
         return Response(
             [{**Discussion(x).data, "mine": x.author_id == r.user.id} for x in q]
@@ -424,6 +454,19 @@ def conversation(r, pk):
         event_id = IntegerField(min_value=1).run_validation(r.data["accept"])
         entry = one(q, pk=event_id, kind="interview", accepted=False, starts__gt=now())
         require((entry.author_id == a.candidate_id) != candidate)
+        # Proposals on different applications share the candidate lock.
+        Profile.objects.select_for_update().get(user_id=a.candidate_id)
+        if (
+            Communication.objects.filter(
+                application__candidate_id=a.candidate_id,
+                accepted=True,
+                kind="interview",
+                starts=entry.starts,
+            )
+            .exclude(application__status__in=["withdrawn", "closed", "rejected"])
+            .exists()
+        ):
+            return Response({"detail": "Interview time unavailable"}, 409)
         entry.accepted = True
         entry.save()
         a.status = "interview_scheduled"

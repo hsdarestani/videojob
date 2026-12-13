@@ -19,8 +19,9 @@ import {
   Plus,
   Clapperboard,
 } from "lucide-react";
-import { api, Job, Profile, Company, Application, Message, Asset } from "./api";
-import { SearchFields, ProfileFields, Pipeline, Requests } from "./controls";
+import { api, Job, Profile, Company, Asset } from "./api";
+import { SearchFields, ProfileFields, Pipeline } from "./controls";
+import { Inbox, localInstant } from "./inbox";
 import { Clip } from "./video";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -30,7 +31,6 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
   >;
 };
 export default function Home() {
-  const [skill, setSkill] = useState("");
   const [en, language] = useState(false),
     [light, theme] = useState(false),
     [register, signUp] = useState(false),
@@ -38,7 +38,6 @@ export default function Home() {
   const [me, identify] = useState<Profile>(),
     [jobs, setJobs] = useState<Job[]>([]),
     [companies, setCompanies] = useState<Company[]>([]),
-    [apps, setApps] = useState<Application[]>([]),
     [assets, setAssets] = useState<Asset[]>([]);
   const [page, go] = useState("feed"),
     [mode, filter] = useState("for-you"),
@@ -47,9 +46,7 @@ export default function Home() {
     [details, show] = useState(false),
     [apply, confirm] = useState(false),
     [anonymous, hide] = useState(false);
-  const [thread, open] = useState<number>(),
-    [messages, read] = useState<Message[]>([]),
-    [notice, tell] = useState(""),
+  const [notice, tell] = useState(""),
     [busy, wait] = useState(false);
   const t = (de: string, eng: string) => (en ? eng : de),
     employer = me?.role === "employer",
@@ -68,17 +65,6 @@ export default function Home() {
       {l}
     </option>
   ));
-  const status: Record<string, string> = {
-    submitted: "Eingegangen",
-    match: "Match",
-    rejected: "Abgelehnt",
-    withdrawn: "Zurückgezogen",
-    shortlist: "Engere Wahl",
-    interview_requested: "Terminvorschlag",
-    interview_scheduled: "Termin bestätigt",
-    viewed: "Gesehen",
-    offer: "Angebot",
-  };
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     wait(true);
@@ -94,15 +80,6 @@ export default function Home() {
   const refresh = async () => identify(await api<Profile>("me/"));
   const load = async () =>
     setJobs(await api<Job[]>("jobs/?mode=" + mode + "&" + query));
-  const inbox = async () => {
-    setApps(
-      await api<Application[]>(
-        "applications/" + (skill ? "?skill=" + encodeURIComponent(skill) : ""),
-      ),
-    );
-    if (thread)
-      read(await api<Message[]>("applications/" + thread + "/messages/"));
-  };
   const files = async () => setAssets(await api<Asset[]>("assets/"));
   useEffect(() => {
     language(localStorage.lang === "en");
@@ -129,25 +106,6 @@ export default function Home() {
       active = false;
     };
   }, [me, mode, query]);
-  useEffect(() => {
-    if (!me) return;
-    const sync = () =>
-      inbox().catch(() => {
-        read([]);
-        setApps([]);
-      });
-    sync();
-    const interval = setInterval(sync, 20000);
-    const ws =
-      location.protocol === "https:"
-        ? new WebSocket("wss://" + location.host + "/ws/")
-        : null;
-    if (ws) ws.onmessage = sync;
-    return () => {
-      clearInterval(interval);
-      ws?.close();
-    };
-  }, [me, thread, page, skill]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => tell(""), 5500);
@@ -179,6 +137,7 @@ export default function Home() {
       await api("jobs/" + job.id + "/apply/", {
         consent: true,
         anonymous: !!d.anonymous,
+        share_identity: !!d.identity,
         message: d.message || "",
         answers: job.questions.map((_, i) => d["q" + i]),
         documents: d.cv ? [d.cv] : [],
@@ -187,7 +146,6 @@ export default function Home() {
       show(false);
       move(0);
       await load();
-      await inbox();
       tell(t("Bewerbung gesendet", "Application sent"));
     });
   }
@@ -197,17 +155,21 @@ export default function Home() {
       tell(t("Beruf und Ort ergänzen", "Add profession and city"));
       return;
     }
-    if (me.preferences.instant && !job.questions.length) send();
+    if (
+      me.visibility !== "anonymous" &&
+      me.preferences.instant &&
+      !job.questions.length
+    )
+      send();
     else {
-      hide(false);
+      hide(me.visibility === "anonymous" && job.questions.length === 0);
       confirm(true);
     }
   }
   const change = (p: string) => {
     go(p);
     show(false);
-    open(undefined);
-    read([]);
+    confirm(false);
     tell("");
   };
   const account = (e: FormEvent<HTMLFormElement>) => {
@@ -684,8 +646,16 @@ export default function Home() {
             </section>
           ) : null}
           {apply && job && (
-            <div className="overlay">
-              <section role="dialog" aria-modal="true" aria-label={job.title}>
+            <dialog
+              className="overlay"
+              ref={(el) => {
+                if (el && !el.open) el.showModal();
+              }}
+              onCancel={() => confirm(false)}
+              aria-label={job.title}
+            >
+              <section>
+                {notice && <p role="alert">{notice}</p>}
                 <h2>{job.title}</h2>
                 <p>{job.organization.name}</p>
                 <form onSubmit={(e) => send(fields(e))}>
@@ -708,6 +678,15 @@ export default function Home() {
                           "Shares email, profession, city and profile preferences including CV.",
                         )}
                       </p>
+                      {me.visibility === "anonymous" && (
+                        <label>
+                          <input type="checkbox" required name="identity" />
+                          {t(
+                            "Für diese Bewerbung meine Identität freigeben",
+                            "Share my identity for this application",
+                          )}
+                        </label>
+                      )}
                       <textarea
                         name="message"
                         aria-label="Message"
@@ -745,7 +724,7 @@ export default function Home() {
                   {t("Abbrechen", "Cancel")}
                 </button>
               </section>
-            </div>
+            </dialog>
           )}
           {page === "list" && (
             <section className="workspace">
@@ -986,7 +965,17 @@ export default function Home() {
                       fields(e);
                     for (const k of Object.keys(d)) if (!d[k]) delete d[k];
                     for (const key of ["publish", "expires"])
-                      if (d[key]) d[key] = new Date(d[key]).toISOString();
+                      if (d[key]) {
+                        const utc = localInstant(d[key]);
+                        if (!utc)
+                          return tell(
+                            t(
+                              "Ungültige oder mehrdeutige Ortszeit",
+                              "Invalid or ambiguous local time",
+                            ),
+                          );
+                        d[key] = utc;
+                      }
                     run(async () => {
                       await api("jobs/", {
                         ...d,
@@ -1084,154 +1073,7 @@ export default function Home() {
             </section>
           )}
           {page === "inbox" && (
-            <section className="workspace">
-              <h1>
-                {t("Bewerbungen", "Applications")} · {apps.length}
-              </h1>
-              <a href="/api/calendar/?download=ics">
-                {t("Termine exportieren", "Export calendar")} · ICS
-              </a>
-              {employer ? (
-                <form
-                  onSubmit={(e) => setSkill(fields(e).skill)}
-                  className="grid"
-                >
-                  <input
-                    aria-label={t("Fähigkeit", "Skill")}
-                    placeholder={t("Nach Fähigkeit filtern", "Filter by skill")}
-                    name="skill"
-                  />
-                  <button>{t("Filtern", "Filter")}</button>
-                </form>
-              ) : (
-                <Requests en={en} refresh={inbox} />
-              )}
-              {apps.map((a) => {
-                let base = "applications/" + a.id + "/";
-                const action = (path: string, data = {}) =>
-                  run(async () => {
-                    await api(base + path + "/", data);
-                    await inbox();
-                  });
-                return (
-                  <section className="card" key={a.id}>
-                    <small>
-                      {a.company} /{" "}
-                      {en ? a.status : status[a.status] || a.status}
-                    </small>
-                    <h2>{a.job}</h2>
-                    <p>
-                      {a.anonymous ? "Anonymous" : a.profile.email} ·{" "}
-                      {a.profile.profession}
-                    </p>
-                    <p>
-                      {a.message} {a.answers.join(" · ")}
-                    </p>
-                    {employer && !a.anonymous && a.status !== "withdrawn" && (
-                      <a href={"/api/" + base + "export/"}>
-                        {t("Bewerbung exportieren", "Export application")}
-                      </a>
-                    )}
-                    {a.documents.map((id) => (
-                      <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
-                        PDF
-                      </a>
-                    ))}
-                    <div className="row">
-                      <button
-                        onClick={() => {
-                          read([]);
-                          open(thread === a.id ? undefined : a.id);
-                        }}
-                      >
-                        Chat
-                      </button>
-                      {!["withdrawn", "hired", "rejected"].includes(a.status) &&
-                        (employer ? (
-                          ["shortlist", "match", "rejected"].map((v) => (
-                            <button key={v} onClick={() => action(v)}>
-                              {en ? v : status[v]}
-                            </button>
-                          ))
-                        ) : (
-                          <>
-                            {a.anonymous && (
-                              <button
-                                onClick={() =>
-                                  action("reveal", { consent: true })
-                                }
-                              >
-                                {t("Profil freigeben", "Reveal profile")}
-                              </button>
-                            )}
-                            <button onClick={() => action("withdrawn")}>
-                              {t("Zurückziehen", "Withdraw")}
-                            </button>
-                          </>
-                        ))}
-                    </div>
-                    {thread === a.id && (
-                      <>
-                        <p>
-                          {a.history
-                            .map((h) =>
-                              en ? h.status : status[h.status] || h.status,
-                            )
-                            .join(" → ")}
-                        </p>
-                        {messages.map((m) => (
-                          <p className={m.mine ? "mine" : ""} key={m.id}>
-                            {m.kind === "note" ? "🔒 " : ""}
-                            {m.text}{" "}
-                            {m.starts && new Date(m.starts).toLocaleString()}{" "}
-                            {m.starts && !m.accepted && !m.mine && (
-                              <button
-                                onClick={() =>
-                                  action("messages", { accept: m.id })
-                                }
-                              >
-                                {t("Annehmen", "Accept")}
-                              </button>
-                            )}
-                          </p>
-                        ))}
-                        <form
-                          onSubmit={(e) => {
-                            let { starts, ...d } = fields(e);
-                            e.currentTarget.reset();
-                            action("messages", {
-                              ...d,
-                              starts: starts
-                                ? new Date(starts).toISOString()
-                                : null,
-                            });
-                          }}
-                        >
-                          <input aria-label="Message" required name="text" />
-                          <select name="kind" aria-label="Type">
-                            <option value="chat">Chat</option>
-                            <option value="interview">Interview</option>
-                            {employer && (
-                              <option value="note">
-                                {t("Interne Notiz", "Private note")}
-                              </option>
-                            )}
-                          </select>
-                          <input
-                            name="starts"
-                            aria-label="Interview"
-                            type="datetime-local"
-                          />
-                          <button className="primary">
-                            {t("Senden", "Send")}
-                          </button>
-                        </form>
-                      </>
-                    )}
-                  </section>
-                );
-              })}
-            </section>
+            <Inbox en={en} employer={employer} run={run} tell={tell} />
           )}
         </>
       )}
