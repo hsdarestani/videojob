@@ -1,4 +1,17 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+async function switchToEmployer(page: Page) {
+  const start = Date.now();
+  const change = page.waitForResponse(
+    (r) =>
+      new URL(r.url()).pathname === "/api/demo/" &&
+      r.request().method() === "POST",
+    { timeout: 12000 },
+  );
+  await page.getByText("Zur Firmenansicht").click();
+  expect((await change).status()).toBe(200);
+  await expect(page.getByText("Deine Stellen")).toBeVisible({ timeout: 15000 });
+  console.log("Employer dashboard ready in ms", Date.now() - start);
+}
 test("isolated staging playback and paired session", async ({ page }) => {
   test.skip(!process.env.VJ_LIVE_CHECK, "Requires public staging");
   await page.goto("https://videojob.smarbiz.sbs/");
@@ -17,8 +30,7 @@ test("isolated staging playback and paired session", async ({ page }) => {
   await page.getByText("Jetzt absenden").click();
   await expect(page.getByText("Bewerbung gesendet")).toBeVisible();
   await page.getByText("Profil", { exact: true }).click();
-  await page.getByText("Zur Firmenansicht").click();
-  await expect(page.getByText("Deine Stellen")).toBeVisible();
+  await switchToEmployer(page);
   await page.getByText("Bewerbungen", { exact: true }).click();
   await page.getByText("Match", { exact: true }).click();
   await expect(page.getByText(/Kern Studio \/ Match/i)).toBeVisible();
@@ -47,8 +59,7 @@ test("staging privacy, requests, ATS exports and role switching", async ({
   await page.getByLabel("Sichtbarkeit").selectOption("anonymous");
   await page.getByText("Speichern", { exact: true }).click();
   await expect(page.getByText("Gespeichert")).toBeVisible();
-  await page.getByText("Zur Firmenansicht").click();
-  await page.getByText("Deine Stellen").waitFor();
+  await switchToEmployer(page);
   const path = "jobs/" + job.id + "/candidates";
   const cards = await (
     await candidate.get(origin + "/api/" + path + "/")
