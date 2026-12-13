@@ -1,3 +1,308 @@
-from django.test import TestCase
+import subprocess, tempfile
+from pathlib import Path
+from unittest.mock import patch
+from django.test import TestCase, override_settings
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.test import APIClient
+from django.utils.timezone import now
+from datetime import timedelta
+from .models import (
+    User,
+    Application,
+    Profile,
+    Job,
+    Company,
+    Membership,
+    Asset,
+    Event,
+    Signal,
+)
+from .tasks import process
 
-# Create your tests here.
+
+@override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
+class Workflows(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.c, self.e, self.out = [APIClient() for i in range(3)]
+        self.users = []
+        for i, client in enumerate([self.c, self.e, self.out]):
+            u = User.objects.create_user(
+                username=str(i), email=f"fixture{i}@example.invalid"
+            )
+            Profile.objects.create(
+                user=u,
+                role="candidate" if not i else "employer",
+                adult=True,
+                profession="Barista",
+                city="Berlin",
+                consent_version="test",
+            )
+            client.force_authenticate(user=u)
+            self.users.append(u)
+        self.org = Company.objects.create(name="Bohne", approved=True)
+        Membership.objects.create(user=self.users[1], company=self.org, owner=True)
+        self.data = dict(
+            company=self.org.pk,
+            title="Barista",
+            city="Berlin",
+            employment="part",
+            country="DE",
+            description="Kaffee",
+            salary=19,
+            period="hour",
+            lat=52.52,
+            lon=13.405,
+        )
+        self.j = Job.objects.create(**{**self.data, "company": self.org})
+        self.base = f"/api/jobs/{self.j.id}/"
+
+    def submit(self, **kwargs):
+        result = self.c.post(
+            self.base + "apply/", {"consent": True, **kwargs}, format="json"
+        )
+        self.assertEqual(result.status_code, 201, result.data)
+        return "/api/applications/%s/" % result.data["id"]
+
+    def test_registration(self):
+        c = APIClient(enforce_csrf_checks=True)
+        d = dict(
+            consent=True,
+            age="adult",
+            email="dev@example.invalid",
+            password="Generated-test-85!",
+            role="candidate",
+        )
+        url = "/api/auth/register/"
+        self.assertEqual(c.post(url, d).status_code, 403)
+        token = c.get("/api/csrf/").json()["csrf"]
+        self.assertEqual(c.post(url, d, HTTP_X_CSRFTOKEN=token).status_code, 200)
+        self.assertEqual(c.get("/api/me/").data["email"], d["email"])
+        self.assertEqual(
+            c.patch("/api/me/", {"role": "employer"}, format="json").status_code, 403
+        )
+        token = c.get("/api/csrf/").json()["csrf"]
+        self.assertEqual(c.post("/api/me/", HTTP_X_CSRFTOKEN=token).status_code, 204)
+        self.assertEqual(c.get("/api/jobs/").status_code, 403)
+        token = c.get("/api/csrf/").json()["csrf"]
+        b = c.post("/api/auth/login/", {**d, "device": True}, HTTP_X_CSRFTOKEN=token)
+        c.credentials(HTTP_AUTHORIZATION="Bearer " + b.data["token"])
+        self.assertEqual(c.get("/api/jobs/").status_code, 200)
+        c.post("/api/me/")
+        self.assertEqual(c.get("/api/me/").status_code, 403)
+
+    def test_company(self):
+        result = self.out.post(
+            "/api/companies/", {"name": "Vienna", "approved": True}, format="json"
+        )
+        self.assertFalse(result.data["approved"])
+        for pk in [self.org.pk, result.data["id"]]:
+            self.assertEqual(
+                self.out.post(
+                    "/api/jobs/", {**self.data, "company": pk}, format="json"
+                ).status_code,
+                400,
+            )
+        self.assertEqual(
+            self.c.post("/api/jobs/", self.data, format="json").status_code, 403
+        )
+        self.assertEqual(
+            self.e.post("/api/jobs/", self.data, format="json").status_code, 201
+        )
+        self.assertEqual(
+            self.e.post(
+                "/api/jobs/", {**self.data, "questions": ["a"] * 4}, format="json"
+            ).status_code,
+            400,
+        )
+
+    def test_filters(self):
+        Job.objects.create(
+            company=self.org, title="Other", publish=now() + timedelta(days=1)
+        )
+        Job.objects.create(
+            company=self.org, title="Past", expires=now() - timedelta(seconds=1)
+        )
+        with self.assertNumQueries(3):
+            result = self.c.get(
+                "/api/jobs/?lat=52.52&lon=13.4&radius=10&q=bar&salary=18&period=hour&currency=EUR&city=Berlin&experience=0&employment=part"
+            )
+            self.assertEqual(len(result.data), 1, result.data)
+        for q in [
+            "salary=20",
+            "q=other",
+            "country=AT",
+            "remote=true",
+            "lat=50&lon=10&radius=30",
+            "employment=mini",
+            "industry=IT",
+            "hours=40",
+            "shifts=true",
+            "immediate=true",
+            "benefit=car",
+        ]:
+            self.assertEqual(self.c.get("/api/jobs/?" + q).data, [], q)
+
+    def test_signals(self):
+        for key in ["save", "like", "view"]:
+            for _ in range(2):
+                self.c.post(self.base + key + "/")
+        self.assertEqual(Signal.objects.count(), 3)
+        self.assertEqual(len(self.c.get("/api/jobs/?mode=saved").data), 1)
+        self.assertEqual(self.c.get("/api/jobs/?mode=following").data, [])
+        self.c.post(f"/api/companies/{self.org.pk}/follow/")
+        self.assertEqual(len(self.c.get("/api/jobs/?mode=following").data), 1)
+        self.c.post(self.base + "skip/")
+        self.assertEqual(self.c.get("/api/jobs/").data, [])
+
+    def test_application(self):
+        path = self.submit(message="Hi")
+        self.assertEqual(
+            self.c.post(self.base + "apply/", {"consent": True}).status_code, 409
+        )
+        self.assertEqual(self.c.get("/api/jobs/").data, [])
+        self.assertEqual(self.e.get("/api/applications/").data[0]["message"], "Hi")
+        self.assertEqual(self.c.post(path + "rejected/").status_code, 403)
+        self.assertEqual(self.out.post(path + "match/").status_code, 404)
+        self.assertEqual(self.e.post(path + "match/").status_code, 200)
+        self.assertEqual(self.c.post(path + "withdrawn/").status_code, 200)
+        self.assertEqual(self.e.get("/api/applications/").data[0]["profile"], {})
+        self.assertEqual(self.e.post(path + "match/").status_code, 403)
+        self.assertEqual(
+            list(Event.objects.order_by("id").values_list("status", flat=True)),
+            ["submitted", "match", "withdrawn"],
+        )
+
+    def test_anonymity(self):
+        self.assertEqual(
+            self.c.post(
+                self.base + "apply/",
+                dict(anonymous=True, consent=True, message="name"),
+                format="json",
+            ).status_code,
+            400,
+        )
+        path = self.submit(anonymous=True)
+        self.assertNotIn(b"fixture0", self.e.get("/api/applications/").content)
+        self.assertEqual(self.out.get("/api/applications/").data, [])
+        self.assertEqual(
+            self.e.post(path + "reveal/", {"consent": True}, format="json").status_code,
+            403,
+        )
+        self.c.post(path + "reveal/", {"consent": True}, format="json")
+        self.assertIn(b"fixture0", self.e.get("/api/applications/").content)
+        self.c.post(f"/api/companies/{self.org.pk}/block/")
+        self.assertEqual(self.e.get("/api/applications/").data, [])
+        self.assertEqual(self.e.get(path + "messages/").status_code, 404)
+
+    def test_messages(self):
+        path = self.submit() + "messages/"
+        self.assertEqual(self.out.get(path).status_code, 404)
+        self.assertEqual(
+            self.c.post(path, {"text": "hey", "kind": "note"}).status_code, 403
+        )
+        self.assertEqual(
+            self.e.post(path, {"text": "private", "kind": "note"}).status_code, 201
+        )
+        self.assertEqual(self.c.get(path).data, [])
+        self.c.post(path, {"text": "Hallo", "kind": "chat"})
+        self.assertEqual(self.e.get(path).data[-1]["text"], "Hallo")
+        result = self.e.post(
+            path,
+            {
+                "text": "phone",
+                "kind": "interview",
+                "starts": (now() + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertEqual(
+            self.e.post(path, {"accept": result.data["id"]}).status_code, 403
+        )
+        self.assertEqual(
+            self.c.post(path, {"accept": result.data["id"]}).status_code, 200
+        )
+        self.assertEqual(Application.objects.get().status, "interview_scheduled")
+
+    def test_profile(self):
+        self.users[0].refresh_from_db()
+        result = self.c.patch(
+            "/api/me/",
+            dict(
+                role="employer",
+                preferences={
+                    "languages": ["DE"],
+                    "skills": ["Java"],
+                    "hours": 35,
+                    "currency": "CHF",
+                    "salary": 85000,
+                },
+            ),
+            format="json",
+        )
+        self.assertEqual(result.data["role"], "candidate")
+        self.assertEqual(
+            self.c.get("/api/export/").data["profile"]["preferences"]["hours"], 35
+        )
+        Profile.objects.filter(user=self.users[0]).update(adult=False)
+        self.users[0].refresh_from_db()
+        self.assertEqual(
+            self.c.patch(
+                "/api/me/", dict(visibility="visible"), format="json"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.c.post(self.base + "apply/", {"consent": True}).status_code, 403
+        )
+
+    def test_media(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            override_settings(MEDIA_ROOT=Path(tmp)),
+        ):
+            f = Path(tmp) / "test.mp4"
+            subprocess.run(
+                [
+                    "ffmpeg",
+                    "-v",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    "testsrc2=size=128x192:rate=24",
+                    "-t",
+                    "1",
+                    "-c:v",
+                    "libx264",
+                    str(f),
+                ],
+                check=True,
+            )
+            res = self.e.post(
+                "/api/assets/",
+                dict(kind="job", file=SimpleUploadedFile("clip.mp4", f.read_bytes())),
+            )
+            pk = res.data["id"]
+            with patch("jobs.tasks.scan"):
+                process(pk)
+            self.assertEqual(Asset.objects.get().state, "ready")
+            url = f"/api/assets/{pk}/index.m3u8"
+            self.assertEqual(self.c.get(url).status_code, 403)
+            self.e.post(f"/api/assets/{pk}/approve/", dict(consent=True), format="json")
+            self.assertEqual(
+                self.e.post(
+                    "/api/jobs/", {**self.data, "videos": [pk]}, format="json"
+                ).status_code,
+                201,
+            )
+            self.assertEqual(
+                b"".join(self.c.get(url).streaming_content).count(b"STREAM-INF"), 2
+            )
+            other = self.c.post(
+                "/api/assets/",
+                dict(kind="cv", file=SimpleUploadedFile("x.pdf", b"%PDF-unsafe")),
+            )
+            with patch("jobs.tasks.scan", side_effect=RuntimeError()):
+                process(other.data["id"])
+            self.assertEqual(Asset.objects.get(kind="cv").state, "quarantine")

@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404 as one
-from django.views.decorators.csrf import csrf_protect
+from rest_framework.authentication import SessionAuthentication
 from django.utils.timezone import now
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -74,11 +74,11 @@ def role(user, expected):
     return p
 
 
-@csrf_protect
 @extend_schema(request=Credentials, responses=Candidate)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def account(r, action):
+    SessionAuthentication().enforce_csrf(r)
     d = valid(Credentials, r).validated_data
     email = d["email"].lower()
     password = d["password"]
@@ -153,7 +153,7 @@ def export(r):
     return Response(
         dict(
             email=u.email,
-            profile=Candidate(u.profile).data,
+            profile=Candidate(Profile.objects.get(user=u)).data,
             applications=list(Application.objects.filter(candidate=u).values()),
             signals=list(Signal.objects.filter(profile=u.profile).values()),
             communications=Discussion(
