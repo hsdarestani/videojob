@@ -6,7 +6,7 @@ export VJ_DEMO_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsaf
 cd backend
 python manage.py migrate --noinput >/dev/null
 python manage.py demo
-daphne -b 127.0.0.1 -p 8000 config.asgi:application >/tmp/vj-api.log 2>&1 &
+DJANGO_SETTINGS_MODULE=config.browser_checks daphne -b 127.0.0.1 -p 8000 config.asgi:application >/tmp/vj-api.log 2>&1 &
 api=$!
 cd ../web
 cp -r .next/static .next/standalone/.next/
