@@ -225,6 +225,7 @@ function Workspace() {
     [extraPrefs, setExtraPrefs] = useState(() => extraProfile({})),
     [employment, setEmployment] = useState(""),
     [ownAssets, setOwnAssets] = useState<Asset[]>([]),
+    [appealDraft, setAppealDraft] = useState<Record<string,string>>({}),
     [assetPreview, setAssetPreview] = useState(""),
     [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
     [companyClip, setCompanyClip] = useState(""),
@@ -283,7 +284,7 @@ function Workspace() {
     setLanguages("");
     setAvailability("active");
     setExtraPrefs(extraProfile({})); setWorkPrefs(workPreferences({})); setEmployment("");
-    setOwnAssets([]); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
+    setOwnAssets([]); setAppealDraft({}); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
     setTickets([]); setTicketSubject(""); setTicketBody("");
     setPrivacy(undefined);
     setUpdates(undefined);
@@ -994,6 +995,16 @@ function Workspace() {
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={{gap: 8}}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
+            {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+a.moderation_note)}
+            {a.state==="held"&&a.appeal&&txt(t("Einspruch eingereicht","Appeal submitted"))}
+            {a.state==="held"&&!a.appeal&&!sandbox&&profile.adult&&<>
+              {field(t("Begründung des Einspruchs","Appeal reason"),appealDraft[a.id]||"",value=>setAppealDraft(old=>({...old,[a.id]:value})),1000)}
+              {button(t("Einspruch einreichen","Submit appeal"),()=>confirm(t("Einspruch bestätigen","Confirm appeal"),t("Die Datei bleibt bis zur Entscheidung gesperrt.","The file stays blocked until review."),async()=>{
+                if(!appealDraft[a.id]?.trim())return;
+                await api("assets/"+a.id+"/appeal/",{reason:appealDraft[a.id].trim(),consent:true});
+                setAppealDraft(old=>({...old,[a.id]:""}));await ownDocuments();
+              }))}
+            </>}
             {a.state === "ready" && a.kind === "photo" && picture(a.id, t("Profilfoto", "Profile photo"))}
             {a.state === "ready" && ["intro","job"].includes(a.kind) && button(t("Vorschau", "Preview"), () => setAssetPreview(assetPreview === a.id ? "" : a.id))}
             {a.state === "ready" && ["intro","job"].includes(a.kind) && assetPreview === a.id && <View style={{height: 280}}><VideoPreview id={a.id} token={token}/></View>}

@@ -28,7 +28,7 @@ class NoCreateDelete(admin.ModelAdmin):
 
 
 class ReasonForm(forms.ModelForm):
-    reason = forms.CharField(max_length=1000, required=True, widget=forms.Textarea,
+    decision_reason = forms.CharField(max_length=1000, required=True, widget=forms.Textarea,
                              help_text="Record the evidence or reason for this human decision. Avoid unnecessary personal data.")
 
 
@@ -42,7 +42,7 @@ class CompanyReviewAdmin(NoCreateDelete):
     form = CompanyForm
     list_display = ["id", "name", "approved", "created"]
     list_filter = ["approved"]
-    fields = ["name", "description", "locations", "approved", "reason"]
+    fields = ["name", "description", "locations", "approved", "decision_reason"]
     readonly_fields = ["name", "description", "locations"]
 
     def get_queryset(self, request):
@@ -53,7 +53,7 @@ class CompanyReviewAdmin(NoCreateDelete):
         current = Company.objects.select_for_update().get(pk=obj.pk, sandbox=None)
         current.approved = obj.approved
         current.save(update_fields=["approved"])
-        record(request, "company.approved" if current.approved else "company.suspended", current, form.cleaned_data["reason"])
+        record(request, "company.approved" if current.approved else "company.suspended", current, form.cleaned_data["decision_reason"])
 
 
 class JobForm(ReasonForm):
@@ -66,7 +66,7 @@ class JobReviewAdmin(NoCreateDelete):
     form = JobForm
     list_display = ["id", "title", "company", "suspended", "expires"]
     list_filter = ["suspended"]
-    fields = ["title", "company", "description", "suspended", "reason"]
+    fields = ["title", "company", "description", "suspended", "decision_reason"]
     readonly_fields = ["title", "company", "description"]
 
     def get_queryset(self, request):
@@ -77,7 +77,7 @@ class JobReviewAdmin(NoCreateDelete):
         current = Job.objects.select_for_update().get(pk=obj.pk, company__sandbox=None)
         current.suspended = obj.suspended
         current.save(update_fields=["suspended"])
-        record(request, "vacancy.suspended" if current.suspended else "vacancy.restored", current, form.cleaned_data["reason"])
+        record(request, "vacancy.suspended" if current.suspended else "vacancy.restored", current, form.cleaned_data["decision_reason"])
 
 
 class ReportForm(ReasonForm):
@@ -90,7 +90,7 @@ class ReportReviewAdmin(NoCreateDelete):
     form = ReportForm
     list_display = ["id", "job", "created", "resolved"]
     list_filter = ["resolved"]
-    fields = ["job", "report_reason", "created", "resolved", "reason"]
+    fields = ["job", "report_reason", "created", "resolved", "decision_reason"]
     readonly_fields = ["job", "report_reason", "created"]
 
     @admin.display(description="Reported reason")
@@ -105,7 +105,7 @@ class ReportReviewAdmin(NoCreateDelete):
         current = Report.objects.select_for_update().get(pk=obj.pk, job__company__sandbox=None)
         current.resolved = obj.resolved
         current.save(update_fields=["resolved"])
-        record(request, "report.resolved" if current.resolved else "report.reopened", current, form.cleaned_data["reason"])
+        record(request, "report.resolved" if current.resolved else "report.reopened", current, form.cleaned_data["decision_reason"])
 
 
 class ScopedMembershipAdmin(NoCreateDelete):
@@ -133,7 +133,7 @@ class Accounts(NoCreateDelete):
     form = AccountForm
     list_display = ["id", "user_id", "role", "active", "created"]
     list_filter = ["role", "user__is_active"]
-    fields = ["user_id", "role", "active", "operation", "reason"]
+    fields = ["user_id", "role", "active", "operation", "decision_reason"]
     readonly_fields = ["user_id", "role", "active"]
 
     @admin.display(boolean=True)
@@ -158,7 +158,7 @@ class Accounts(NoCreateDelete):
         for session in Session.objects.filter(expire_date__gt=now()).iterator(chunk_size=200):
             if session.get_decoded().get("_auth_user_id") == str(u.pk):
                 session.delete()
-        record(request, "account.restored" if active else "account.suspended", p, form.cleaned_data["reason"])
+        record(request, "account.restored" if active else "account.suspended", p, form.cleaned_data["decision_reason"])
 
 
 class AssetForm(ReasonForm):
@@ -184,7 +184,7 @@ class AssetReviews(NoCreateDelete):
     form = AssetForm
     list_display = ["id", "kind", "state", "approved", "created"]
     list_filter = ["kind", "state", "approved"]
-    fields = ["id", "kind", "state", "approved", "moderation_note", "appeal", "operation", "reason"]
+    fields = ["id", "kind", "state", "approved", "moderation_note", "appeal", "operation", "decision_reason"]
     readonly_fields = fields[:-2]
 
     def get_queryset(self, request):
@@ -211,9 +211,9 @@ class AssetReviews(NoCreateDelete):
             # scanned ready media may return to ready, and must be approved anew.
             a.state = "ready" if action == "release" else "rejected"
         a.approved = False
-        a.moderation_note = form.cleaned_data["reason"]
+        a.moderation_note = form.cleaned_data["decision_reason"]
         a.save(update_fields=["state","approved","moderation_note","appeal"])
-        record(request, "asset.review."+action, a, form.cleaned_data["reason"])
+        record(request, "asset.review."+action, a, form.cleaned_data["decision_reason"])
 
 
 @admin.register(Audit)

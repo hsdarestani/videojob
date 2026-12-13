@@ -358,6 +358,13 @@ export default function Home() {
                 />
               )}
               {a.id.slice(0, 6)} · {a.state}
+              {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note}</p>}
+              {a.state==="held"&&a.appeal&&<p>{t("Einspruch eingereicht","Appeal submitted")}</p>}
+              {a.state==="held"&&!a.appeal&&<button onClick={()=>{
+                const reason=window.prompt(t("Begründung des Einspruchs (max. 1000 Zeichen)","Appeal reason (max 1000 characters)"));
+                if(reason?.trim()&&reason.length<=1000&&window.confirm(t("Die Datei bleibt bis zur Entscheidung gesperrt. Einspruch senden?","The file remains blocked until review. Submit appeal?")))
+                  run(async()=>{await api("assets/"+a.id+"/appeal/",{reason:reason.trim(),consent:true});await files();});
+              }}>{t("Einspruch einreichen","Submit appeal")}</button>}
               {a.approved && (
                 <button
                   onClick={() =>

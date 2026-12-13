@@ -1,4 +1,4 @@
-from jobs import production
+from jobs import production, operations
 from jobs import federation
 from jobs import ats_bridge
 from jobs import ats
@@ -47,7 +47,7 @@ urlpatterns = (
         path("api/requests/<int:pk>/accept/", rec.accept),
         path("api/companies/<int:pk>/templates/", rec.templates),
         path("api/support/", rec.support),
-        path("admin/operations/", admin.site.admin_view(__import__("jobs.operations", fromlist=["dashboard"]).dashboard), name="operations_dashboard"),
+        path("admin/operations/", admin.site.admin_view(operations.dashboard), name="operations_dashboard"),
         path("admin/", admin.site.urls),
         path("api/schema/", SpectacularAPIView.as_view()),
         path("api/demo/", demo),

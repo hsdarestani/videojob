@@ -103,6 +103,8 @@ export type Job = {
 };
 export type CompanyOverview = Company & { followers: number; jobs: Job[]; reviews?: {id:number;kind:string;score:number;body:string}[] };
 export type Asset = {
+  moderation_note?: string;
+  appeal?: string;
   id: string;
   kind: string;
   state: string;

@@ -75,6 +75,8 @@ export type Message = {
   accepted: boolean;
 };
 export type Asset = {
+  moderation_note?: string;
+  appeal?: string;
   id: string;
   kind: string;
   state: string;
