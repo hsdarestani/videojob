@@ -73,6 +73,9 @@ export function Community({
   const [active, enter] = useState(0),
     [questions, read] = useState<Question[]>([]),
     [kind, choose] = useState("live");
+  const [filter, filterBy] = useState("all");
+  const visible = events.filter(ev => filter === "all" ||
+    (filter === "mine" ? ev.registered : ev.kind === filter));
   const [busy, lock] = useState(false);
   const kinds: Record<string, string> = {
     live: t("Live-Recruiting", "Live recruiting"),
@@ -330,22 +333,27 @@ export function Community({
           </>
         )}
         <h2>{t("Messen, Kurse & Live-Fragen", "Fairs, courses & live Q&A")}</h2>
-        {!events.length && (
+        {events.length > 0 && <div className="row eventTabs">
+          {Object.entries({all:t("Alle","All"), ...kinds, ...(!host ? {mine:t("Angemeldet","Registered")}:{})}).map(([key,label]) =>
+            <button type="button" key={key} aria-pressed={key===filter} onClick={()=>filterBy(key)}>{label}</button>)}
+        </div>}
+        {!busy && !visible.length && (
           <Blank icon={CalendarDays}>{t("Keine Veranstaltungen", "No events available")}</Blank>
         )}
-        {events.map((ev) => (
-          <details className="card" key={ev.id}>
+        {visible.map((ev) => (
+          <details className="card eventDetail" key={ev.id}>
             <summary>
-              {ev.fair_title && ev.fair_title + " / "}
-              {ev.title} · {ev.organization} · {date(ev.starts)}{" "}
-              {ev.registered && "✓"}
+              <time dateTime={ev.starts}>{date(ev.starts)}</time>
+              <strong>{ev.title}</strong>
+              <span>{ev.organization} · {kinds[ev.kind]}</span>
+              {ev.fair_title && <span>{ev.fair_title}</span>}
+              {ev.registered && <b>✓ {t("Angemeldet","Registered")}</b>}
             </summary>
-            <strong>
-              {kinds[ev.kind]} · {ev.occupied}/{ev.capacity}
-            </strong>
-            <p>
-              {date(ev.starts)} – {date(ev.ends)}
-            </p>
+            <div className="eventCapacity">
+              <progress aria-label={t("Belegte Plätze","Seats taken")} value={ev.occupied} max={ev.capacity}/>
+              <span>{ev.occupied} / {ev.capacity}</span>
+            </div>
+            <p>{date(ev.starts)} – {date(ev.ends)}</p>
             <p>{ev.description}</p>
             {ev.provider && (
               <a

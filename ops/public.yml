@@ -1,0 +1,62 @@
+# Apply together with compose.yml only on the approved public installation.
+services:
+  api:
+    command: ["sh", "-ec", "python manage.py check_public && exec daphne --no-server-name -b 0.0.0.0 -p 8000 config.asgi:application"]
+    networks: [private, front, inspection]
+    environment:
+      VJ_SANDBOX: '0'
+      VJ_PRIVATE_SCANNER: '1'
+      VJ_CHECKOUT_ORIGIN: https://videojob.smarbiz.sbs
+      VJ_SENDER_VERIFIED: ${VJ_SENDER_VERIFIED:-0}
+      VJ_BILLING_LIVE: ${VJ_BILLING_LIVE:-0}
+      VJ_CATALOG_APPROVED: ${VJ_CATALOG_APPROVED:-}
+      VJ_STRIPE_KEY: ${VJ_STRIPE_KEY:-}
+      VJ_STRIPE_HOOK: ${VJ_STRIPE_HOOK:-}
+      VJ_EMPLOYER_PRICE: ${VJ_EMPLOYER_PRICE:-}
+      VJ_CANDIDATE_PRICE: ${VJ_CANDIDATE_PRICE:-}
+      VJ_POSTING_PRICE: ${VJ_POSTING_PRICE:-}
+      VJ_FREE_POSTINGS: ${VJ_FREE_POSTINGS:-}
+      VJ_BOOST_PRICE: ${VJ_BOOST_PRICE:-}
+      VJ_BOOST_HOURS: ${VJ_BOOST_HOURS:-}
+      VJ_SPONSOR_INTERVAL: ${VJ_SPONSOR_INTERVAL:-}
+      VJ_PRODUCTION_TERMS: ${VJ_PRODUCTION_TERMS:-}
+      VJ_COURSE_HOSTS: ${VJ_COURSE_HOSTS:-}
+      VJ_SIGNATURE_CALLBACK_KEY: ${VJ_SIGNATURE_CALLBACK_KEY:-}
+      VJ_SIGNATURE_COUNTRIES: ${VJ_SIGNATURE_COUNTRIES:-}
+      VJ_AI_POLICY: ${VJ_AI_POLICY:-}
+      VJ_AI_OPENAI_KEY: ${VJ_AI_OPENAI_KEY:-}
+      VJ_AI_ANTHROPIC_KEY: ${VJ_AI_ANTHROPIC_KEY:-}
+    depends_on:
+      scanner: {condition: service_healthy}
+  worker:
+    networks: [private, inspection]
+    environment:
+      VJ_PRIVATE_SCANNER: '1'
+      VJ_SANDBOX: '0'
+    depends_on:
+      scanner: {condition: service_healthy}
+  scanner:
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping=1"]
+      interval: 20s
+      timeout: 8s
+      start_period: 180s
+      retries: 5
+    restart: unless-stopped
+    pids_limit: 96
+    logging: {driver: local, options: {max-size: 5m, max-file: "3"}}
+    image: clamav/clamav:stable
+    networks: [inspection]
+    cpus: 0.65
+    mem_limit: 3g
+    volumes: [signatures:/var/lib/clamav]
+    environment:
+      CLAMD_CONF_StreamMaxLength: 105M
+      CLAMD_CONF_MaxFileSize: 105M
+      CLAMD_CONF_MaxScanSize: 250M
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+networks:
+  inspection: {}
+volumes:
+  signatures: {}

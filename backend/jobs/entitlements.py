@@ -1,4 +1,5 @@
-"""Opt-in local test limits. No defaults for commercially undecided terms."""
+"""Explicit catalog limits. No defaults for commercially undecided terms."""
+import re
 from os import environ
 from django.conf import settings
 from django.db import transaction
@@ -16,6 +17,10 @@ from .views import require, one, audit
 
 
 def limit():
+    from .billing_gateway import live
+    if live():
+        value = environ.get("VJ_FREE_POSTINGS", "")
+        return int(value) if re.fullmatch("[0-9]{1,8}", value) else None
     value = environ.get("VJ_TEST_FREE_POSTINGS", "")
     if settings.DEV and not settings.SANDBOX and value.isdecimal() and len(value) <= 8:
         return int(value)
@@ -102,7 +107,7 @@ def posting_price():
 def buy_posting(r):
     from django.core import signing
     from http.client import HTTPException
-    from .billing_gateway import StripeTest
+    from .billing_gateway import StripeGateway
     price = posting_price()
     require(price and r.data.get("consent") is True)
     attempt = serializers.UUIDField().run_validation(r.data.get("attempt"))
@@ -113,7 +118,7 @@ def buy_posting(r):
     # Stable signature and key across retries. The provider signs payment confirmation.
     metadata = signing.Signer(salt="posting").sign_object([company.pk, price, str(attempt)])
     try:
-        url = StripeTest().checkout(account=metadata, approved_price_id=price,
+        url = StripeGateway().checkout(account=metadata, approved_price_id=price,
                                     idempotency_key=f"posting-{company.pk}-{attempt}", posting=True)
     except (ValueError, KeyError, TypeError, OSError, HTTPException, AttributeError):
         return Response({"detail": "checkout_unavailable"}, status=503)

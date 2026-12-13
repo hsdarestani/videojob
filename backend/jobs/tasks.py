@@ -58,6 +58,10 @@ def scan(path):
         and settings.env.get("VJ_SYNTHETIC_MEDIA") == "1"
     ):
         return
+    if not settings.DEV and not settings.SANDBOX and settings.env.get("VJ_PRIVATE_SCANNER") == "1":
+        from .scanner import inspect_upload
+
+        return inspect_upload(path)
     run("clamdscan", "--stream", "--no-summary", str(path), timeout=45)
 
 

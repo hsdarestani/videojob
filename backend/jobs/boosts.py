@@ -1,4 +1,4 @@
-"""Private development checkout. The signed test session is bound to a single order."""
+"""Owner checkout. The signed session is bound to a single order."""
 from datetime import timedelta
 from http.client import HTTPException
 from os import environ
@@ -9,7 +9,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
-from .billing_gateway import enabled, StripeTest
+from .billing_gateway import enabled, StripeGateway, live
 from .billing_models import VideoBoost
 from .discovery import available
 from .entitlements import owner
@@ -64,11 +64,12 @@ def checkout(r):
             audit(r.user, "boost.checkout", order.pk)
         require(not order.paused and order.price == price and order.hours == hours)
     try:
-        session, url = StripeTest().checkout(
+        session, url = StripeGateway().checkout(
             account=str(order.pk), approved_price_id=order.price,
             idempotency_key="boost-" + str(order.pk), boost=True,
         )
-        if not re.fullmatch(r"cs_test_[a-zA-Z0-9]{1,120}", session):
+        prefix = "cs_live_" if live() else "cs_test_"
+        if not re.fullmatch(prefix + r"[a-zA-Z0-9]{1,120}", session):
             raise ValueError()
         VideoBoost.objects.filter(pk=order.pk, session=None).update(session=session)
         if not VideoBoost.objects.filter(pk=order.pk, session=session).exists():

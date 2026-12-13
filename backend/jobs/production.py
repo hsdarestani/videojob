@@ -1,4 +1,4 @@
-"""Private, synthetic production requests. Never charge or auto-publish."""
+"""Private production requests. Never charge or auto-publish."""
 from django import forms
 from django.conf import settings
 from django.contrib import admin
@@ -14,7 +14,11 @@ from .views import require, audit, one, role
 
 
 def enabled():
-    return settings.DEV and not settings.SANDBOX and settings.PRODUCTION_FIXTURE
+    if settings.DEV:
+        return not settings.SANDBOX and settings.PRODUCTION_FIXTURE
+    from .identity import public_policy
+
+    return bool(public_policy() and settings.env.get("VJ_PRODUCTION_TERMS") == settings.LEGAL_APPROVED_VERSION)
 
 
 def owners():
@@ -76,7 +80,7 @@ class ProductionForm(forms.ModelForm):
             raise forms.ValidationError("Request changed or closed. Reload.")
         if not current.quoted:
             if not data.get("quote") or data.get("delivery"):
-                raise forms.ValidationError("Provide the complete synthetic quote only")
+                raise forms.ValidationError("Provide the complete quote only")
             order.quoted = now()
         elif current.accepted and data.get("delivery"):
             video = Asset.objects.select_for_update().filter(

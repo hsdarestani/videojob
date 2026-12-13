@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny
 from rest_framework import serializers
 
-from .billing_gateway import StripeTest, enabled
+from .billing_gateway import StripeGateway, enabled, live
 from .models import BillingEvent, Subscription, Membership, Profile
 from .billing_models import PaymentState, PostingCredit, VideoBoost
 from .views import require, one, audit
@@ -66,7 +66,7 @@ def billing(r):
     if r.data.get("action") == "cancel":
         return cancel(active)
     try:
-        url = StripeTest().checkout(account=str(order.pk), approved_price_id=order.price,
+        url = StripeGateway().checkout(account=str(order.pk), approved_price_id=order.price,
                                     idempotency_key=str(order.pk))
     except (ValueError, KeyError, TypeError, OSError, HTTPException, AttributeError):
         return Response({"detail": "checkout_unavailable"}, status=503)
@@ -76,8 +76,8 @@ def billing(r):
 def cancel(active):
     try:
         ref = reference(active.provider_ref, "sub")
-        result = StripeTest().request("DELETE", "/v1/subscriptions/" + ref)
-        if result["livemode"] is not False or result["id"] != ref or result["status"] != "canceled":
+        result = StripeGateway().request("DELETE", "/v1/subscriptions/" + ref)
+        if result["livemode"] is not live() or result["id"] != ref or result["status"] != "canceled":
             raise ValueError()
     except (ValueError, KeyError, TypeError, OSError, HTTPException, AttributeError):
         return Response({"detail": "cancellation_unavailable"}, status=503)
@@ -183,7 +183,7 @@ def webhook(r):
     if not enabled():
         return Response(status=404)
     try:
-        event = StripeTest().verify(raw=r.body, signature=r.headers.get("Stripe-Signature", ""))
+        event = StripeGateway().verify(raw=r.body, signature=r.headers.get("Stripe-Signature", ""))
         apply_event(event)
     except (TypeError, AttributeError, KeyError, ValueError, IntegrityError,
             Subscription.DoesNotExist, OverflowError, OSError):

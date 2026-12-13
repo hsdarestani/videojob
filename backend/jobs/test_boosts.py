@@ -14,7 +14,7 @@ class VideoBoosts(test_billing.TestCase):
     setUp = test_billing.BillingTests.setUp
     event = test_billing.BillingTests.event
 
-    @patch("jobs.billing_gateway.StripeTest.request")
+    @patch("jobs.billing_gateway.StripeGateway.request")
     def test_paid_label_relevance_and_spacing(self, request):
         candidate = User.objects.get(username="0")
         candidate.profile.profession = "Cook"

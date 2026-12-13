@@ -20,7 +20,11 @@ x-app: &app
     PGDATABASE: videojob
     REDIS_URL: redis://queue:6379/0
     ALLOWED_HOSTS: videojob.smarbiz.sbs,127.0.0.1,localhost
-    VJ_SANDBOX: '1'
+    VJ_SANDBOX: "1"
+    VJ_PRIVATE_SCANNER: "0"
+    VJ_IDENTITY_RECIPIENTS: ${VJ_IDENTITY_RECIPIENTS:-}
+    VJ_ENROLLMENT_TERMS_URL: https://videojob.smarbiz.sbs/terms
+    VJ_ENROLLMENT_PRIVACY_URL: https://videojob.smarbiz.sbs/privacy
     VJ_IDENTITY_ORIGIN: ${VJ_IDENTITY_ORIGIN:-https://videojob.smarbiz.sbs}
     VJ_PUBLIC_ENROLLMENT: ${VJ_PUBLIC_ENROLLMENT:-0}
     VJ_ENROLLMENT_POLICY_VERSION: ${VJ_ENROLLMENT_POLICY_VERSION:-1.0}
@@ -84,6 +88,7 @@ services:
     command: [celery, -A, config, worker, --concurrency=1, --pool=solo, --without-mingle, --without-gossip]
     mem_limit: 512m
     cpus: 0.50
+    tmpfs: ['/tmp:size=256m,noexec,nosuid']
   web:
     <<: *base
     image: videojob-web:${RELEASE:?}

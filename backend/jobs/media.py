@@ -54,8 +54,17 @@ def assets(r):
                 .values("id", "created", "kind", "state", "duration", "approved", "moderation_note", "appeal")
             )
         )
-    # No public or paired sandbox uploads. Edge body limits are still required.
-    require(settings.DEV and not settings.SANDBOX)
+    require(not settings.SANDBOX and r.user.profile.sandbox is None)
+    if not settings.DEV:
+        from .scanner import ready
+        from rest_framework.exceptions import APIException
+
+        require(settings.env.get("VJ_PRIVATE_SCANNER") == "1")
+        if not ready():
+            class ScannerUnavailable(APIException):
+                status_code = 503
+                default_detail = "Upload inspection unavailable"
+            raise ScannerUnavailable()
     length = r.META.get("CONTENT_LENGTH", "")
     if not length or not length.isdecimal() or int(length) > 101 * MIB:
         raise ValidationError("Invalid upload length")

@@ -35,13 +35,13 @@ export function Boosts({
   return (
     <details>
       <summary>
-        {en ? "Sponsored videos · Test" : "Gesponserte Videos · Test"}
+        {en ? "Sponsored videos" : "Gesponserte Videos"}
       </summary>
       {selector}
       <p>
         {en
-          ? "Relevant jobs only. Review test price on Stripe."
-          : "Nur passende Stellen. Testpreis bei Stripe prüfen."}{" "}
+          ? "Relevant jobs only. Review price on Stripe."
+          : "Nur passende Stellen. Preis bei Stripe prüfen."}{" "}
         · {offers.hours} h
       </p>
       {offers.paid.map((item, i) => (

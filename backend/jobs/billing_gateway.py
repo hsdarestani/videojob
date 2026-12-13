@@ -1,4 +1,4 @@
-"""Opt-in Stripe test-mode adapter. Webhook endpoint version 2024-06-20."""
+"""Mode-bound Stripe adapter. Webhook endpoint version 2024-06-20."""
 import hmac
 import json
 import re
@@ -10,7 +10,23 @@ from urllib.parse import urlencode
 from django.conf import settings
 
 
+def live():
+    from .identity import public_policy
+
+    return bool(
+        not settings.DEV and not settings.SANDBOX and public_policy()
+        and environ.get("VJ_BILLING_LIVE") == "1"
+        and environ.get("VJ_BILLING_TEST") != "1"
+        and environ.get("VJ_CATALOG_APPROVED") == settings.LEGAL_APPROVED_VERSION
+        and environ.get("VJ_CHECKOUT_ORIGIN") == settings.IDENTITY_ORIGIN
+        and re.fullmatch(r"(sk|rk)_live_[A-Za-z0-9]{16,}", environ.get("VJ_STRIPE_KEY", ""))
+        and re.fullmatch(r"whsec_[A-Za-z0-9]{16,}", environ.get("VJ_STRIPE_HOOK", ""))
+    )
+
+
 def enabled():
+    if live():
+        return True
     return (
         settings.DEV and not settings.SANDBOX
         and environ.get("VJ_BILLING_TEST") == "1"
@@ -20,7 +36,7 @@ def enabled():
     )
 
 
-class StripeTest:
+class StripeGateway:
     def checkout(self, *, account, approved_price_id, idempotency_key, posting=False, boost=False):
         if not enabled():
             raise ValueError()
@@ -32,11 +48,11 @@ class StripeTest:
             ("metadata[boost]" if boost else "metadata[posting]" if posting else "subscription_data[metadata][videojob]"): account,
             "line_items[0][price]": approved_price_id,
             "line_items[0][quantity]": 1,
-            "allow_promotion_codes": "true" if environ.get("VJ_PROMO_TEST") == "1" else "false",
+            "allow_promotion_codes": "true" if settings.DEV and environ.get("VJ_PROMO_TEST") == "1" else "false",
         })
         result = self.request("POST", "/v1/checkout/sessions", body, idempotency_key)
         url = result["url"]
-        if result["livemode"] is not False or not url.startswith("https://checkout.stripe.com/"):
+        if result["livemode"] is not live() or not url.startswith("https://checkout.stripe.com/"):
             raise ValueError()
         return (result["id"], url) if boost else url
 
@@ -69,6 +85,6 @@ class StripeTest:
         if not any(hmac.compare_digest(digest, v) for k, _, v in pairs if k == "v1"):
             raise ValueError()
         event = json.loads(raw)
-        if event["livemode"] is not False or event["api_version"] != "2024-06-20":
+        if event["livemode"] is not live() or event["api_version"] != "2024-06-20":
             raise ValueError()
         return event

@@ -16,7 +16,7 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
   if (
     !company.approved ||
     !company.owner ||
-    process.env.NEXT_PUBLIC_PRODUCTION_FIXTURE !== "1"
+    (process.env.NEXT_PUBLIC_PRODUCTION_FIXTURE !== "1" && process.env.NEXT_PUBLIC_VIDEO_SERVICE !== "1")
   )
     return null;
   const t = (de: string, eng: string) => (en ? eng : de);
@@ -44,7 +44,9 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
       <summary>
         {t("Videoproduktion", "Video production")} · {company.name}
       </summary>
-      <p>{t("Nur Testdaten. Keine Zahlung.", "Test data only. No charges.")}</p>
+      <p>{process.env.NEXT_PUBLIC_VIDEO_SERVICE === "1"
+        ? t("Prüfe Leistungsumfang und Preis, bevor du das Angebot annimmst.", "Review the scope and price before accepting a quote.")
+        : t("Nur Testdaten. Keine Zahlung.", "Test data only. No charges.")}</p>
       <button disabled={busy} onClick={() => run()}>
         {t("Aufträge aktualisieren", "Refresh orders")}
       </button>
@@ -125,7 +127,7 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
                     })
                   }
                 >
-                  {t("Testangebot annehmen", "Accept test quote")}
+                  {t("Angebot annehmen", "Accept quote")}
                 </button>
               )}
               <button

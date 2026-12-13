@@ -89,7 +89,7 @@ function StatementView({
   return (
     <details>
       <summary>
-        {en ? "Subscriptions & invoices · Test" : "Abos & Rechnungen · Test"}
+        {en ? "Subscriptions & invoices" : "Abos & Rechnungen"}
       </summary>
       <div className="stack">
         {selector}
@@ -98,7 +98,7 @@ function StatementView({
             {en ? "Paid through " : "Bezahlt bis "}
             {new Date(statement.until).toLocaleString(en ? "en-GB" : "de-DE")}
             <button type="button" disabled={busy || pending} onClick={async () => {
-              if (!window.confirm(en ? "Cancel this test subscription immediately?" : "Dieses Testabo sofort kündigen?")) return;
+              if (!window.confirm(en ? "Cancel this subscription immediately?" : "Dieses Abo sofort kündigen?")) return;
               wait(true); fail(false);
               try {
                 await api(path, { action: "cancel", subscription: statement.subscription, consent: true });
@@ -112,13 +112,13 @@ function StatementView({
             <>
               <p>
                 {en
-                  ? "Use test data only. Review the price and renewal terms on Stripe."
-                  : "Nur Testdaten verwenden. Preis und Verlängerung bei Stripe prüfen."}
+                  ? "Review the price and renewal terms on Stripe."
+                  : "Preis und Verlängerung bei Stripe prüfen."}
               </p>
               <button type="button" disabled={busy} onClick={checkout}>
                 {en
-                  ? "Continue to Stripe test checkout"
-                  : "Zum Stripe-Test-Checkout"}
+                  ? "Continue to Stripe checkout"
+                  : "Zum Stripe-Checkout"}
               </button>
             </>
           )
@@ -165,7 +165,7 @@ function PostingPlan({ path, en, selector }: { path: string; en: boolean; select
     return <p>{en ? "Free basic access" : "Kostenloser Basiszugang"}</p>;
   return <section className="stack">
     {selector}
-    <strong>{en ? "Available postings · Test" : "Verfügbare Anzeigen · Test"}</strong>
+    <strong>{process.env.NODE_ENV==="development" && "Test · "}{en ? "Available postings" : "Verfügbare Anzeigen"}</strong>
     <p>{en ? "Free" : "Kostenlos"} {plan.basic} · {en ? "Contract" : "Vertrag"} {plan.contract} · {en ? "Credits" : "Guthaben"} {plan.credits}</p>
     {plan.purchase && <button type="button" disabled={busy} onClick={async () => {
       const key = attempt || crypto.randomUUID();
@@ -175,7 +175,7 @@ function PostingPlan({ path, en, selector }: { path: string; en: boolean; select
         if (!url.startsWith("https://checkout.stripe.com/")) throw Error();
         window.location.assign(url);
       } catch { fail(true); wait(false); }
-    }}>{en ? "One posting · Review price in Stripe test checkout" : "Eine Anzeige · Preis im Stripe-Test-Checkout prüfen"}</button>}
+    }}>{en ? "One posting · Review price in Stripe checkout" : "Eine Anzeige · Preis im Stripe-Checkout prüfen"}</button>}
     <label>{en ? "Voucher for one posting" : "Gutschein für eine Anzeige"}
       <input maxLength={64} value={code} onChange={event => setCode(event.target.value)} />
     </label>
