@@ -108,6 +108,20 @@ test("coordinates only leave the device in nearby mode", () => {
     "jobs/?q=UI&mode=saved&offset=25",
   );
 });
+test("internship, apprenticeship and DACH filters stay distinct", () => {
+  const base = { mode: "for-you", q: "", country: "AT", employment: "internship" };
+  assert.equal(feedPath(base), "jobs/?country=AT&employment=internship&mode=for-you&offset=0");
+  assert.equal(
+    feedPath({ ...base, employment: "apprenticeship", country: "CH" }, 25),
+    "jobs/?country=CH&employment=apprenticeship&mode=for-you&offset=25",
+  );
+  assert.equal(
+    feedPath({ ...base, country: "", employment: "" }),
+    "jobs/?mode=for-you&offset=0",
+  );
+  assert.equal(feedPath({ ...base, employment: "training" }), null);
+  assert.equal(feedPath({ ...base, country: "US" }), null);
+});
 test("meeting proposals validate duration and carry a UTC instant", () => {
   assert.equal(meetingProposal("hi", "2026-03-29 02:10", "30", "phone"), null);
   assert.equal(meetingProposal("hi", "2026-04-04 10:00", "4", "phone"), null);

@@ -21,3 +21,7 @@ Live baseline c9097438a94fb65f7c5dab8e782b6f0b22bf2efc through 0011. CI 49098644
 ## Stage 08 confirmed · 13 December 2026
 
 Live and previous markers were 13b132855fc47c4f90a08e4cbc1831978be55a1d and c9097438a94fb65f7c5dab8e782b6f0b22bf2efc. Upgrade rehearsal must use 13b1328 as the old application. 48 built, 80 partial, no open rows and no final cross-platform acceptances at that revision. See RELEASE.md. Preserve the existing public sandbox restrictions, lock, capacity checks and signing and backup gates.
+
+## Chat continuation · mobile employment and country filters
+
+Added bilingual native search options for all employment types, including distinct apprenticeships and internships, and the DACH country selector. Native query construction rejects unsupported filter values. Added backend eligibility/filter regression coverage and native query tests. F-113 and F-114 remain partial pending exact-head CI and device acceptance (F-113 also needs work eligibility preference acceptance). No migration, deployment or provider activation. Next: verify CI, exercise filters on native device, then close F-086 custom application questions with candidate/recruiter acceptance evidence.

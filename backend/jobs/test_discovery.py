@@ -31,6 +31,37 @@ class DiscoveryTests(TestCase):
         self.assertEqual(res.status_code, 200, res.data)
         return [r["title"] for r in res.data]
 
+    def test_internship_and_apprenticeship_filters(self):
+        from datetime import timedelta
+        from django.utils.timezone import now
+
+        def vacancy(title, employment, country, **kwargs):
+            return Job.objects.create(
+                company=self.company, title=title, employment=employment,
+                country=country, city="Vienna" if country == "AT" else "Berlin",
+                **kwargs,
+            )
+
+        vacancy("German internship", "internship", "DE")
+        vacancy("Austrian internship", "internship", "AT")
+        vacancy("Swiss apprenticeship", "apprenticeship", "CH")
+        vacancy("German apprenticeship", "apprenticeship", "DE")
+        vacancy("Future internship", "internship", "AT", publish=now() + timedelta(days=1))
+        vacancy("Expired apprenticeship", "apprenticeship", "DE", expires=now() - timedelta(seconds=1))
+        vacancy("Suspended internship", "internship", "AT", suspended=True)
+
+        self.assertCountEqual(
+            self.titles(employment="internship"), ["German internship", "Austrian internship"]
+        )
+        self.assertCountEqual(
+            self.titles(employment="apprenticeship"), ["Swiss apprenticeship", "German apprenticeship"]
+        )
+        self.assertEqual(self.titles(employment="internship", country="AT"), ["Austrian internship"])
+        self.assertEqual(self.titles(employment="apprenticeship", country="CH"), ["Swiss apprenticeship"])
+        self.assertEqual(self.titles(employment="apprenticeship", country="AT"), [])
+        self.profile.blocked.add(self.company)
+        self.assertEqual(self.titles(employment="internship", country="AT"), [])
+
     def test_multiple_cities_and_nearest_first(self):
         self.assertEqual(self.titles(mode="nearby"), ["Editor"])
         result = self.api.patch("/api/me/", {"preferences": {"cities": ["Potsdam"]}}, format="json")

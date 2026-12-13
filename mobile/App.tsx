@@ -178,6 +178,8 @@ const initialFilters: Record<string, string> = {
   remote: "",
   industry: "",
   benefit: "",
+  employment: "",
+  country: "",
 };
 export default function App() {
   return (
@@ -1228,6 +1230,37 @@ function Workspace() {
                 {field(label, draft[k], (v) => edit({ ...draft, [k]: v }))}
               </View>
             ))}
+            {txt(t("Beschäftigungsart", "Employment type"), true)}
+            {row(
+              ...[
+                ["", t("Alle", "All")],
+                ["full", t("Vollzeit", "Full time")],
+                ["part", t("Teilzeit", "Part time")],
+                ["mini", t("Minijob", "Mini-job")],
+                ["apprenticeship", t("Ausbildung", "Apprenticeship")],
+                ["internship", t("Praktikum", "Internship")],
+                ["temporary", t("Befristet", "Temporary")],
+              ].map(([employment, label]) =>
+                button(
+                  (draft.employment === employment ? "✓ " : "") + label,
+                  () => edit({ ...draft, employment }),
+                ),
+              ),
+            )}
+            {txt(t("Arbeitsland", "Country of work"), true)}
+            {row(
+              ...[
+                ["", t("Alle Länder (DACH)", "All countries (DACH)")],
+                ["DE", t("Deutschland", "Germany")],
+                ["AT", t("Österreich", "Austria")],
+                ["CH", t("Schweiz", "Switzerland")],
+              ].map(([country, label]) =>
+                button(
+                  (draft.country === country ? "✓ " : "") + label,
+                  () => edit({ ...draft, country }),
+                ),
+              ),
+            )}
             {draft.salary.trim() !== "" && (
               <>
                 {row(

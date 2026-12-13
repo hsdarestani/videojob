@@ -273,6 +273,13 @@ export function meetingProposal(
 export function feedPath(filters: Record<string, string>, offset = 0) {
   const { mode, lat, lon, radius, ...other } = filters;
   if (mode !== "saved") delete other.folder;
+  // Reject unsupported values instead of widening an explicitly filtered search.
+  if (
+    (other.employment &&
+      !["full", "part", "mini", "apprenticeship", "internship", "temporary"].includes(other.employment)) ||
+    (other.country && !["DE", "AT", "CH"].includes(other.country))
+  )
+    return null;
   if (!other.salary?.trim()) {
     delete other.currency;
     delete other.period;
