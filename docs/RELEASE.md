@@ -76,3 +76,29 @@ Continuation 5 locally passed 29 Django tests with one PostgreSQL-only skip, str
 ## Batch 10 release candidate (not promoted yet)
 
 [Exact baseline CI 49126425482](https://github.com/hsdarestani/videojob/actions/runs/49126425482) and 49126430550 passed on 55ab0a4, including upgrade from Stage 08 to migration 0024. New integration commit requires its own CI before protected staging promotion. Production remains blocked on the remaining traceability rows, physical iOS/Android acceptance, real providers, approved prices/terms, office permissions, recurring off-site recovery evidence and final acceptance. The public admin route must remain blocked.
+
+## Stage 12 and native production preparation
+
+Stage 11 deployed c6482a6162ced3369b418e51212741d0a7c4adb4 in [49138848807](https://github.com/hsdarestani/beonmeet/actions/runs/49138848807) with three live synthetic journeys. Stage 12 is tracked in [49151049818](https://github.com/hsdarestani/beonmeet/actions/runs/49151049818) for 5983d083821a041bdece5b74e9faf8a3065ae18c, whose [push verification](https://github.com/hsdarestani/videojob/actions/runs/49150996179) succeeded.
+
+[Publisher store probe](https://github.com/hsdarestani/publisher/actions/runs/49150016502) verified Apple app 6846818536, name VideoJob, SKU VIDEOJOB-IOS, bundle de.aplussolution.videojob and zero uploaded builds at probe time. It verified Google API access for de.aplussolution.videojob. A 404 for generated APKs of version code 1 did not establish version-code availability. The Google Play console opened developer record 5407401102636608516 and app record 4973566133089573823. The app setup and trader status remained outstanding when inspected.
+
+Use `ops/publisher-production.json` only for VideoJob's production application record. The production variant requires an independently commissioned HTTPS API ending in /api/, an explicit store version/build number, job-scoped Android upload signing or the iOS distribution keychain and a matching App Store profile. Configure `EXPO_PUBLIC_API_URL` in the Publisher application's build environment after verifying production isolation. Publisher provides version/build and signing inputs at runtime. Validate Google version-code availability and the Play upload certificate before uploading. Keep the existing internal workflow on its sandbox variant. Local acceptance covers Expo native config and Android project generation, TypeScript, unit tests and shell syntax. Real Android signing, Xcode archiving, SDK and entitlement checks, physical device tests and both store uploads remain pending.
+
+### Draft store copy
+
+Confirm every description against the submitted build before saving the listings. Germany, Austria and Switzerland, with German primary and English secondary. Category: Business.
+
+| Field | Deutsch | English |
+|---|---|---|
+| Name | VideoJob | VideoJob |
+| Subtitle | Jobs entdecken per Video | Discover jobs through video |
+| Short description | Entdecke Jobs in kurzen Videos, bewirb dich und chatte mit Arbeitgebern. | Discover jobs in short videos, apply and chat directly with employers. |
+| Keywords | jobs,stellenangebote,arbeit,bewerbung,karriere,recruiting,jobvideos | jobs,job search,career,apply,recruitment,hiring,job videos |
+| Release notes | Erste Version von VideoJob mit Jobsuche per Video, Bewerbungen und Nachrichten. | The first VideoJob release introduces video job discovery, applications and messaging. |
+
+**Deutsch.** Lerne offene Stellen in kurzen Videos kennen. Entdecke Jobs, speichere interessante Angebote und bewirb dich direkt in der App. Wenn gegenseitiges Interesse besteht, kannst du mit dem Arbeitgeber schreiben. Unternehmen stellen offene Positionen im Video vor und verwalten Bewerbungen an einem Ort.
+
+**English.** Get to know open roles through short videos. Discover jobs, save listings you want to revisit, and apply in the app. When there is mutual interest, you can message the employer. Companies can present vacancies through video and manage their applications in one place.
+
+Before submission, collect captures from the signed release, establish verified support, privacy and deletion URLs, provide authorized reviewer accounts, and complete the rating, privacy and trader declarations for the actual release.

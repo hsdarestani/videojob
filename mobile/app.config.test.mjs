@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+
+const variables = [
+  "APP_VARIANT", "APP_IDENTIFIER", "APP_VERSION_NAME", "APP_BUILD_NUMBER",
+  "EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_SANDBOX",
+];
+
+function readConfig(overrides = {}) {
+  const env = { ...process.env };
+  for (const key of variables) delete env[key];
+  return spawnSync(process.execPath, ["-p", "JSON.stringify(require('./app.config.js'))"], {
+    cwd: new URL(".", import.meta.url),
+    env: { ...env, ...overrides },
+    encoding: "utf8",
+  });
+}
+
+const release = {
+  APP_VARIANT: "production",
+  APP_VERSION_NAME: "1.0.0",
+  APP_BUILD_NUMBER: "3",
+  EXPO_PUBLIC_API_URL: "https://production.example.test/api/",
+};
+
+test("default Expo config uses the internal app identity", () => {
+  const result = readConfig();
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(result.stdout);
+  assert.equal(config.ios.bundleIdentifier, "dev.videojob.sandbox");
+  assert.equal(config.android.package, "dev.videojob.sandbox");
+});
+
+test("production Expo config uses the store identities and explicit version", () => {
+  const result = readConfig(release);
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(result.stdout);
+  assert.equal(config.ios.bundleIdentifier, "de.aplussolution.videojob");
+  assert.equal(config.android.package, "de.aplussolution.videojob");
+  assert.equal(config.version, "1.0.0");
+  assert.equal(config.ios.buildNumber, "3");
+  assert.equal(config.android.versionCode, 3);
+});
+
+test("production config rejects sandbox, insecure or ambiguous settings", () => {
+  for (const overrides of [
+    { APP_IDENTIFIER: "dev.videojob.sandbox" },
+    { APP_VERSION_NAME: "" },
+    { APP_BUILD_NUMBER: "" },
+    { APP_BUILD_NUMBER: "2100000001" },
+    { EXPO_PUBLIC_API_URL: "" },
+    { EXPO_PUBLIC_API_URL: "https://VIDEOJOB.smarbiz.sbs/api" },
+    { EXPO_PUBLIC_API_URL: "http://production.example.test/api" },
+    { EXPO_PUBLIC_API_URL: "https://127.0.0.1/api" },
+    { EXPO_PUBLIC_SANDBOX: "1" },
+  ]) {
+    const result = readConfig({ ...release, ...overrides });
+    assert.equal(result.status, 1, JSON.stringify(overrides));
+  }
+  assert.equal(readConfig({ APP_IDENTIFIER: "de.aplussolution.videojob" }).status, 1);
+});

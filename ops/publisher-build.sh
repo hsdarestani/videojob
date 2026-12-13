@@ -5,7 +5,8 @@ case "${1-}" in
   android|ios) platform="$1" ;;
   *) echo "Expected android or ios" >&2; exit 64 ;;
 esac
-export CI=1 EXPO_NO_TELEMETRY=1 APP_IDENTIFIER=dev.videojob.sandbox
+export CI=1 EXPO_NO_TELEMETRY=1 APP_VARIANT=sandbox APP_IDENTIFIER=dev.videojob.sandbox
+export EXPO_PUBLIC_API_URL=https://videojob.smarbiz.sbs/api/ EXPO_PUBLIC_SANDBOX=1
 cd "$(dirname "$0")/../mobile"
 test ! -e "$platform"
 npm ci --no-fund --no-audit
