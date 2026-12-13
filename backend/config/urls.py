@@ -23,3 +23,10 @@ urlpatterns = [
     path("api/assets/<uuid:pk>/approve/", media.approve),
     path("api/assets/<uuid:pk>/<str:name>", media.file),
 ]
+
+# Next's local development proxy normalizes trailing slashes on rewrites.
+urlpatterns += [
+    path(str(route.pattern).rstrip("/"),route.callback)
+    for route in urlpatterns
+    if str(route.pattern).startswith("api/") and str(route.pattern).endswith("/")
+]
