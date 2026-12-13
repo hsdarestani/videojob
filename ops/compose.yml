@@ -1,0 +1,96 @@
+name: videojob-staging
+x-base: &base
+  restart: unless-stopped
+  pids_limit: 96
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: local
+    options: {max-size: 5m, max-file: '3'}
+x-app: &app
+  <<: *base
+  image: videojob-api:${RELEASE:?}
+  read_only: true
+  tmpfs: [/tmp:size=100m,noexec,nosuid]
+  cap_drop: [ALL]
+  environment:
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?}
+    PGHOST: db
+    PGUSER: vj_app
+    PGPASSWORD: ${PGPASSWORD:?}
+    PGDATABASE: videojob
+    REDIS_URL: redis://queue:6379/0
+    ALLOWED_HOSTS: videojob.smarbiz.sbs,127.0.0.1,localhost
+    VJ_SANDBOX: '1'
+  volumes: [media:/app/.private]
+  networks: [private]
+  depends_on:
+    db: {condition: service_healthy}
+    queue: {condition: service_healthy}
+services:
+  db:
+    <<: *base
+    image: postgis/postgis:16-3.5
+    mem_limit: 512m
+    cpus: 0.45
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=35]
+    networks: [private]
+    environment:
+      POSTGRES_PASSWORD: ${ADMIN_PASSWORD:?}
+      POSTGRES_DB: videojob
+      VJ_DATABASE_PASSWORD: ${PGPASSWORD:?}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/40-videojob.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U postgres -d videojob']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  queue:
+    <<: *base
+    image: redis:7-alpine
+    command: [redis-server, --save, '', --maxmemory, 48mb, --maxmemory-policy, noeviction]
+    mem_limit: 96m
+    cpus: 0.10
+    networks: [private]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+  api:
+    <<: *app
+    mem_limit: 384m
+    cpus: 0.45
+    networks: [private,front]
+    ports: ['127.0.0.1:18431:8000']
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/health/',timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+  worker:
+    <<: *app
+    command: [celery, -A, config, worker, --concurrency=1, --pool=solo, --without-mingle, --without-gossip]
+    mem_limit: 512m
+    cpus: 0.50
+  web:
+    <<: *base
+    image: videojob-web:${RELEASE:?}
+    networks: [front]
+    read_only: true
+    cap_drop: [ALL]
+    ports: ['127.0.0.1:18432:3000']
+    mem_limit: 320m
+    cpus: 0.35
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1))"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+networks:
+  private: {internal: true}
+  front: {}
+volumes:
+  pg: {}
+  media: {}

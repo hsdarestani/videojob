@@ -79,6 +79,9 @@ def role(user, expected):
 @permission_classes([AllowAny])
 def account(r, action):
     SessionAuthentication().enforce_csrf(r)
+    from django.conf import settings
+
+    require(not settings.SANDBOX)
     d = valid(Credentials, r).validated_data
     email = d["email"].lower()
     password = d["password"]
@@ -176,7 +179,7 @@ def companies(r):
         )
     require(p.adult)
     with transaction.atomic():
-        c = valid(Organization, r).save()
+        c = valid(Organization, r).save(sandbox=p.sandbox)
         Membership.objects.create(user=r.user, company=c, owner=True)
         audit(r.user, "company.request", c.pk)
     return Response(Organization(c).data, 201)
@@ -185,7 +188,7 @@ def companies(r):
 @api_view(["POST"])
 def company_action(r, pk, action):
     p = role(r.user, "candidate")
-    c = one(Company, pk=pk, approved=True)
+    c = one(Company, pk=pk, approved=True, sandbox=p.sandbox)
     require(action in ("block", "follow"))
     if action == "follow":
         require(not p.blocked.filter(pk=pk).exists())

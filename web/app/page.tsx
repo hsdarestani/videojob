@@ -249,7 +249,14 @@ export default function Home() {
       <div>{themeButtons}</div>
     </header>
   );
+  const sandbox = process.env.NEXT_PUBLIC_SANDBOX === "1";
+  const enter = (role: string) =>
+    run(async () => {
+      await api("demo/", { role });
+      location.reload();
+    });
   function upload(kind: string) {
+    if (sandbox) return null;
     return (
       <div className="stack">
         <label>
@@ -317,85 +324,115 @@ export default function Home() {
             </div>
           </section>
           <section className="entry">
-            <h2>
-              {register
-                ? t("Los geht’s", "Get started")
-                : t("Willkommen zurück", "Welcome back")}
-            </h2>
-            <p>
-              {t(
-                "Testumgebung · Nur fiktive Daten verwenden.",
-                "Sandbox · Synthetic information only.",
-              )}
-            </p>
-            {register && (
-              <div className="row">
-                {["candidate", "employer"].map((v, i) => (
+            {sandbox ? (
+              <>
+                <h2>{t("Teste VideoJob", "Try VideoJob")}</h2>
+                <p>
+                  {t(
+                    "Privater Testbereich für drei Stunden. Bitte nur erfundene Angaben machen. Du kannst im Profil die Rolle wechseln.",
+                    "Private three-hour sandbox. Use fictional details only. Switch roles in your profile.",
+                  )}
+                </p>
+                <div className="stack">
                   <button
-                    key={v}
-                    aria-pressed={role === v}
-                    onClick={() => choose(v)}
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => enter("candidate")}
                   >
-                    {i
-                      ? t("Ich suche Personal", "I’m hiring")
-                      : t("Ich suche Arbeit", "I want a job")}
+                    {t("Ich suche Arbeit", "I want a job")}
+                    <ArrowUpRight />
                   </button>
-                ))}
-              </div>
+                  <button onClick={() => enter("employer")}>
+                    {t("Ich suche Personal", "I’m hiring")}
+                    <ArrowUpRight />
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>
+                  {register
+                    ? t("Los geht’s", "Get started")
+                    : t("Willkommen zurück", "Welcome back")}
+                </h2>
+                <p>
+                  {t(
+                    "Testumgebung · Nur fiktive Daten verwenden.",
+                    "Sandbox · Synthetic information only.",
+                  )}
+                </p>
+                {register && (
+                  <div className="row">
+                    {["candidate", "employer"].map((v, i) => (
+                      <button
+                        key={v}
+                        aria-pressed={role === v}
+                        onClick={() => choose(v)}
+                      >
+                        {i
+                          ? t("Ich suche Personal", "I’m hiring")
+                          : t("Ich suche Arbeit", "I want a job")}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <form onSubmit={account}>
+                  <label>
+                    E-Mail
+                    <input
+                      type="email"
+                      name="email"
+                      required
+                      autoComplete="email"
+                    />
+                  </label>
+                  <label>
+                    {t("Passwort", "Password")}
+                    <input
+                      type="password"
+                      name="password"
+                      minLength={8}
+                      required
+                      autoComplete={
+                        register ? "new-password" : "current-password"
+                      }
+                    />
+                  </label>
+                  {register && (
+                    <>
+                      <label>
+                        {t("Alter", "Age")}
+                        <select name="age" required defaultValue="">
+                          <option value="" disabled>
+                            16+
+                          </option>
+                          <option>16-17</option>
+                          <option value="adult">18+</option>
+                        </select>
+                      </label>
+                      <label>
+                        <input type="checkbox" name="consent" required />
+                        {t(
+                          "Ich stimme der Speicherung meiner Testdaten zu.",
+                          "I agree to storage of my test data.",
+                        )}
+                      </label>
+                    </>
+                  )}
+                  <button disabled={busy} className="primary">
+                    {register
+                      ? t("Konto erstellen", "Create account")
+                      : t("Anmelden", "Sign in")}
+                    <ArrowUpRight />
+                  </button>
+                </form>
+                <button onClick={() => signUp(!register)}>
+                  {register
+                    ? t("Zur Anmeldung", "Back to sign in")
+                    : t("Neu registrieren", "Register")}
+                </button>
+              </>
             )}
-            <form onSubmit={account}>
-              <label>
-                E-Mail
-                <input
-                  type="email"
-                  name="email"
-                  required
-                  autoComplete="email"
-                />
-              </label>
-              <label>
-                {t("Passwort", "Password")}
-                <input
-                  type="password"
-                  name="password"
-                  minLength={8}
-                  required
-                  autoComplete={register ? "new-password" : "current-password"}
-                />
-              </label>
-              {register && (
-                <>
-                  <label>
-                    {t("Alter", "Age")}
-                    <select name="age" required defaultValue="">
-                      <option value="" disabled>
-                        16+
-                      </option>
-                      <option>16-17</option>
-                      <option value="adult">18+</option>
-                    </select>
-                  </label>
-                  <label>
-                    <input type="checkbox" name="consent" required />
-                    {t(
-                      "Ich stimme der Speicherung meiner Testdaten zu.",
-                      "I agree to storage of my test data.",
-                    )}
-                  </label>
-                </>
-              )}
-              <button disabled={busy} className="primary">
-                {register
-                  ? t("Konto erstellen", "Create account")
-                  : t("Anmelden", "Sign in")}
-                <ArrowUpRight />
-              </button>
-            </form>
-            <button onClick={() => signUp(!register)}>
-              {register
-                ? t("Zur Anmeldung", "Back to sign in")
-                : t("Neu registrieren", "Register")}
-            </button>
           </section>
         </div>
       ) : (
@@ -841,6 +878,16 @@ export default function Home() {
                   </form>
                   {upload("cv")}
                 </>
+              )}
+              {sandbox && (
+                <button
+                  className="primary"
+                  onClick={() => enter(employer ? "candidate" : "employer")}
+                >
+                  {employer
+                    ? t("Zur Bewerberansicht", "Switch to candidate")
+                    : t("Zur Firmenansicht", "Switch to employer")}
+                </button>
               )}
               <a href="/api/export/">{t("Daten exportieren", "Export data")}</a>
               <div className="row">

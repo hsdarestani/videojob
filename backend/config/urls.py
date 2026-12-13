@@ -2,10 +2,12 @@ from django.contrib import admin
 from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
 from jobs import views as v, media
+from jobs.sandbox import demo
 
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view()),
+    path("api/demo/", demo),
     path("api/health/", v.health),
     path("api/csrf/", v.csrf),
     path("api/auth/<str:action>/", v.account),
@@ -26,7 +28,7 @@ urlpatterns = [
 
 # Next's local development proxy normalizes trailing slashes on rewrites.
 urlpatterns += [
-    path(str(route.pattern).rstrip("/"),route.callback)
+    path(str(route.pattern).rstrip("/"), route.callback)
     for route in urlpatterns
     if str(route.pattern).startswith("api/") and str(route.pattern).endswith("/")
 ]

@@ -12,6 +12,7 @@ class Record(m.Model):
 
 
 class Profile(Record):
+    sandbox = m.UUIDField(null=True, db_index=True)
     user = m.OneToOneField(User, m.CASCADE, related_name="profile")
     role = m.CharField(
         max_length=16, choices=[(v, v) for v in ("candidate", "employer")]
@@ -34,6 +35,7 @@ class Device(Record):
 
 
 class Company(Record):
+    sandbox = m.UUIDField(null=True, db_index=True)
     name = m.CharField(max_length=140)
     description = m.TextField(blank=True)
     locations = m.JSONField(default=list)

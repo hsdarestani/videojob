@@ -8,7 +8,12 @@ from .serializers import Vacancy
 
 def available(p):
     return (
-        Job.objects.filter(company__approved=True, suspended=False, publish__lte=now())
+        Job.objects.filter(
+            company__sandbox=p.sandbox,
+            company__approved=True,
+            suspended=False,
+            publish__lte=now(),
+        )
         .filter(Q(expires__isnull=True) | Q(expires__gt=now()))
         .exclude(company__in=p.blocked.all())
     )

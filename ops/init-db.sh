@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eu
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+\getenv app_pass VJ_DATABASE_PASSWORD
+CREATE ROLE vj_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'app_pass';
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+CREATE SCHEMA vj AUTHORIZATION vj_app;
+ALTER ROLE vj_app SET search_path = vj,public;
+SQL

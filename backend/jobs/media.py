@@ -31,6 +31,7 @@ def assets(r):
                 )
             )
         )
+    require(not settings.SANDBOX)
     kind = r.data.get("kind")
     require(
         r.user.profile.adult

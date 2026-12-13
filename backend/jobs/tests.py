@@ -306,3 +306,29 @@ class Workflows(TestCase):
             with patch("jobs.tasks.scan", side_effect=RuntimeError()):
                 process(other.data["id"])
             self.assertEqual(Asset.objects.get(kind="cv").state, "quarantine")
+
+
+@override_settings(SANDBOX=True)
+class Sandbox(TestCase):
+    def test_pair_isolation(self):
+        from django.core.management import call_command
+
+        cache.clear()
+        call_command("demo")
+        c, d = APIClient(), APIClient()
+        for client in (c, d):
+            self.assertEqual(
+                client.post("/api/demo/", {"role": "candidate"}).status_code, 200
+            )
+        j = c.get("/api/jobs/").data[0]
+        self.assertEqual(
+            d.post(f"/api/jobs/{j['id']}/apply/", {"consent": True}).status_code, 404
+        )
+        self.assertEqual(
+            c.post(f"/api/jobs/{j['id']}/apply/", {"consent": True}).status_code, 201
+        )
+        c.post("/api/demo/", {"role": "employer"})
+        d.post("/api/demo/", {"role": "employer"})
+        self.assertEqual(len(c.get("/api/applications/").data), 1)
+        self.assertEqual(d.get("/api/applications/").data, [])
+        self.assertEqual(d.post("/api/auth/register/", {}).status_code, 403)
