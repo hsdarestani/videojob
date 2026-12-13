@@ -31,9 +31,11 @@ test("isolated staging playback and paired session", async ({ page }) => {
   await expect(page.getByText("Bewerbung gesendet")).toBeVisible();
   await page.getByText("Profil", { exact: true }).click();
   await switchToEmployer(page);
-  await page.getByText("Bewerbungen", { exact: true }).click();
-  await page.getByText("Match", { exact: true }).click();
-  await expect(page.getByText(/Kern Studio \/ Match/i)).toBeVisible();
+  await page.getByRole("button", { name: "Bewerbungen", exact: true }).click();
+  const application = page.locator("section.card.application");
+  await expect(application).toHaveCount(1);
+  await application.getByRole("button", { name: "Match", exact: true }).click();
+  await expect(application.getByText(/Kern Studio \/ Match/i)).toBeVisible();
 });
 
 test("staging privacy, requests, ATS exports and role switching", async ({
