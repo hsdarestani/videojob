@@ -34,7 +34,12 @@ module.exports = {
   scheme: "videojob",
   version,
   orientation: "portrait",
+  icon: "./assets/icon.png",
   ios: { bundleIdentifier: id, buildNumber: build },
-  android: { package: id, versionCode: Number(build) },
+  android: {
+    package: id,
+    versionCode: Number(build),
+    adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#0c0f16" },
+  },
   plugins: ["expo-secure-store", "expo-video"],
 };

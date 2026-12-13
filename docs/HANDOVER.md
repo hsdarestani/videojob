@@ -112,3 +112,11 @@ F-037 lets a candidate find and block an approved employer without an active vac
 F-112 now generates a private PDF for the requested unvoided agreement UUID and attaches the original UTF-8 terms. Web downloads the version-specific PDF, and native shares it from app-private temporary storage. The existing JSON evidence copy remains available. Unauthorized recruiters, candidates before delivery and stale versions are denied. Nine hiring tests, strict schema, web TypeScript, 38 native unit tests and both mobile JavaScript exports passed locally. No migration. Approved country-specific templates, signature provider activation and real-device file sharing/acceptance remain open. No signature or legal status is issued by downloading the copy.
 
 Privacy commit 77d1fbac5d7a6dddbbd2c76685b363980340b1fd passed CI 49152266262. Stage 13 is tracked in 49152293603. The pre-promotion staging-health check 49152266274 hit the previous revision and returned 404 for the new lookup. Re-run the failed check after confirmed promotion.
+
+## Publisher registration and release graphics
+
+Publisher created VideoJob's internal production app record 6 and linked the existing Apple and Google accounts only after each confirmed access to the exact external record. German and English listing drafts were saved. See Publisher run 49153039282. A new public production API and an eligible signed build remain launch prerequisites.
+
+Stage 13 49152293603 confirmed privacy commit 77d1fbac5d7a6dddbbd2c76685b363980340b1fd and passed its staging employer-blocking smoke. Stage 14 49153081973 is tracking the verified PDF commit 1e124247d66b4e7c55851689431560277df74c70 (CI 49152725383).
+
+The launcher icons and Play graphics use the current VideoJob mark and color palette. The icons are configured in Expo and Android prebuild generated the launcher resources. See docs/store for the Play icon and both 1024 × 500 localized feature graphics. Actual store screenshots remain pending for signed native builds.
