@@ -11,7 +11,18 @@ type Options = {
   applications_per_day: number;
   max_applications: number;
 };
+type Attempt = {
+  id: string;
+  purpose: string;
+  created: string;
+  vendor: string;
+  model: string;
+  state: string;
+  input_tokens: number;
+  output_tokens: number;
+};
 type Draft = {
+  flag?: boolean;
   id: string;
   text?: string;
   fields?: { field: string; quote: string; start: number }[];
@@ -27,6 +38,8 @@ function Editor({ en, me, jobs, companies }: Props) {
   const t = (de: string, english: string) => (en ? english : de);
   const employer = me.role === "employer";
   const labels: Record<string, string> = {
+    fraud: t("Betrugshinweise in Stellenanzeigen", "Vacancy fraud indicators"),
+    moderation: t("Stellenanzeige prüfen", "Review vacancy safety"),
     career: t("Berufsberatung", "Career advice"),
     alternatives: t("Neue Berufswege", "Alternative careers"),
     interview: t("Vorstellungsgespräch üben", "Interview coaching"),
@@ -58,19 +71,35 @@ function Editor({ en, me, jobs, companies }: Props) {
   const [saved, markSaved] = useState(false);
   const [busy, wait] = useState(false);
   const [notice, tell] = useState("");
-  const requiresJob = ["fit", "variant", "application"].includes(purpose);
+  const [history, showHistory] = useState<Attempt[]>();
+  const staff = ["fraud", "moderation"].includes(purpose);
+  const vacancy = jobs.find((j) => j.id === Number(job));
+  const requiresJob =
+    staff || ["fit", "variant", "application"].includes(purpose);
   useEffect(() => {
     let live = true;
     api<Options>("ai/options/")
       .then((value) => {
-        if (live) configure(value);
+        if (live) {
+          configure(value);
+          if (
+            employer &&
+            !companies.some((c) => c.approved) &&
+            value.purposes?.includes("moderation")
+          )
+            choose("moderation");
+        }
       })
       .catch(() => {});
     return () => {
       live = false;
     };
   }, []);
-  if (!config?.enabled || (employer && !companies.some((c) => c.approved)))
+  const hasCompany = companies.some((c) => c.approved);
+  if (
+    !config?.enabled ||
+    (employer && !hasCompany && !config.purposes.includes("moderation"))
+  )
     return null;
 
   async function run(fn: () => Promise<void>) {
@@ -146,7 +175,13 @@ function Editor({ en, me, jobs, companies }: Props) {
                 }}
               >
                 {Object.keys(labels)
-                  .filter((key) => config.purposes.includes(key))
+                  .filter(
+                    (key) =>
+                      config.purposes.includes(key) &&
+                      (!employer ||
+                        hasCompany ||
+                        ["fraud", "moderation"].includes(key)),
+                  )
                   .map((key) => (
                     <option key={key} value={key}>
                       {labels[key]}
@@ -201,15 +236,16 @@ function Editor({ en, me, jobs, companies }: Props) {
                   agree(false);
                   const result = await api<Draft>("ai/draft/", {
                     purpose,
-                    excerpt,
+                    excerpt: staff ? "" : excerpt,
                     consent,
                     policy: config.policy,
                     locale: en ? "en" : "de",
                     ...(requiresJob ? { job: Number(job) } : {}),
-                    ...(employer ? { company: Number(company) } : {}),
+                    ...(employer && !staff ? { company: Number(company) } : {}),
                   });
                   const value =
                     result.text ||
+                    (staff ? result.reasons?.join("\n") : "") ||
                     result.fields
                       ?.map((f) => names[f.field] + " · " + f.quote)
                       .join("\n") ||
@@ -243,7 +279,7 @@ function Editor({ en, me, jobs, companies }: Props) {
                   </select>
                 </label>
               )}
-              {employer && (
+              {employer && !staff && (
                 <label>
                   {t("Unternehmen", "Company")}
                   <select
@@ -268,20 +304,32 @@ function Editor({ en, me, jobs, companies }: Props) {
                   </select>
                 </label>
               )}
-              <label>
-                {t("Anonymisierte Notizen", "Anonymized notes")}
-                <textarea
-                  required
-                  disabled={busy}
-                  maxLength={2500}
-                  rows={6}
-                  value={excerpt}
-                  onChange={(e) => {
-                    edit(e.target.value);
-                    agree(false);
-                  }}
-                />
-              </label>
+              {staff ? (
+                <>
+                  <p>
+                    {t(
+                      "Nur zur menschlichen Prüfung. Es erfolgt keine automatische Sperrung. Prüfe den Auszug auf vertrauliche Angaben.",
+                      "For human review. No automatic enforcement. Check the excerpt for confidential information.",
+                    )}
+                  </p>
+                  <blockquote>{vacancy?.description.slice(0, 2500)}</blockquote>
+                </>
+              ) : (
+                <label>
+                  {t("Anonymisierte Notizen", "Anonymized notes")}
+                  <textarea
+                    required
+                    disabled={busy}
+                    maxLength={2500}
+                    rows={6}
+                    value={excerpt}
+                    onChange={(e) => {
+                      edit(e.target.value);
+                      agree(false);
+                    }}
+                  />
+                </label>
+              )}
               <label>
                 <input
                   required
@@ -290,10 +338,15 @@ function Editor({ en, me, jobs, companies }: Props) {
                   checked={consent}
                   onChange={(e) => agree(e.target.checked)}
                 />
-                {t(
-                  "Ich erlaube die einmalige Verarbeitung meiner Notizen",
-                  "I agree to one-time processing of these notes",
-                )}
+                {staff
+                  ? t(
+                      "Ich erlaube die einmalige Verarbeitung der ersten 2500 Zeichen der aktuellen Stellenbeschreibung",
+                      "I authorize one-time processing of the first 2500 characters of the current job description",
+                    )
+                  : t(
+                      "Ich erlaube die einmalige Verarbeitung meiner Notizen",
+                      "I agree to one-time processing of these notes",
+                    )}
                 {requiresJob &&
                   t(
                     " sowie von Stellentitel, Branche und Arbeitsmodell",
@@ -310,7 +363,7 @@ function Editor({ en, me, jobs, companies }: Props) {
                 disabled={
                   busy ||
                   !consent ||
-                  !excerpt.trim() ||
+                  (staff ? !vacancy : !excerpt.trim()) ||
                   (purpose === "application" && !config.applications_per_day)
                 }
               >
@@ -326,9 +379,15 @@ function Editor({ en, me, jobs, companies }: Props) {
             <h3>
               {labels[purpose]} {approved && <Check />}
             </h3>
-            {draft.reasons?.map((reason, i) => (
-              <p key={i}>{reason}</p>
-            ))}
+            {staff ? (
+              <p>
+                {draft.flag
+                  ? t("Prüfhinweis", "Potential concern")
+                  : t("Kein Hinweis erkannt", "No concern detected")}
+              </p>
+            ) : (
+              draft.reasons?.map((reason, i) => <p key={i}>{reason}</p>)
+            )}
             {draft.fields?.map((f, i) => (
               <p key={i}>
                 {t("Quelle ab Zeichen ", "Source from character ")}
@@ -430,6 +489,32 @@ function Editor({ en, me, jobs, companies }: Props) {
             )}
           </>
         )}
+        <details
+          onToggle={(e) => {
+            if (e.currentTarget.open)
+              run(async () =>
+                showHistory(
+                  (await api<{ attempts: Attempt[] }>("ai/usage/")).attempts,
+                ),
+              );
+            else showHistory(undefined);
+          }}
+        >
+          <summary>
+            {t("Meine letzten KI-Anfragen", "My recent AI requests")}
+          </summary>
+          {history?.length === 0 && (
+            <p>{t("Noch keine Anfragen", "No requests yet")}</p>
+          )}
+          {history?.map((item) => (
+            <p key={item.id}>
+              {new Date(item.created).toLocaleString(en ? "en-GB" : "de-DE")} ·{" "}
+              {labels[item.purpose] || item.purpose} · {item.vendor} /{" "}
+              {item.model} · {item.state} ·{" "}
+              {(item.input_tokens || 0) + (item.output_tokens || 0)} Tokens
+            </p>
+          ))}
+        </details>
         <p role="status">{notice}</p>
       </div>
     </details>

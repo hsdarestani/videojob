@@ -1008,7 +1008,7 @@ export default function Home() {
               </h1>
               <Assistant me={me} en={en} jobs={jobs} companies={companies} />
               <Account
-                key={me.email + me.role}
+                key={"account:" + me.email + me.role}
                 me={me}
                 en={en}
                 companies={companies}

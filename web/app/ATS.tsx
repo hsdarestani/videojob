@@ -71,7 +71,7 @@ function Review({ en, path }: { en: boolean; path: string }) {
         <textarea
           maxLength={2000}
           value={text}
-          disabled={status === "busy"}
+          disabled={!history || status === "busy"}
           onChange={(e) => {
             edit(e.target.value);
             if (history) report("");

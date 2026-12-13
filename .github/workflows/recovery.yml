@@ -1,0 +1,28 @@
+name: VideoJob disposable restore
+on:
+  push:
+    branches: [feat/recruitment-platform]
+    paths: ['ops/backup*', '.github/workflows/recovery.yml']
+permissions: {contents: read}
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-16 ffmpeg
+          pip install -r backend/requirements.txt
+          go install filippo.io/age/cmd/age@v1.4.0
+          go install filippo.io/age/cmd/age-keygen@v1.4.0
+      - run: PATH="/usr/lib/postgresql/16/bin:$PATH" bash ops/backup-drill.sh

@@ -13,3 +13,6 @@ Continue through the existing BeOnMeet ops/videojob-readonly-20261213 branch onl
 
 ## Integrated clients · migrations through 0011
 31 built, 76 partial, 21 open, zero cross-platform accepted. Local production web build, isolated mailbox and CV approval browser journey passed. SQLite suite at ee40b80 had 68 passes and one skip. Four billing cases subsequently passed. Mobile TypeScript and 16 domain tests passed. Next check full CI including upgrade, browser and mobile, then stage-07 with current 8fb2eb8 and prior ead70f8. Do not enable external delivery or uploads. Publisher debug and simulator builds require separate evidence.
+
+## Stage-07 candidate
+31 built, 76 partial, 21 open. Zero final cross-platform acceptances. Local Chromium passed all three sandbox journeys with generated HLS at dea6bd4. Team fixture now completes the required profile and the isolated team test passed. Staff advisory simulation passed. Both mobile Expo exports succeeded. Publisher internal QA run 49098539150 targets d010278 (unchanged mobile tree). Next verify the push CI for this commit and protected stage-07, then record live results and inspect the separate disposable restore run. Staging last verified on 8fb2eb8.
