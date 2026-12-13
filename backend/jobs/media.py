@@ -1,26 +1,44 @@
-from . import schema as doc
-from drf_spectacular.utils import extend_schema
-import re, shutil
+"""Private assets. Authorization is evaluated on every request, including HLS segments."""
+
+import re
 from uuid import uuid4
+
 from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404 as one
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
 from rest_framework.decorators import api_view
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
-from rest_framework.exceptions import ValidationError, PermissionDenied
-from .tasks import process
-from .models import Asset, Audit
+
+from . import schema as doc
+from .asset_store import delete_files, derivative, open_private
 from .discovery import available
-from .views import permitted, require
+from .events import signal_update
+from .models import Asset, Audit, Profile
+from .tasks import process
+from .views import permitted, require, valid
+
+DOCUMENTS = ("cv", "certificate")
+VIDEOS = ("intro", "job")
+MIB = 1024**2
+# Engineering ceilings for controlled testing, independent of commercial tiers.
+LIMITS = {DOCUMENTS: (10 * MIB, 12), VIDEOS: (100 * MIB, 3)}
 
 
 def erase(a):
-    def clean():
-        a.file.storage.delete(a.file.name)
-        shutil.rmtree(settings.MEDIA_ROOT / "hls" / str(a.pk), ignore_errors=True)
+    # Deleting a model clears its primary key before on_commit runs.
+    pk, name, storage = a.pk, a.file.name, a.file.storage
+    transaction.on_commit(lambda: delete_files(pk, name, storage))
 
-    transaction.on_commit(clean)
+
+def enqueue(pk):
+    try:
+        process.delay(str(pk))
+    except Exception:
+        Asset.objects.filter(pk=pk, state="queued").update(state="quarantine")
 
 
 @extend_schema(request=doc.Upload, responses=dict)
@@ -29,39 +47,102 @@ def assets(r):
     if r.method == "GET":
         return Response(
             list(
-                Asset.objects.filter(owner=r.user).values(
-                    "id", "kind", "state", "duration", "approved"
-                )
+                Asset.objects.filter(owner=r.user)
+                .order_by("-created")
+                .values("id", "kind", "state", "duration", "approved")
             )
         )
-    require(not settings.SANDBOX)
-    kind = r.data.get("kind")
-    require(
-        r.user.profile.adult
-        and (
-            kind in ("cv", "certificate", "intro")
-            if r.user.profile.role == "candidate"
-            else kind == "job"
+    # No public or paired sandbox uploads. Edge body limits are still required.
+    require(settings.DEV and not settings.SANDBOX)
+    length = r.META.get("CONTENT_LENGTH", "")
+    if not length or not length.isdecimal() or int(length) > 101 * MIB:
+        raise ValidationError("Invalid upload length")
+    if len(r.FILES) != 1 or len(r.FILES.getlist("file")) != 1:
+        raise ValidationError("One file required")
+    data = valid(doc.Upload, r).validated_data
+    kind, upload = data["kind"], data["file"]
+    kinds = DOCUMENTS if kind in DOCUMENTS else VIDEOS
+    max_size, count = LIMITS[kinds]
+    if not 0 < upload.size <= max_size:
+        raise ValidationError("Invalid upload size")
+    # Ignore the supplied filename and Content-Type. The worker verifies actual bytes.
+    upload.name = uuid4().hex
+    with transaction.atomic():
+        profile = one(Profile.objects.select_for_update(), user=r.user)
+        require(
+            profile.adult
+            and (
+                kind in (*DOCUMENTS, "intro")
+                if profile.role == "candidate"
+                else profile.role == "employer" and kind == "job"
+            )
         )
-    )
-    f = r.FILES.get("file")
-    if not f or f.size > (10 if kind in ["cv", "certificate"] else 100) * 1024**2:
-        raise ValidationError("Invalid upload")
-    f.name = uuid4().hex
-    a = Asset.objects.create(file=f, owner=r.user, kind=kind)
-    transaction.on_commit(lambda: process.delay(str(a.pk)))
+        # Include pending and quarantined uploads when reserving slots.
+        if Asset.objects.filter(owner=r.user, kind__in=kinds).count() >= count:
+            raise ValidationError("Storage limit reached")
+        a = Asset.objects.create(file=upload, owner=r.user, kind=kind)
+        transaction.on_commit(lambda: enqueue(a.pk))
     return Response({"id": a.pk}, 202)
 
 
 @extend_schema(request=doc.Consent, responses={204: None})
-@api_view(["POST"])
+@api_view(["POST", "DELETE"])
+@transaction.atomic
 def approve(r, pk):
-    a = one(Asset, owner=r.user, pk=pk, state="ready")
-    require(r.data.get("consent") is True)
-    a.approved = True
-    a.save()
-    Audit.objects.create(actor=r.user, action="asset.approve", reference=str(pk))
+    a = one(Asset.objects.select_for_update(), owner=r.user, pk=pk)
+    remove = r.method == "DELETE"
+    consent = False if remove else r.data.get("consent")
+    require(isinstance(consent, bool))
+    if consent:
+        require(r.user.profile.adult and a.state == "ready")
+        action = "asset.approve"
+    else:
+        # Revocation must survive re-approval. Never resurrect old grants.
+        for app in a.application_set.select_related("job__company"):
+            signal_update(app)
+        a.application_set.clear()
+        a.job_set.clear()
+        action = "asset.revoke"
+    if remove:
+        action = "asset.delete"
+        erase(a)
+        a.delete()
+    else:
+        a.approved = consent
+        a.save(update_fields=["approved"])
+    Audit.objects.create(actor=r.user, action=action, reference=str(pk))
     return Response(status=204)
+
+
+class Revocation(serializers.Serializer):
+    asset = serializers.UUIDField()
+
+
+@extend_schema(request=Revocation, responses={204: None})
+@api_view(["POST"])
+@transaction.atomic
+def revoke(r, pk):
+    # Revocation remains possible for closed, blocked and withdrawn applications.
+    require(r.user.profile.role == "candidate")
+    app = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
+    asset = valid(Revocation, r).validated_data["asset"]
+    a = one(app.documents.all(), pk=asset, owner=r.user, kind__in=DOCUMENTS)
+    app.documents.remove(a)
+    Audit.objects.create(actor=r.user, action="asset.detach", reference=f"{pk}/{a.pk}")
+    signal_update(app)
+    return Response(status=204)
+
+
+@extend_schema(request=doc.Consent, responses=dict)
+@api_view(["POST"])
+def extract(r, pk):
+    """Owner-only preview. Never submit the result to an external service here."""
+    require(r.user.profile.adult and r.data.get("consent") is True)
+    a = one(Asset, pk=pk, owner=r.user, state="ready", kind="cv")
+    with open_private(a.file.storage, derivative(pk, "preview.txt")) as source:
+        text = source.read(80000).decode("utf-8")
+    Audit.objects.create(actor=r.user, action="asset.preview", reference=str(pk))
+    return Response({"text": text}, headers={"Cache-Control": "private, no-store"})
 
 
 @extend_schema(operation_id="download_media", responses=bytes)
@@ -69,22 +150,38 @@ def approve(r, pk):
 def file(r, pk, name):
     a = one(Asset, pk=pk, state="ready")
     owner = a.owner_id == r.user.id
-    if name == "document.pdf" and a.kind in ("cv", "certificate"):
+    if name == "document.pdf" and a.kind in DOCUMENTS:
         require(
             owner
-            or permitted(r.user)
-            .filter(documents=a, anonymous=False)
-            .exclude(status="withdrawn")
-            .exists()
+            or (
+                a.approved
+                and r.user.profile.adult
+                and r.user.profile.role == "employer"
+                and permitted(r.user)
+                .filter(
+                    candidate_id=a.owner_id,
+                    candidate__is_active=True,
+                    candidate__profile__adult=True,
+                    candidate__profile__sandbox=r.user.profile.sandbox,
+                    job__company__sandbox=r.user.profile.sandbox,
+                    documents=a,
+                    anonymous=False,
+                )
+                .exclude(status__in=["withdrawn", "closed", "rejected"])
+                .exists()
+            )
         )
         resp = FileResponse(
-            a.file.open("rb"),
+            open_private(a.file.storage, a.file.name),
             as_attachment=True,
             filename="document.pdf",
             content_type="application/pdf",
         )
+        Audit.objects.create(actor=r.user, action="asset.read", reference=str(pk))
     else:
-        if not re.fullmatch(r"(index|360|720)\.m3u8|(360|720)\d+\.ts", name):
+        if a.kind not in VIDEOS or not re.fullmatch(
+            r"(index|360|720)\.m3u8|(360|720)\d+\.ts|thumbnail\.jpg", name
+        ):
             raise Http404()
         require(
             owner
@@ -94,14 +191,16 @@ def file(r, pk, name):
                 and available(r.user.profile).filter(videos=a).exists()
             )
         )
-        path = settings.MEDIA_ROOT / "hls" / str(pk) / name
-        if not path.is_file():
-            raise Http404()
+        types = {
+            "jpg": "image/jpeg",
+            "ts": "video/mp2t",
+            "m3u8": "application/vnd.apple.mpegurl",
+        }
         resp = FileResponse(
-            path.open("rb"),
-            content_type="video/mp2t"
-            if name.endswith(".ts")
-            else "application/vnd.apple.mpegurl",
+            open_private(a.file.storage, derivative(pk, name)),
+            content_type=types[name.rsplit(".", 1)[-1]],
         )
     resp["Cache-Control"] = "private, no-store"
+    resp["X-Content-Type-Options"] = "nosniff"
+    resp["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return resp

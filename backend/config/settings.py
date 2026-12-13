@@ -183,3 +183,9 @@ EMAIL_HOST_USER = env.get("VJ_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = env.get("VJ_EMAIL_PASSWORD", "")
 EMAIL_TIMEOUT = 8
 DEFAULT_FROM_EMAIL = env.get("VJ_EMAIL_FROM", "videojob@example.invalid")
+SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"].update(
+    {
+        "EnrollmentPurposeEnum": ["verify", "reset"],
+        "InterfaceLanguageEnum": ["de", "en"],
+    }
+)

@@ -134,6 +134,14 @@ class Vacancy(s.ModelSerializer):
     def validate(self, d):
         from django.utils.timezone import now
 
+        videos = d.get("videos", [])
+        if videos:
+            permitted = Asset.objects.select_for_update().filter(
+                owner=self.context["user"], state="ready", kind="job",
+                approved=True, pk__in=[v.pk for v in videos],
+            ).order_by("pk")
+            if len(list(permitted)) != len(videos):
+                raise s.ValidationError("Video unavailable")
         if d.get("expires") and d["expires"] <= max(now(), d.get("publish", now())):
             raise s.ValidationError("Invalid deadline")
         if ("lat" in d) != ("lon" in d):
@@ -153,6 +161,10 @@ class Submission(s.Serializer):
 class Discussion(s.ModelSerializer):
     kind = s.ChoiceField(choices=["chat", "note", "interview"])
     text = s.CharField(max_length=2000)
+    minutes = s.IntegerField(
+        min_value=5, max_value=480, required=False, write_only=True
+    )
+    meeting = s.ChoiceField(choices=["phone", "video", "onsite"], required=False)
 
     def validate(self, data):
         if data["kind"] == "interview":
@@ -160,14 +172,33 @@ class Discussion(s.ModelSerializer):
             from django.utils.timezone import is_aware
 
             raw = self.initial_data.get("starts")
-            parsed = parse_datetime(raw) if isinstance(raw, str) else None
+            from datetime import timedelta
+
+            try:
+                parsed = parse_datetime(raw) if isinstance(raw, str) else None
+                data["ends"] = data["starts"] + timedelta(
+                    minutes=data.pop("minutes", 30)
+                )
+            except (KeyError, ValueError, OverflowError, TypeError):
+                raise s.ValidationError("Invalid interview time")
             if not parsed or not is_aware(parsed):
                 raise s.ValidationError("Interview time needs a UTC offset")
-        elif data.get("starts") is not None:
+        elif data.get("starts") is not None or "minutes" in data or "meeting" in data:
             raise s.ValidationError("Only interviews can be scheduled")
         return data
 
     class Meta:
         model = Communication
-        fields = ["id", "kind", "text", "starts", "accepted", "created"]
-        read_only_fields = ["accepted"]
+        fields = [
+            "id",
+            "kind",
+            "text",
+            "starts",
+            "accepted",
+            "created",
+            "ends",
+            "minutes",
+            "meeting",
+            "cancelled",
+        ]
+        read_only_fields = ["accepted", "ends", "cancelled"]

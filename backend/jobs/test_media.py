@@ -1,0 +1,322 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from .models import Application, Asset, Audit, Company, Job, Membership, Profile, User
+
+
+class MediaAccess(TestCase):
+    def setUp(self):
+        cache.clear()
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(override_settings(MEDIA_ROOT=self.root))
+        self.clients = []
+        self.users = []
+        for i in range(3):
+            u = User.objects.create_user(username=str(i))
+            Profile.objects.create(
+                user=u,
+                role="employer" if i else "candidate",
+                adult=True,
+                profession="Chef",
+                city="Berlin",
+                consent_version="test",
+            )
+            client = APIClient()
+            client.force_authenticate(user=u)
+            self.users.append(u)
+            self.clients.append(client)
+        self.candidate, self.employer, self.other = self.clients
+        self.asset = Asset.objects.create(
+            owner=self.users[0],
+            kind="cv",
+            state="ready",
+            approved=True,
+            file=SimpleUploadedFile("test.pdf", b"private"),
+        )
+        self.org = Company.objects.create(approved=True)
+        Membership.objects.create(company=self.org, user=self.users[1])
+        self.base = f"/api/assets/{self.asset.pk}/"
+        self.url = self.base + "document.pdf"
+        self.control = self.base + "approve/"
+
+    def submit(self):
+        job = Job.objects.create(company=self.org, title="Chef")
+        response = self.candidate.post(
+            f"/api/jobs/{job.pk}/apply/",
+            {"documents": [str(self.asset.pk)], "consent": True},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        return Application.objects.get(pk=response.data["id"])
+
+    def test_owner_revocation_is_durable(self):
+        self.submit()
+        download = self.employer.get(self.url)
+        self.assertEqual(download["Cache-Control"], "private, no-store")
+        self.assertEqual(b"".join(download.streaming_content), b"private")
+        self.assertEqual(Audit.objects.filter(action="asset.read").count(), 1)
+        self.assertEqual(self.other.get(self.url).status_code, 403)
+        self.assertEqual(self.employer.delete(self.control).status_code, 404)
+        for consent in [False, True]:
+            response = self.candidate.post(
+                self.control, {"consent": consent}, format="json"
+            )
+            self.assertEqual(response.status_code, 204)
+            self.assertEqual(self.employer.get(self.url).status_code, 403)
+            self.assertEqual(
+                self.employer.get("/api/applications/").data[0]["documents"], []
+            )
+        self.submit()
+        self.assertEqual(self.employer.get(self.url).status_code, 200)
+        source = Path(self.asset.file.path)
+        preview = self.root / "hls" / str(self.asset.pk) / "preview.txt"
+        preview.parent.mkdir(parents=True)
+        preview.write_text("test")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.candidate.delete(self.control).status_code, 204)
+        self.assertEqual(self.employer.get(self.url).status_code, 404)
+        self.assertFalse(source.exists() or preview.exists())
+
+    def test_detach_is_application_specific(self):
+        a, b = self.submit(), self.submit()
+        endpoint = f"/api/applications/{a.pk}/revoke/"
+        data = {"asset": str(self.asset.pk)}
+        self.assertEqual(self.employer.post(endpoint, data).status_code, 403)
+        self.assertEqual(self.candidate.post(endpoint, data).status_code, 204)
+        self.assertFalse(a.documents.exists())
+        self.assertTrue(b.documents.exists())
+        self.assertEqual(self.employer.get(self.url).status_code, 200)
+        b.status = "withdrawn"
+        b.save()
+        self.assertEqual(self.employer.get(self.url).status_code, 403)
+
+    def test_read_checks_current_permissions(self):
+        a = self.submit()
+        self.users[0].profile.blocked.add(self.org)
+        self.assertEqual(self.employer.get(self.url).status_code, 403)
+        self.users[0].profile.blocked.clear()
+        for attr, value in [
+            ("anonymous", True),
+            ("status", "rejected"),
+            ("status", "closed"),
+        ]:
+            original = getattr(a, attr)
+            setattr(a, attr, value)
+            a.save()
+            self.assertEqual(self.employer.get(self.url).status_code, 403)
+            setattr(a, attr, original)
+        a.save()
+        self.assertEqual(self.employer.get(self.url).status_code, 200)
+        Membership.objects.all().delete()
+        self.assertEqual(self.employer.get(self.url).status_code, 403)
+
+    def test_upload_limits(self):
+        def upload():
+            return self.candidate.post(
+                "/api/assets/",
+                {
+                    "kind": "cv",
+                    "file": SimpleUploadedFile("file.pdf", b"test"),
+                },
+            )
+
+        with override_settings(DEV=False, SANDBOX=False):
+            self.assertEqual(upload().status_code, 403)
+        with override_settings(SANDBOX=True):
+            self.assertEqual(upload().status_code, 403)
+        with patch("jobs.media.LIMITS", {("cv", "certificate"): (1024, 1)}):
+            self.assertEqual(upload().status_code, 400)
+        self.assertEqual(Asset.objects.count(), 1)
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class MediaWorker(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = User.objects.create_user(username="cv")
+        Profile.objects.create(
+            user=self.owner, role="candidate", adult=True, consent_version="test"
+        )
+        self.c = APIClient()
+        self.c.force_authenticate(user=self.owner)
+
+    def upload(self, content, kind="cv"):
+        from .tasks import process
+
+        a = Asset.objects.create(
+            owner=self.owner, kind=kind, file=SimpleUploadedFile("test", content)
+        )
+        with patch("jobs.tasks.scan") as scanner:
+            process(str(a.pk))
+            scanner.assert_called_once()
+            process(str(a.pk))
+            scanner.assert_called_once()
+        a.refresh_from_db()
+        return a
+
+    @staticmethod
+    def make_pdf(active=False):
+        from io import BytesIO
+        from pypdf import PdfWriter
+        from pypdf.generic import DictionaryObject, NameObject, DecodedStreamObject
+
+        writer = PdfWriter()
+        page = writer.add_blank_page(612, 792)
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})}
+        )
+        content = DecodedStreamObject()
+        content.set_data(b"BT /F1 12 Tf 25 720 Td (Example resume) Tj ET")
+        page[NameObject("/Contents")] = writer._add_object(content)
+        if active:
+            writer.root_object[NameObject("/OpenAction")] = DictionaryObject(
+                {NameObject("/S"): NameObject("/JavaScript")}
+            )
+        out = BytesIO()
+        writer.write(out)
+        return out.getvalue()
+
+    def test_cv_preview_requires_owner_consent(self):
+        asset = self.upload(self.make_pdf())
+        self.assertEqual(asset.state, "ready")
+        self.assertFalse(asset.approved)
+        base = f"/api/assets/{asset.pk}/"
+        self.assertEqual(self.c.get(base + "preview.txt").status_code, 404)
+        endpoint = base + "extract/"
+        self.assertEqual(self.c.post(endpoint).status_code, 403)
+        response = self.c.post(endpoint, {"consent": True}, format="json")
+        self.assertEqual(response.data["text"], "Example resume")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        other = User.objects.create_user(username="other")
+        Profile.objects.create(
+            user=other, role="employer", adult=True, consent_version="test"
+        )
+        self.c.force_authenticate(user=other)
+        self.assertEqual(
+            self.c.post(endpoint, {"consent": True}, format="json").status_code, 404
+        )
+
+    def test_quarantine_for_corruption_type_confusion_and_active_pdf(self):
+        for content, kind in [
+            (b"%PDF-unsafe", "cv"),
+            (self.make_pdf(active=True), "certificate"),
+            (self.make_pdf(), "job"),
+            (b"\x00\x00\x00\x10ftypinvalid", "intro"),
+        ]:
+            with self.subTest(kind=kind):
+                asset = self.upload(content, kind)
+                self.assertEqual(asset.state, "quarantine")
+                self.assertFalse(asset.approved)
+
+    def test_webm_audio_hls_and_thumbnail_on_nonfilesystem_store(self):
+        from .tasks import run
+
+        with TemporaryDirectory() as tmp:
+            src = Path(tmp) / "study.webm"
+            run(
+                "ffmpeg",
+                "-cpucount",
+                "1",
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=size=128x192:rate=24",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:sample_rate=48000",
+                "-t",
+                "1",
+                "-threads",
+                "1",
+                "-c:v",
+                "libvpx",
+                "-c:a",
+                "libopus",
+                str(src),
+            )
+            a = self.upload(src.read_bytes(), "intro")
+        self.assertEqual(a.state, "ready")
+        base = f"/api/assets/{a.pk}/"
+        for name in (
+            "index.m3u8",
+            "360.m3u8",
+            "720.m3u8",
+            "3600.ts",
+            "7200.ts",
+            "thumbnail.jpg",
+        ):
+            response = self.c.get(base + name)
+            self.assertEqual(response.status_code, 200)
+            body = b"".join(response.streaming_content)
+            self.assertTrue(body)
+            if name == "thumbnail.jpg":
+                self.assertEqual(response["Content-Type"], "image/jpeg")
+                self.assertTrue(body.startswith(b"\xff\xd8"))
+
+    def test_child_limits_and_environment(self):
+        import json
+        import os
+        import sys
+        from .tasks import run
+
+        with patch.dict(os.environ, {"VJ_PRIVATE_TEST": "secret"}):
+            result = json.loads(
+                run(
+                    sys.executable,
+                    "-c",
+                    "import os,json,resource as r; print(json.dumps([os.getenv('VJ_PRIVATE_TEST'),"
+                    "r.getrlimit(r.RLIMIT_AS)[0], r.getrlimit(r.RLIMIT_NOFILE)[0]]))",
+                )
+            )
+        self.assertEqual(result, [None, 768 * 1024**2, 64])
+
+    def test_retention_ignores_ready_media_and_requires_explicit_window(self):
+        from datetime import timedelta
+        from io import StringIO
+        from django.core.management import call_command
+        from django.utils.timezone import now
+
+        def command(apply=False):
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command(
+                    "media_retention", hours=48, apply=apply, stdout=StringIO()
+                )
+
+        ready = self.upload(self.make_pdf())
+        failed = self.upload(b"invalid")
+        waiting = Asset.objects.create(owner=self.owner, kind="cv", state="processing")
+        Asset.objects.update(created=now() - timedelta(days=4))
+        command()
+        self.assertEqual(Asset.objects.count(), 3)
+        command(True)
+        self.assertEqual(Asset.objects.count(), 2)
+        self.assertFalse(failed.file.storage.exists(failed.file.name))
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.state, "quarantine")
+        command(True)
+        self.assertEqual(Asset.objects.get().pk, ready.pk)

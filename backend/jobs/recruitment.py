@@ -186,6 +186,10 @@ def reserve(r, pk):
     if slot.direct:
         if slot.reservation_set.filter(confirmed=True).count() >= slot.capacity:
             return Response({"detail": "Full"}, 409)
+        from .hiring import interview_overlap
+
+        if interview_overlap(r.user.pk, slot.starts, slot.ends).exists():
+            return Response({"detail": "Overlap"}, 409)
         if Reservation.objects.filter(
             candidate=r.user,
             confirmed=True,

@@ -157,10 +157,16 @@ def me(r):
 @extend_schema(responses=dict)
 @api_view(["GET"])
 def export(r):
+    from .hiring import hiring_export
+
     u = r.user
+    from .accounts import additional_export
+
     audit(u, "export", u.pk)
     return Response(
         dict(
+            hiring=hiring_export(u),
+            **additional_export(u),
             email=u.email,
             profile=Candidate(Profile.objects.get(user=u)).data,
             applications=list(Application.objects.filter(candidate=u).values()),
@@ -196,8 +202,10 @@ def companies(r):
 
 @extend_schema(operation_id="company_action", request=doc.Toggle, responses=Candidate)
 @api_view(["POST"])
+@transaction.atomic
 def company_action(r, pk, action):
     p = role(r.user, "candidate")
+    p = Profile.objects.select_for_update().get(pk=p.pk)
     c = one(Company, pk=pk, approved=True, sandbox=p.sandbox)
     require(action in ("block", "follow"))
     if action == "follow":
@@ -208,7 +216,10 @@ def company_action(r, pk, action):
     else:
         relation.add(c)
         if action == "block":
+            from .community import revoke
+
             p.following.remove(c)
+            revoke(p, c)
     audit(r.user, action, pk)
     return Response(Candidate(p).data)
 
@@ -218,7 +229,8 @@ def company_action(r, pk, action):
 def jobs(r):
     if r.method == "POST":
         role(r.user, "employer")
-        obj = valid(Vacancy, r, context={"user": r.user}).save()
+        with transaction.atomic():
+            obj = valid(Vacancy, r, context={"user": r.user}).save()
         audit(r.user, "publish", obj.pk)
         return Response(Vacancy(obj).data, 201)
     if r.user.profile.role == "employer":
@@ -287,14 +299,16 @@ def apply(r, pk):
             raise ValidationError(
                 "Free text and files unavailable for anonymous submissions"
             )
-        docs = Asset.objects.filter(
+        docs = Asset.objects.select_for_update().filter(
             owner=r.user,
             pk__in=d["documents"],
             kind__in=["cv", "certificate"],
             state="ready",
             approved=True,
         )
-        require(docs.count() == len(d["documents"]))
+        # Lock approved rows until the grants commit, in stable order.
+        docs = list(docs.order_by("pk"))
+        require(len(docs) == len(d["documents"]))
         snap = {
             "profession": p.profession,
             "city": p.city,
@@ -388,13 +402,25 @@ def applications(r):
             dict(
                 id=a.pk,
                 job=a.job.title,
+                job_id=a.job_id,
                 company=a.job.company.name,
+                company_id=a.job.company_id,
                 status=a.status,
                 anonymous=a.anonymous,
                 profile={} if hide else a.snapshot,
                 message="" if hide else a.message,
                 answers=[] if hide else a.answers,
-                documents=[] if hide else [d.pk for d in a.documents.all()],
+                documents=[
+                    d.pk
+                    for d in a.documents.all()
+                    if not hide
+                    and d.owner_id == a.candidate_id
+                    and d.approved
+                    and d.state == "ready"
+                    and (
+                        r.user == a.candidate or a.status not in ("closed", "rejected")
+                    )
+                ],
                 history=[
                     dict(status=e.status, at=e.created)
                     for e in sorted(a.event_set.all(), key=lambda event: event.pk)
@@ -432,13 +458,34 @@ def transition(r, pk, action):
                 "trial",
                 "offer",
                 "negotiation",
-                "contract_received",
                 "hired",
                 "rejected",
             ]
         )
+        if a.status == "signed":
+            require(action == "hired")
+        if a.status == "contract_received":
+            require(action == "rejected")
+        if action in ("offer", "negotiation", "hired"):
+            require(
+                not a.anonymous and r.user.profile.adult and a.candidate.profile.adult
+            )
+            one(
+                Membership.objects.select_for_update(),
+                user=r.user,
+                company_id=a.job.company_id,
+                owner=True,
+            )
         if action == "hired":
-            require(a.status == "offer" and not a.anonymous)
+            require(
+                a.status == "signed"
+                or (
+                    a.status == "offer"
+                    and not a.agreement_set.filter(voided=None).exists()
+                )
+            )
+        if a.agreement_set.filter(voided=None).exists() and a.status != "signed":
+            require(action == "rejected")
     if action == a.status:
         return Response({"status": action})
     a.status = action
@@ -463,41 +510,33 @@ def conversation(r, pk):
             [{**Discussion(x).data, "mine": x.author_id == r.user.id} for x in q]
         )
     require(a.status not in ("withdrawn", "rejected", "closed"))
-    if "accept" in r.data:
-        from rest_framework.serializers import IntegerField
+    if "accept" in r.data or "cancel" in r.data:
+        from .hiring import change_interview
 
-        event_id = IntegerField(min_value=1).run_validation(r.data["accept"])
-        entry = one(q, pk=event_id, kind="interview", accepted=False, starts__gt=now())
-        require((entry.author_id == a.candidate_id) != candidate)
-        # Proposals on different applications share the candidate lock.
-        Profile.objects.select_for_update().get(user_id=a.candidate_id)
-        if (
-            Communication.objects.filter(
-                application__candidate_id=a.candidate_id,
-                accepted=True,
-                kind="interview",
-                starts=entry.starts,
-            )
-            .exclude(application__status__in=["withdrawn", "closed", "rejected"])
-            .exists()
-        ):
+        entry = change_interview(r, a, q)
+        if not entry:
             return Response({"detail": "Interview time unavailable"}, 409)
-        entry.accepted = True
-        entry.save()
-        a.status = "interview_scheduled"
-        a.save()
-        record(a, r.user)
         return Response(Discussion(entry).data)
     form = valid(Discussion, r)
     kind = form.validated_data["kind"]
     require(kind != "note" or not candidate)
     require(not a.anonymous or kind == "note")
     if kind == "interview":
+        from .hiring import INACTIVE, OFFER
+
+        require(a.status not in INACTIVE + OFFER and r.user.profile.adult)
+        require(a.candidate.profile.adult and a.job.company.approved)
+        require(not a.candidate.profile.blocked.filter(pk=a.job.company_id).exists())
         require((form.validated_data.get("starts") or now()) > now())
-        a.status = "interview_requested"
-        a.save()
-        record(a, r.user)
-    obj = form.save(application=a, author=r.user)
+        if a.status != "interview_scheduled":
+            a.status = "interview_requested"
+            a.save()
+            record(a, r.user)
+    obj = form.save(
+        application=a,
+        author=r.user,
+        host=r.user if kind == "interview" and not candidate else None,
+    )
     if kind != "note":
         signal_update(a)
     return Response(Discussion(obj).data, 201)

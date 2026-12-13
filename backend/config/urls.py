@@ -1,4 +1,4 @@
-from jobs import identity
+from jobs import identity, accounts, community
 from jobs import insights
 from jobs import recruitment as rec
 from django.contrib import admin
@@ -7,46 +7,59 @@ from drf_spectacular.views import SpectacularAPIView
 from jobs import views as v, media
 from jobs.sandbox import demo
 
-urlpatterns = [
-    path("api/companies/<int:pk>/content/", v.content),
-    path("api/companies/<int:pk>/", insights.company),
-    path("api/companies/<int:pk>/analytics/", insights.analytics),
-    path("api/notifications/", insights.notifications),
-    path("api/reset/", insights.reset),
-    path("api/salary-comparison/", insights.salaries),
-    path("api/calendar/", insights.calendar),
-    path("api/applications/<int:pk>/export/", insights.application_export),
-    path("api/jobs/<int:pk>/candidates/", rec.candidates),
-    path("api/jobs/<int:pk>/shifts/", rec.shifts),
-    path("api/shifts/<int:pk>/reserve/", rec.reserve),
-    path("api/requests/", rec.requests),
-    path("api/requests/<int:pk>/accept/", rec.accept),
-    path("api/companies/<int:pk>/templates/", rec.templates),
-    path("api/support/", rec.support),
-    path("admin/", admin.site.urls),
-    path("api/schema/", SpectacularAPIView.as_view()),
-    path("api/demo/", demo),
-    path("api/health/", v.health),
-    path("api/csrf/", v.csrf),
-    path("api/identity/options/", identity.options),
-    path("api/identity/request/", identity.request_link),
-    path("api/identity/complete/", identity.complete),
-    path("api/auth/<str:action>/", v.account),
-    path("api/me/", v.me),
-    path("api/export/", v.export),
-    path("api/companies/", v.companies),
-    path("api/companies/<int:pk>/<str:action>/", v.company_action),
-    path("api/folders/", v.folders),
-    path("api/jobs/", v.jobs),
-    path("api/jobs/<int:pk>/apply/", v.apply),
-    path("api/jobs/<int:pk>/<str:action>/", v.interact),
-    path("api/applications/", v.applications),
-    path("api/applications/<int:pk>/messages/", v.conversation),
-    path("api/applications/<int:pk>/<str:action>/", v.transition),
-    path("api/assets/", media.assets),
-    path("api/assets/<uuid:pk>/approve/", media.approve),
-    path("api/assets/<uuid:pk>/<str:name>", media.file),
-]
+from jobs import media_urls, ai_urls, hiring_urls
+
+urlpatterns = (
+    media_urls.urlpatterns
+    + ai_urls.urlpatterns
+    + hiring_urls.urlpatterns
+    + [
+        path("api/privacy/", accounts.privacy),
+        path("api/cvs/", accounts.cvs),
+        path("api/team/", accounts.team),
+        path("api/network/", community.network),
+        path("api/programmes/", community.events),
+        path("api/programmes/<int:pk>/", community.room),
+        path("api/companies/<int:pk>/content/", v.content),
+        path("api/companies/<int:pk>/", insights.company),
+        path("api/companies/<int:pk>/analytics/", insights.analytics),
+        path("api/notifications/", insights.notifications),
+        path("api/reset/", insights.reset),
+        path("api/salary-comparison/", insights.salaries),
+        path("api/calendar/", insights.calendar),
+        path("api/applications/<int:pk>/export/", insights.application_export),
+        path("api/jobs/<int:pk>/candidates/", rec.candidates),
+        path("api/jobs/<int:pk>/shifts/", rec.shifts),
+        path("api/shifts/<int:pk>/reserve/", rec.reserve),
+        path("api/requests/", rec.requests),
+        path("api/requests/<int:pk>/accept/", rec.accept),
+        path("api/companies/<int:pk>/templates/", rec.templates),
+        path("api/support/", rec.support),
+        path("admin/", admin.site.urls),
+        path("api/schema/", SpectacularAPIView.as_view()),
+        path("api/demo/", demo),
+        path("api/health/", v.health),
+        path("api/csrf/", v.csrf),
+        path("api/identity/options/", identity.options),
+        path("api/identity/request/", identity.request_link),
+        path("api/identity/complete/", identity.complete),
+        path("api/auth/<str:action>/", v.account),
+        path("api/me/", v.me),
+        path("api/export/", v.export),
+        path("api/companies/", v.companies),
+        path("api/companies/<int:pk>/<str:action>/", v.company_action),
+        path("api/folders/", v.folders),
+        path("api/jobs/", v.jobs),
+        path("api/jobs/<int:pk>/apply/", v.apply),
+        path("api/jobs/<int:pk>/<str:action>/", v.interact),
+        path("api/applications/", v.applications),
+        path("api/applications/<int:pk>/messages/", v.conversation),
+        path("api/applications/<int:pk>/<str:action>/", v.transition),
+        path("api/assets/", media.assets),
+        path("api/assets/<uuid:pk>/approve/", media.approve),
+        path("api/assets/<uuid:pk>/<str:name>", media.file),
+    ]
+)
 
 # Next's local development proxy normalizes trailing slashes on rewrites.
 urlpatterns += [

@@ -8,7 +8,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
-from .models import Job, Company, Communication, Signal, Event
+from .models import Job, Company, Signal, Event
 from .views import role, permitted, one, require, audit
 from .discovery import available
 from .serializers import Organization, Vacancy
@@ -94,15 +94,18 @@ def reset(r):
 @extend_schema(responses=dict)
 @api_view(["GET"])
 def calendar(r):
-    q = Communication.objects.filter(
-        application__in=permitted(r.user).exclude(
-            status__in=["rejected", "withdrawn", "closed"]
-        ),
-        accepted=True,
-        kind="interview",
-    ).order_by("starts")
+    from .hiring import LEGACY_LENGTH, interviews, private, reminder_enabled
+
+    q = interviews(r.user)
+    alarm = reminder_enabled(r.user)
     if r.query_params.get("download") != "ics":
-        return Response(list(q.values("id", "application_id", "starts", "text")[:250]))
+        return private(
+            list(
+                q.values("id", "application_id", "starts", "ends", "meeting", "text")[
+                    :250
+                ]
+            )
+        )
     # Stable UTC events. No free text, participant names, links or private notes in external calendars.
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN"]
 
@@ -116,7 +119,19 @@ def calendar(r):
                 f"UID:interview-{item.pk}@videojob.smarbiz.sbs",
                 "DTSTAMP:" + utc(now()),
                 "DTSTART:" + utc(item.starts),
+                "DTEND:" + utc(item.ends or item.starts + LEGACY_LENGTH),
                 "SUMMARY:VideoJob Interview",
+                *(
+                    [
+                        "BEGIN:VALARM",
+                        "ACTION:DISPLAY",
+                        "TRIGGER:-PT15M",
+                        "DESCRIPTION:VideoJob Interview",
+                        "END:VALARM",
+                    ]
+                    if alarm
+                    else []
+                ),
                 "END:VEVENT",
             ]
         )

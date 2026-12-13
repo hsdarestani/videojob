@@ -136,6 +136,10 @@ class Communication(Record):
     text = m.TextField()
     starts = m.DateTimeField(null=True)
     accepted = m.BooleanField(default=False)
+    ends = m.DateTimeField(null=True)
+    meeting = m.CharField(max_length=12, null=True)
+    host = m.ForeignKey(User, m.SET_NULL, null=True, related_name="+")
+    cancelled = m.DateTimeField(null=True)
 
 
 class Report(Record):
@@ -192,3 +196,6 @@ class Ticket(Record):
 
 
 from .ai_models import AIAllowance, AIAttempt, AIBudget  # noqa: E402,F401
+
+from .hiring_models import Agreement, HireFeedback, InterviewOptOut  # noqa: E402,F401
+from .community_models import Talent, Review, Programme, Attendance, Question, Referral, Attribution, Choice, RecruiterLink, CV, ProfileVisit

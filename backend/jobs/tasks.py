@@ -1,27 +1,94 @@
-import subprocess, json, shutil
+import json
+import re
+import subprocess
+import sys
+from fractions import Fraction
 from pathlib import Path
+from tempfile import TemporaryDirectory, TemporaryFile
+
 from celery import shared_task
 from django.conf import settings
+from django.core.files import File
+
+from .asset_store import delete_files, derivative
 from .models import Asset
+
+HERE = Path(__file__).resolve().parent
+MIB = 1024**2
 
 
 def run(*args, timeout=90):
-    return subprocess.run(args, capture_output=True, check=True, timeout=timeout).stdout
+    # Bound output on disk as well as RAM. Pass no broker/database credentials,
+    # inherited descriptors, terminal, proxy URLs or host-specific codec settings.
+    with TemporaryFile() as output:
+        subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-S",
+                str(HERE / "media_child.py"),
+                str(timeout),
+                *args,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=output,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            close_fds=True,
+            timeout=timeout,
+            env={
+                "PATH": "/usr/local/bin:/usr/bin:/bin",
+                "LC_ALL": "C.UTF-8",
+                "MALLOC_ARENA_MAX": "2",
+                "OPENBLAS_NUM_THREADS": "1",
+                "OMP_NUM_THREADS": "1",
+            },
+        )
+        output.seek(0)
+        data = output.read(128 * 1024 + 1)
+        if len(data) > 128 * 1024:
+            raise ValueError("Invalid worker output")
+        return data
 
 
 def scan(path):
-    # Fail closed. Synthetic fixtures may explicitly bypass scanning only in local development.
-    if settings.DEV and settings.env.get("VJ_SYNTHETIC_MEDIA") == "1":
+    if (
+        settings.DEV
+        and not settings.SANDBOX
+        and settings.env.get("VJ_SYNTHETIC_MEDIA") == "1"
+    ):
         return
-    run("clamdscan", "--stream", "--no-summary", str(path))
+    run("clamdscan", "--stream", "--no-summary", str(path), timeout=45)
 
 
 def transcode(path, out, limit):
+    with path.open("rb") as source:
+        header = source.read(12)
+    if header[4:8] == b"ftyp":
+        container = "mov"
+    elif header[:4] == b"\x1aE\xdf\xa3":
+        container = "matroska"
+    else:
+        raise ValueError("Expected an MP4 or Matroska container")
     opts = [
+        "-max_alloc",
+        str(64 * MIB),
         "-protocol_whitelist",
         "file",
         "-format_whitelist",
         "mov,matroska,webm",
+        "-codec_whitelist",
+        "h264,hevc,vp8,vp9,aac,opus,vorbis",
+        "-max_streams",
+        "2",
+        "-analyzeduration",
+        "5000000",
+        "-probesize",
+        str(8 * MIB),
+        "-threads",
+        "1",
+        "-f",
+        container,
         "-i",
         str(path),
     ]
@@ -30,8 +97,9 @@ def transcode(path, out, limit):
             "ffprobe",
             "-v",
             "error",
-            "-show_format",
-            "-show_streams",
+            "-show_entries",
+            "format=duration:stream=codec_type,codec_name,duration,width,height,"
+            "avg_frame_rate,channels,sample_rate:stream_disposition=attached_pic",
             "-of",
             "json",
             *opts,
@@ -39,31 +107,76 @@ def transcode(path, out, limit):
         )
     )
     seconds = float(info["format"]["duration"])
-    stream = next(s for s in info["streams"] if s["codec_type"] == "video")
-    if not 0 < seconds <= limit or stream["width"] * stream["height"] > 4096 * 2160:
-        raise ValueError()
+    videos = [s for s in info["streams"] if s["codec_type"] == "video"]
+    audio = [s for s in info["streams"] if s["codec_type"] == "audio"]
+    if (
+        not 0 < seconds <= limit
+        or len(videos) != 1
+        or len(audio) > 1
+        or len(info["streams"]) != len(videos) + len(audio)
+        or any(
+            not 0 < float(s.get("duration", seconds)) <= limit for s in info["streams"]
+        )
+        or any(
+            not 0 < s["channels"] <= 2 or not 0 < int(s["sample_rate"]) <= 96000
+            for s in audio
+        )
+    ):
+        raise ValueError("Invalid media streams")
+    stream = videos[0]
+    if (
+        stream["disposition"]["attached_pic"]
+        or not 0 < stream["width"] <= 4096
+        or not 0 < stream["height"] <= 4096
+        or stream["width"] * stream["height"] > 4096 * 2160
+        or not 0 < Fraction(stream["avg_frame_rate"]) <= 120
+    ):
+        raise ValueError("Unsupported video")
     out.mkdir(parents=True, exist_ok=True)
     master = "#EXTM3U\n#EXT-X-VERSION:3\n"
+    command = [
+        "ffmpeg",
+        "-cpucount",
+        "1",
+        "-v",
+        "error",
+        "-xerror",
+        "-nostdin",
+        "-y",
+        "-filter_threads",
+        "1",
+        *opts,
+        "-map_metadata",
+        "-1",
+        "-map_chapters",
+        "-1",
+        "-map",
+        "0:v:0",
+    ]
+    run(
+        *command,
+        "-vf",
+        "scale=360:640:force_original_aspect_ratio=decrease",
+        "-threads",
+        "1",
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+        "-update",
+        "1",
+        str(out / "thumbnail.jpg"),
+        timeout=15,
+    )
     for width, rate in [(360, 480), (720, 1550)]:
         run(
-            "ffmpeg",
-            "-v",
-            "error",
-            "-nostdin",
-            "-y",
-            "-threads",
-            "1",
-            *opts,
+            *command,
             "-t",
             str(limit),
-            "-map_metadata",
-            "-1",
-            "-map",
-            "0:v:0",
             "-map",
             "0:a:0?",
             "-vf",
-            f"scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24",
+            f"fps=24,scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1",
             "-pix_fmt",
             "yuv420p",
             "-c:v",
@@ -74,6 +187,10 @@ def transcode(path, out, limit):
             "1",
             "-b:v",
             f"{rate}k",
+            "-maxrate",
+            f"{rate}k",
+            "-bufsize",
+            f"{rate * 2}k",
             "-g",
             "96",
             "-sc_threshold",
@@ -89,33 +206,85 @@ def transcode(path, out, limit):
             "-hls_playlist_type",
             "vod",
             str(out / f"{width}.m3u8"),
-            timeout=480,
+            timeout=460,
         )
-        master += f"#EXT-X-STREAM-INF:BANDWIDTH={(rate + 160) * 1000},RESOLUTION={width}x{width * 16 // 9}\n{width}.m3u8\n"
+        playlist = (out / f"{width}.m3u8").read_text()
+        segments = [s for s in playlist.splitlines() if s.endswith(".ts")]
+        if not 1 <= len(segments) <= 48 or "#EXT-X-ENDLIST" not in playlist:
+            raise ValueError("Incomplete rendition")
+        for segment in segments:
+            if (
+                not re.fullmatch(rf"{width}[0-9]+\.ts", segment)
+                or not (out / segment).stat().st_size
+            ):
+                raise ValueError("Invalid segment")
+        master += f"#EXT-X-STREAM-INF:BANDWIDTH={(rate + 200) * 1000},RESOLUTION={width}x{width * 16 // 9}\n{width}.m3u8\n"
+    if not (out / "thumbnail.jpg").stat().st_size:
+        raise ValueError("Missing poster")
     (out / "index.m3u8").write_text(master)
     return seconds
+
+
+def prepare(asset, tmp):
+    document = asset.kind in ("cv", "certificate")
+    if not document and asset.kind not in ("intro", "job"):
+        raise ValueError("Unsupported upload kind")
+    path = tmp / "source"
+    out = tmp / "derived"
+    out.mkdir()
+    with asset.file.open("rb") as src, path.open("xb") as dest:
+        while chunk := src.read(256 * 1024):
+            if dest.tell() + len(chunk) > (10 if document else 100) * MIB:
+                raise ValueError("Source too large")
+            dest.write(chunk)
+    scan(path)
+    if document:
+        preview = run(
+            sys.executable,
+            "-P",
+            "-B",
+            str(HERE / "pdf_preview.py"),
+            str(path),
+            timeout=12,
+        )
+        if asset.kind == "cv":
+            (out / "preview.txt").write_bytes(preview)
+    else:
+        asset.duration = transcode(path, out, 90 if asset.kind == "intro" else 180)
+    if sum(f.stat().st_size for f in out.iterdir()) > 72 * MIB:
+        raise ValueError("Renditions exceed quota")
+    return out
 
 
 @shared_task(soft_time_limit=1060, time_limit=1100)
 def process(pk):
     if not Asset.objects.filter(pk=pk, state="queued").update(state="processing"):
         return
-    a = Asset.objects.get(pk=pk)
-    out = settings.MEDIA_ROOT / "hls" / str(pk)
+    a = Asset.objects.filter(pk=pk).first()
+    if not a:
+        return
+    # Derive paths from the database UUID, never from task text.
+    storage = a.file.storage
     try:
-        path = Path(a.file.path)
-        scan(path)
-        if a.kind in ["cv", "certificate"]:
-            with path.open("rb") as source:
-                if source.read(5) != b"%PDF-":
-                    raise ValueError()
-        else:
-            a.duration = transcode(path, out, 90 if a.kind == "intro" else 180)
-        if not Asset.objects.filter(pk=pk).update(state="ready", duration=a.duration):
-            shutil.rmtree(out, ignore_errors=True)
+        with TemporaryDirectory() as tmp:
+            out = prepare(a, Path(tmp))
+            for path in out.iterdir():
+                key = derivative(a.pk, path.name)
+                with path.open("rb") as src:
+                    stored = storage.save(key, File(src))
+                    if stored != key:
+                        storage.delete(stored)
+                        raise ValueError("Storage collision")
+            if Asset.objects.filter(pk=a.pk, state="processing").update(
+                state="ready", duration=a.duration
+            ):
+                return
     except Exception:
-        shutil.rmtree(out, ignore_errors=True)
-        Asset.objects.filter(pk=pk).update(state="quarantine")
+        Asset.objects.filter(pk=a.pk, state="processing").update(
+            state="quarantine", approved=False
+        )
+    # Owner erasure may have raced a running conversion.
+    delete_files(a.pk, None, storage)
 
 
 @shared_task(soft_time_limit=20, time_limit=25)
