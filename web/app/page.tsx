@@ -1334,7 +1334,7 @@ export default function Home() {
           {employer && page === "feed" && (
             <section className="workspace">
               <h1>{t("Deine Stellen", "Your jobs")}</h1>
-              <Vacancies jobs={jobs} companies={companies} en={en} refresh={load} />
+              <Vacancies jobs={jobs} companies={companies} videos={assets.filter(a=>a.kind==="job"&&a.approved&&a.state==="ready").map(a=>a.id)} en={en} refresh={load} />
               {!companies.some((c) => c.approved) ? (
                 <button onClick={() => go("profile")}>
                   {t("Firma verifizieren", "Verify company")}
@@ -1344,7 +1344,7 @@ export default function Home() {
                 <form
                   className="grid"
                   onSubmit={(e) => {
-                    let { video, salary, question, q2, q3, benefit, ...d } =
+                    let { video, video2, video3, salary, question, q2, q3, benefit, ...d } =
                       fields(e);
                     for (const k of Object.keys(d)) if (!d[k]) delete d[k];
                     for (const key of ["publish", "expires"])
@@ -1368,7 +1368,7 @@ export default function Home() {
                           .split(",")
                           .map((x) => x.trim())
                           .filter(Boolean),
-                        videos: video ? [video] : [],
+                        videos: [video, video2, video3].filter(Boolean),
                       });
                       await load();
                       tell(t("Veröffentlicht", "Published"));
@@ -1418,19 +1418,13 @@ export default function Home() {
                       <option>CHF</option>
                     </select>
                   </label>
-                  <label>
-                    Video
-                    <select name="video">
+                  {["video","video2","video3"].map((name,i)=><label key={name}>
+                    {i===0?t("Hauptvideo","Primary video"):t("Weiteres Video","Additional video")+" "+i}
+                    <select name={name}>
                       <option value="">{t("Ohne Video", "No video")}</option>
-                      {assets
-                        .filter((a) => a.kind === "job" && a.approved)
-                        .map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.id.slice(0, 6)}
-                          </option>
-                        ))}
+                      {assets.filter(a=>a.kind==="job"&&a.approved&&a.state==="ready").map(a=><option key={a.id} value={a.id}>{a.id.slice(0,6)}</option>)}
                     </select>
-                  </label>
+                  </label>)}
                   <label>
                     {t("Beschreibung", "Description")}
                     <textarea required name="description" />

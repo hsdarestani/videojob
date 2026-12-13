@@ -203,7 +203,7 @@ function Discovery({ job, en }: { job: Job; en: boolean }) {
     </details>
   );
 }
-export function Vacancies({ jobs, companies, en, refresh }: { jobs: Job[]; companies: Company[]; en: boolean; refresh: () => Promise<void> }) {
+export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[]; companies: Company[]; videos: string[]; en: boolean; refresh: () => Promise<void> }) {
   const [stats, show] = useState<Metrics[]>([]);
   const [company, choose] = useState(0);
   const t = (de: string, eng: string) => (en ? eng : de);
@@ -280,7 +280,7 @@ export function Vacancies({ jobs, companies, en, refresh }: { jobs: Job[]; compa
             </small>
             <h2>{j.title}</h2>
             <p>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
-            {owners.has(j.company) && <VacancyEditor job={j} en={en} refresh={refresh}/>}
+            {owners.has(j.company) && <VacancyEditor job={j} videos={videos} en={en} refresh={refresh}/>}
             {metric && (
               <p>
                 {metric.unique_views} {t("Aufrufe", "views")} ·{" "}
@@ -416,7 +416,7 @@ export function CompanyEditor({
 }
 
 
-function VacancyEditor({job,en,refresh}:{job:Job;en:boolean;refresh:()=>Promise<void>}) {
+function VacancyEditor({job,videos,en,refresh}:{job:Job;videos:string[];en:boolean;refresh:()=>Promise<void>}) {
   const t=(de:string,eng:string)=>en?eng:de;
   const [busy,wait]=useState(false),[message,setMessage]=useState("");
   async function change(data:object) {
@@ -428,9 +428,15 @@ function VacancyEditor({job,en,refresh}:{job:Job;en:boolean;refresh:()=>Promise<
   }
   return <details>
     <summary>{t("Stelle verwalten","Manage vacancy")}</summary>
-    <form onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void change({title:d.get("title"),description:d.get("description")});}}>
+    <form onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void change({title:d.get("title"),description:d.get("description"),videos:["clip1","clip2","clip3"].map(key=>String(d.get(key)||"")).filter(Boolean)});}}>
       <label>{t("Stellentitel","Vacancy title")}<input name="title" defaultValue={job.title} required maxLength={140}/></label>
       <label>{t("Stellenbeschreibung","Vacancy description")}<textarea name="description" defaultValue={job.description} required maxLength={10000}/></label>
+      {[0,1,2].map(i=><label key={i}>{i===0?t("Hauptvideo","Primary video"):t("Weiteres Video","Additional video")+" "+i}
+        <select name={"clip"+(i+1)} defaultValue={job.videos[i]||""} key={job.videos.join(",")+":"+i}>
+          <option value="">{t("Ohne Video","No video")}</option>
+          {[...new Set([...job.videos,...videos])].map(id=><option value={id} key={id}>{id.slice(0,6)}</option>)}
+        </select>
+      </label>)}
       <button disabled={busy}>{t("Änderungen speichern","Save changes")}</button>
     </form>
     {job.publication_state!=="closed" && job.publication_state!=="suspended" && <button disabled={busy} onClick={()=>{if(window.confirm(t("Stelle endgültig schließen? Bestehende Bewerbungen bleiben erhalten.","Close vacancy permanently? Existing applications remain available.")))void change({close:true,consent:true});}}>{t("Stelle schließen","Close vacancy")}</button>}

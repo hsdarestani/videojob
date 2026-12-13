@@ -253,12 +253,13 @@ class VacancyManagement(serializers.Serializer):
     title = serializers.CharField(max_length=140, required=False)
     description = serializers.CharField(max_length=10000, required=False)
     close = serializers.BooleanField(default=False)
+    videos = serializers.ListField(child=serializers.UUIDField(), max_length=3, required=False)
     consent = serializers.BooleanField(default=False)
 
     def validate(self, data):
         if data["close"] and not data["consent"]:
             raise serializers.ValidationError("Confirm closing the vacancy")
-        if not data["close"] and not any(k in data for k in ("title", "description")):
+        if not data["close"] and not any(k in data for k in ("title", "description", "videos")):
             raise serializers.ValidationError("No changes")
         return data
 
@@ -269,15 +270,31 @@ class VacancyManagement(serializers.Serializer):
 def manage_vacancy(r, pk):
     p = role(r.user, "employer")
     require(p.adult)
-    job = one(Job.objects.select_for_update(of=("self",)), pk=pk,
-              company__sandbox=p.sandbox, company__approved=True,
-              company__membership__user=r.user, company__membership__owner=True)
     data = valid(VacancyManagement, r).validated_data
+    scope = Job.objects.filter(company__sandbox=p.sandbox, company__approved=True,
+                              company__membership__user=r.user, company__membership__owner=True)
+    one(scope, pk=pk)
+    clips = None
+    if "videos" in data:
+        ids = data["videos"]
+        # Lock media before the job, matching the revocation path.
+        from django.db.models import Q
+        existing_ids = Job.videos.through.objects.filter(job_id=pk).values("asset_id")
+        clips = list(Asset.objects.select_for_update().filter(
+            pk__in=ids, kind="job", approved=True, state="ready"
+        ).filter(Q(owner=r.user) | Q(pk__in=existing_ids)).order_by("pk"))
+        if len(clips) != len(ids) or len(set(ids)) != len(ids):
+            raise ValidationError("Video unavailable")
+    job = one(scope.select_for_update(of=("self",)), pk=pk)
     changes = []
     for key in ("title", "description"):
         if key in data:
             setattr(job, key, data[key])
             changes.append(key)
+    if clips is not None:
+        job.videos.set(clips)
+        job.video_order = [str(pk) for pk in data["videos"]]
+        changes.append("video_order")
     if data["close"] and (job.expires is None or job.expires > now()):
         job.expires = now()
         changes.append("expires")

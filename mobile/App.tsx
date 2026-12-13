@@ -739,11 +739,11 @@ function Workspace() {
   }
   async function pickDocument(kind: string) {
     if (sandbox || !profile?.adult) return;
-    const type = kind === "photo" ? ["image/jpeg", "image/png"] : kind === "intro" ? ["video/*"] : ["application/pdf"];
+    const type = kind === "photo" ? ["image/jpeg", "image/png"] : ["intro","job"].includes(kind) ? ["video/*"] : ["application/pdf"];
     const picked = await DocumentPicker.getDocumentAsync({type, multiple: false, copyToCacheDirectory: true});
     if (picked.canceled) return;
     const item = picked.assets[0];
-    const max = (kind === "photo" ? 4 : kind === "intro" ? 100 : 10) * 1024 * 1024;
+    const max = (kind === "photo" ? 4 : ["intro","job"].includes(kind) ? 100 : 10) * 1024 * 1024;
     if (item.size !== undefined && (item.size <= 0 || item.size > max)) {
       Alert.alert(t("Dateigröße prüfen", "Check file size")); return;
     }
@@ -951,17 +951,17 @@ function Workspace() {
         return <>
           {txt(t("Meine Dateien", "My documents"), true)}
           {sandbox && txt(t("Uploads sind in der Demo deaktiviert.", "Uploads are disabled in the demo."))}
-          {!sandbox && profile.adult && row(...[
+          {!sandbox && profile.adult && row(...(candidate ? [
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
-          ].map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
+          ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
           {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
-          {ownAssets.filter(a => ["photo", "cv", "certificate", "intro"].includes(a.kind)).map(a => <View key={a.id} style={{gap: 8}}>
-            {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
+          {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={{gap: 8}}>
+            {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
             {a.state === "ready" && a.kind === "photo" && picture(a.id, t("Profilfoto", "Profile photo"))}
-            {a.state === "ready" && a.kind === "intro" && button(t("Vorschau", "Preview"), () => setAssetPreview(assetPreview === a.id ? "" : a.id))}
-            {a.state === "ready" && a.kind === "intro" && assetPreview === a.id && <View style={{height: 280}}><VideoPreview id={a.id} token={token}/></View>}
+            {a.state === "ready" && ["intro","job"].includes(a.kind) && button(t("Vorschau", "Preview"), () => setAssetPreview(assetPreview === a.id ? "" : a.id))}
+            {a.state === "ready" && ["intro","job"].includes(a.kind) && assetPreview === a.id && <View style={{height: 280}}><VideoPreview id={a.id} token={token}/></View>}
             {a.state === "ready" && a.kind === "cv" && button(t("PDF-Text als privaten Entwurf öffnen", "Open PDF text as a private draft"), () =>
               confirm(t("Text lesen", "Read text"), t("Nur für deinen privaten Entwurf. Keine automatische Veröffentlichung.", "For your private draft only. Nothing is published automatically."), async () => {
                 const data = await api<{text:string}>("assets/" + a.id + "/extract/", {consent:true});
@@ -1081,7 +1081,7 @@ function Workspace() {
                 </View>)}
               </View>
             )}
-            {!companyClip && job.videos[preview] && (
+            {!(companyOverview?.id === job.company && companyClip) && job.videos[preview] && (
               <View style={{ height: height * 0.48 }}>
                 <VideoPreview
                   key={job.videos[preview]}
@@ -1850,8 +1850,8 @@ function Workspace() {
               {candidate &&
                 profile.adult &&
                 button(t("Lebensläufe", "CVs"), () => run(() => resumeView()))}
-              {candidate && profile.adult &&
-                button(t("Dateien", "Documents"), () => run(ownDocuments))}
+              {profile.adult &&
+                button(candidate?t("Dateien","Documents"):t("Jobvideos","Job videos"), () => run(ownDocuments))}
               {candidate &&
                 button(t("Datenschutz", "Privacy"), () =>
                   run(() => privacyView()),

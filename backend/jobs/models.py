@@ -86,6 +86,7 @@ class Job(Record):
     period = m.CharField(max_length=10, default="year")
     questions = m.JSONField(default=list)
     videos = m.ManyToManyField(Asset)
+    video_order = m.JSONField(default=list, blank=True)
     publish = m.DateTimeField(default=now)
     expires = m.DateTimeField(null=True)
     suspended = m.BooleanField(default=False)

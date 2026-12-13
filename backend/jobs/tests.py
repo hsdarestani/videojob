@@ -610,6 +610,28 @@ class Workflows(TestCase):
         self.assertTrue(self.c.get("/api/support/").data[0]["resolved"])
         self.assertEqual(self.c.post("/api/support/", {"subject": "x", "body": "x" * 4001}, format="json").status_code, 400)
 
+    def test_primary_video_order_and_revocation(self):
+        def clip(user, approved=True):
+            return Asset.objects.create(owner=user, kind="job", state="ready",
+                                        approved=approved, file="fixture.mp4")
+        a, b = [clip(self.users[1]) for _ in range(2)]
+        other = clip(self.users[2])
+        ids = [str(b.pk), str(a.pk)]
+        response = self.e.post("/api/jobs/", {**self.data, "videos": ids}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["videos"], ids)
+        pk = response.data["id"]
+        path = f"/api/jobs/{pk}/manage/"
+        self.assertEqual(self.e.patch(path, {"videos": [str(other.pk)]}, format="json").status_code, 400)
+        self.assertEqual(self.e.patch(path, {"videos": [ids[0], ids[0]]}, format="json").status_code, 400)
+        self.assertEqual(self.out.patch(path, {"videos": ids}, format="json").status_code, 404)
+        self.assertEqual(self.e.patch(path, {"videos": ids[::-1]}, format="json").data["videos"], ids[::-1])
+        self.assertEqual(self.c.get("/api/jobs/", {"job": pk}).data[0]["videos"], ids[::-1])
+        self.assertEqual(self.e.post(f"/api/assets/{a.pk}/approve/", {"consent": False}, format="json").status_code, 204)
+        self.assertEqual(self.c.get("/api/jobs/", {"job": pk}).data[0]["videos"], [str(b.pk)])
+        self.e.post(f"/api/assets/{a.pk}/approve/", {"consent": True}, format="json")
+        self.assertEqual(self.c.get("/api/jobs/", {"job": pk}).data[0]["videos"], [str(b.pk)])
+
     def test_vacancy_management_owner_scope_and_close(self):
         path = self.base + "manage/"
         self.assertEqual(self.c.patch(path, {"title": "No"}, format="json").status_code, 403)

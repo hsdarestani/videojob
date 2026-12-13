@@ -31,7 +31,7 @@ export function Studio({
     end <= duration &&
     start >= 0 &&
     end - start >= 1 &&
-    (!still || !!caption.trim());
+    (!still || (!!caption.trim() && start === 0 && end <= 15));
   useEffect(() => {
     if (!file) return;
     const src = URL.createObjectURL(file);
@@ -160,8 +160,10 @@ export function Studio({
                     to(d);
                   }}
                   onTimeUpdate={(e) => {
-                    if (e.currentTarget.currentTime >= end)
+                    if (e.currentTarget.currentTime >= end) {
                       e.currentTarget.pause();
+                      review(true);
+                    }
                   }}
                 />
               )}
@@ -278,7 +280,7 @@ export function Studio({
                     return;
                   }
                 }
-                review(true);
+                if (!v) review(true);
               }}
             >
               {t("Vorschau prüfen", "Review preview")}

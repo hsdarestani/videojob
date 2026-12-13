@@ -144,7 +144,22 @@ class Vacancy(s.ModelSerializer):
 
     class Meta:
         model = Job
-        exclude = ["suspended"]
+        exclude = ["suspended", "video_order"]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Membership, readiness and approval remain authoritative; order alone grants no access.
+        allowed = {str(a.pk) for a in instance.videos.all()
+                   if a.kind == "job" and a.approved and a.state == "ready"}
+        attached = {str(pk) for pk in data["videos"]} & allowed
+        order = list(dict.fromkeys(str(pk) for pk in instance.video_order if str(pk) in attached))
+        data["videos"] = order + sorted(attached - set(order))
+        return data
+
+    def create(self, validated_data):
+        videos = validated_data.get("videos", [])
+        validated_data["video_order"] = [str(video.pk) for video in videos]
+        return super().create(validated_data)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -163,6 +178,8 @@ class Vacancy(s.ModelSerializer):
         from django.utils.timezone import now
 
         videos = d.get("videos", [])
+        if len(videos) > 3 or len({v.pk for v in videos}) != len(videos):
+            raise s.ValidationError("Select up to three distinct videos")
         if videos:
             permitted = Asset.objects.select_for_update().filter(
                 owner=self.context["user"], state="ready", kind="job",
