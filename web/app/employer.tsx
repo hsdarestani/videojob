@@ -326,16 +326,19 @@ export function CompanyEditor({
           t("In Prüfung", "Pending review")
         )}
       </small>
-      <h2>{company.name}</h2>
-      {company.logo && (
-        <img
-          width={80}
-          alt={company.name}
-          src={"/api/assets/" + company.logo + "/image.jpg"}
-        />
-      )}
-      {!!company.locations?.length && <p>{company.locations.join(" · ")}</p>}
+      <div className="identity">
+        {company.logo ? <img width={60} height={60} alt="" src={"/api/assets/" + company.logo + "/image.jpg"} /> :
+          <span className="monogram" aria-hidden>{company.name.slice(0,2).toUpperCase()}</span>}
+        <div>
+          <h2>{company.name}</h2>
+          {!!company.locations?.length && <p>{company.locations.join(" · ")}</p>}
+        </div>
+      </div>
+      {company.description && <p className="companyBio">{company.description}</p>}
+      <div className="row">{company.benefits.map((item,i)=><span className="skill" key={i}>{item}</span>)}</div>
       {company.owner && (
+        <details className="companyEdit">
+          <summary>{t("Firmenprofil bearbeiten","Edit company profile")}</summary>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
@@ -389,20 +392,17 @@ export function CompanyEditor({
             <input name="locations" defaultValue={(company.locations || []).join(", ")} />
           </label>
           {(logos.length > 0 || company.logo) && (
-            <label>
-              Logo
-              <select key={company.logo || "none"} name="logo">
-                <option value="">{t("Unverändert", "Keep current")}</option>
-                {company.logo && (
-                  <option value="remove">{t("Entfernen", "Remove")}</option>
-                )}
-                {logos.map((id) => (
-                  <option value={id} key={id}>
-                    {id.slice(0, 6)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <fieldset key={company.logo || "none"} className="brandChoices">
+              <legend>Logo</legend>
+              <label><input type="radio" name="logo" value="" defaultChecked />{t("Unverändert","Keep current")}</label>
+              {company.logo && <label><input type="radio" name="logo" value="remove" />{t("Entfernen","Remove")}</label>}
+              {logos.filter(id=>id!==company.logo).map((id,index)=>(
+                <label key={id}>
+                  <input type="radio" name="logo" value={id} />
+                  <img width={56} height={56} loading="lazy" src={"/api/assets/"+id+"/image.jpg"} alt={"Logo "+(index+1)} />
+                </label>
+              ))}
+            </fieldset>
           )}
           <button className="primary" disabled={status === "busy"}>
             {t("Firmenprofil speichern", "Save company profile")}
@@ -416,6 +416,7 @@ export function CompanyEditor({
             </p>
           )}
         </form>
+        </details>
       )}
     </section>
   );

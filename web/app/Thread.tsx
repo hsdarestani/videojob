@@ -64,6 +64,9 @@ export function Thread({
     [problem, warn] = useState(""),
     [busy, wait] = useState(false),
     [mode, choose] = useState("chat"),
+    [safety, review] = useState<"report" | "block" | "">(""),
+    [reported, setReported] = useState(false),
+    [reason, explain] = useState(""),
     [menu, toggle] = useState(false);
   const [drafts, write] = useState<Record<string, string>>({}),
     draft = drafts[mode] || "";
@@ -207,6 +210,13 @@ export function Thread({
     warn("");
     try {
       await api(path, data);
+      if (path.endsWith("/report/")) {
+        setReported(true);
+        review("");
+        explain("");
+        requestAnimationFrame(() => input.current?.focus());
+        return;
+      }
       if (path !== root) {
         close();
         return;
@@ -256,7 +266,9 @@ export function Thread({
       aria-label={t("Unterhaltung", "Conversation")}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (safety) { if (!busy) review(""); }
+        else if (menu) toggle(false);
+        else close();
       }}
     >
       <div className="threadHead">
@@ -441,42 +453,40 @@ export function Thread({
               ))}
               {!employer && (
                 <>
-                  <button
-                    disabled={busy}
-                    onClick={() => {
-                      const reason = prompt(
-                        t("Grund für die Meldung", "Reason for reporting"),
-                      );
-                      if (reason?.trim())
-                        void perform(
-                          { reason },
-                          "jobs/" + a.job_id + "/report/",
-                        );
-                    }}
-                  >
+                  <button disabled={busy} onClick={() => {review("report");toggle(false);setReported(false)}}>
                     {t("Stelle melden", "Report job")}
                   </button>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      confirm(
-                        t(
-                          "Firma blockieren? Sie verliert den Zugriff auf deine Bewerbung.",
-                          "Block this company? It will lose access to your application.",
-                        ),
-                      ) &&
-                      void perform(
-                        { enabled: true },
-                        "companies/" + a.company_id + "/block/",
-                      )
-                    }
-                  >
+                  <button disabled={busy} onClick={() => {review("block");toggle(false)}}>
                     {t("Firma blockieren", "Block company")}
                   </button>
                 </>
               )}
             </div>
           )}
+          {reported && <p role="status">{t("Danke, die Meldung wurde übermittelt.", "Thank you. Your report was submitted.")}</p>}
+          {safety && !employer && (
+            <form onSubmit={event => {
+              event.preventDefault();
+              if (safety === "block") void perform({ enabled:true }, "companies/" + a.company_id + "/block/");
+              else if (reason.trim()) void perform({ reason:reason.trim() }, "jobs/" + a.job_id + "/report/");
+            }}>
+              {safety === "report" ? (
+                <label>{t("Grund für die Meldung", "Reason for reporting")}
+                  <textarea autoFocus required rows={3} maxLength={1000} value={reason} disabled={busy}
+                    onChange={event => explain(event.target.value)} />
+                </label>
+              ) : <p>{a.company} · {t("Nach der Blockierung hat diese Firma keinen Zugriff mehr auf deine Bewerbung.", "Blocking this company removes its access to your application.")}</p>}
+              <div className="row">
+                <button type="button" autoFocus={safety==="block"} disabled={busy} onClick={() => {
+                  review(""); explain(""); warn(""); input.current?.focus();
+                }}>{t("Abbrechen", "Cancel")}</button>
+                <button className="primary" disabled={busy || (safety==="report" && !reason.trim())}>
+                  {safety==="report" ? t("Meldung senden","Submit report") : t("Blockieren","Block")}
+                </button>
+              </div>
+            </form>
+          )}
+          <div hidden={!!safety}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -607,6 +617,7 @@ export function Thread({
               )}
             </div>
           </form>
+          </div>
         </div>
       )}
     </dialog>

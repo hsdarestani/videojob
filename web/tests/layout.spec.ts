@@ -86,6 +86,17 @@ test("navigation, wrapping and touch layouts across roles", async ({
       await expect(btn).toHaveAttribute("aria-current", "page");
       await page.waitForTimeout(300);
       await capture(name);
+      if (name === "Firma") {
+        const company = page.locator("section.card").filter({has:page.getByRole("heading",{name:"Kern Studio",exact:true})});
+        const edit = company.getByText("Firmenprofil bearbeiten", {exact:true});
+        await edit.click();
+        const about = company.getByLabel("Über uns und Firmenkultur");
+        await about.fill("Designstudio in Berlin");
+        await page.getByRole("button", {name:"Firmenprofil speichern"}).click();
+        await expect(company.locator(".companyBio")).toHaveText("Designstudio in Berlin");
+        await edit.click();
+        await expect(about).toBeHidden();
+      }
     }
     await page.close();
   }

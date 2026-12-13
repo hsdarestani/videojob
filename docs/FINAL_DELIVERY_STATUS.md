@@ -1,5 +1,14 @@
 # VideoJob final delivery status
 
+## 14 December 2026 · product quality review
+
+See the [screen matrix and before and after captures](UX_AUDIT.md). The branch is ahead of the live private preview. No merge, production rollout or store submission is recorded for this work.
+
+- Changes starting at `efb3071` separate messaging from application management. Migrations 0025 and 0026 add per-user read state, request deduplication and event reads. Apply them through the existing upgrade workflow. The inbox excludes private notes from ordering and previews.
+- [Verification 49164881606](https://github.com/hsdarestani/videojob/actions/runs/49164881606) passed at `a3a2b4d` after correcting the streamed-media test and reconnect handling. It ran 131 PostgreSQL tests, worker and upgrade checks, a separate mail test, 13 browser tests and 40 mobile tests. Six environment-specific browser cases were skipped in the main suite. Both JavaScript exports succeeded.
+- The follow-up changes put company profiles first, provide visual logo choices and move reporting and blocking into the conversation. Consult the current PR checks for the follow-up revision. Rerun the private deployment scenarios only after an authorized deployment of that revision.
+- Public activation stays open. The live health endpoint reported a healthy database. Identity options still had both local signup and email links disabled. The requirements count remains 96 built and 32 partial. No signed native builds, physical-device acceptance or new store screenshots are claimed.
+
 ## Verified baseline
 
 - [PR #1](https://github.com/hsdarestani/videojob/pull/1) is a draft from `feat/recruitment-platform` to `main`. Recovered application head `71c27ff0581b22c4f562b0c421492719c168082c`.

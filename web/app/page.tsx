@@ -1178,6 +1178,23 @@ export default function Home() {
                 <button onClick={()=>document.getElementById("profileFiles")?.scrollIntoView()}>{t("Meine Dateien","My files")}</button></div>
                 {!!me.preferences.skills?.length&&<div className="row">{me.preferences.skills.map((skill,i)=><span className="skill" key={i}>{skill}</span>)}</div>}
               </section>}
+              {employer && companies.map((c) => (
+                    <CompanyEditor
+                      key={c.id}
+                      company={c}
+                      logos={assets
+                        .filter((a) => a.kind === "logo" && a.approved)
+                        .map((a) => a.id)}
+                      en={en}
+                      refresh={(result) =>
+                        setCompanies((previous) =>
+                          previous.map((a) =>
+                            a.id === result.id ? result : a,
+                          ),
+                        )
+                      }
+                    />
+                  ))}
               <Assistant
                 onStoryboard={!sandbox && employer ? setStoryboard : undefined}
                 onVacancy={employer&&!sandbox?(id,text)=>{
@@ -1211,23 +1228,8 @@ export default function Home() {
               />
               {employer ? (
                 <>
-                  {companies.map((c) => (
-                    <CompanyEditor
-                      key={c.id}
-                      company={c}
-                      logos={assets
-                        .filter((a) => a.kind === "logo" && a.approved)
-                        .map((a) => a.id)}
-                      en={en}
-                      refresh={(result) =>
-                        setCompanies((previous) =>
-                          previous.map((a) =>
-                            a.id === result.id ? result : a,
-                          ),
-                        )
-                      }
-                    />
-                  ))}
+                  <details className="advanced" open={!companies.length}>
+                    <summary>{t("Unternehmen hinzufügen","Add company")}</summary>
                   <form
                     onSubmit={(e) => {
                       let d = fields(e);
@@ -1249,6 +1251,7 @@ export default function Home() {
                       {t("Prüfung beantragen", "Request review")}
                     </button>
                   </form>
+                  </details>
                   {upload("logo")}
                   {upload("job")}
                   {!sandbox && (

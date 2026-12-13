@@ -104,4 +104,16 @@ test("conversation opens by link, retries a lost reply once and schedules an int
       (b: { application_id: number }) => b.application_id === id,
     ),
   ).toBe(true);
+  const action = (name:string) => dialog.getByRole("button",{name,exact:true}).click();
+  await input.fill("Entwurf");
+  await action("Aktionen");
+  await action("Firma blockieren");
+  await action("Abbrechen");
+  await expect(input).toHaveValue("Entwurf");
+  await action("Aktionen");
+  await action("Stelle melden");
+  await dialog.getByLabel("Grund für die Meldung").fill("Testmeldung aus der lokalen Prüfung");
+  await action("Meldung senden");
+  await expect(dialog.getByText(/Meldung wurde übermittelt/)).toBeVisible();
+  await expect(input).toHaveValue("Entwurf");
 });
