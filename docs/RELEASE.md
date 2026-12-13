@@ -59,3 +59,10 @@ Continuation 5 locally passed 29 Django tests with one PostgreSQL-only skip, str
 ## Stage 06 · 13 December 2026
 
 [Both CI jobs](https://github.com/hsdarestani/videojob/actions/runs/49092628196) passed on 8fb2eb810b44eebdf32a1735a8ef278bc2e3456e. [Stage-06](https://github.com/hsdarestani/beonmeet/actions/runs/49092650223) verified that current revision and previous ead70f8253c21ff713d247941f893b7e7b44c29d. Jobs migrations 0001–0003 applied. Three live Chromium scenarios passed in 32.5 seconds, including the registration guard, buffered playback, folder and recruiter flow. The post-check measured 14,924 MiB available RAM, 75 GiB free disk and 235.53 MiB across five containers. Both worker pools reported five healthy workers with no active or pending deliveries. These are point samples.
+
+## Stage 07 · confirmed baseline
+
+* [CI 49098644913](https://github.com/hsdarestani/videojob/actions/runs/49098644913) passed on c9097438a94fb65f7c5dab8e782b6f0b22bf2efc. 71 backend tests, 12 browser tests and mobile CI passed.
+* [Stage 07](https://github.com/hsdarestani/beonmeet/actions/runs/49098695281) deployed that revision through migration 0011. Three staging scenarios passed. Historical sample showed about 15.2 GiB available RAM, 243 MiB combined VideoJob memory, 74 GiB available disk and healthy BeOnMeet workers.
+* [Publisher 49098539150](https://github.com/hsdarestani/publisher/actions/runs/49098539150) built the d010278 mobile tree unchanged at c9097438. Android debug APK/AAB and iOS simulator app only. Device acceptance, release identifiers and signing remain outstanding.
+* [Disposable restore 49098639614](https://github.com/hsdarestani/videojob/actions/runs/49098639614) passed with encrypted database and media. Recurring off-site delivery awaits approved recipient, retention and destination.
