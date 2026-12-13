@@ -1,3 +1,5 @@
+import {randomUUID} from "expo-crypto";
+import {InterviewTime} from "./InterviewTime";
 import React, { useEffect, useState, useRef } from "react";
 import {
   View,
@@ -246,6 +248,9 @@ export default function App() {
   );
 }
 function Workspace() {
+  const [chatting,showChat]=useState(false),[chatText,compose]=useState(""),[inboxSearch,setSearch]=useState(""),[unreadOnly,onlyUnread]=useState(false),[visiblePassword,revealPassword]=useState(false)
+  const chatKey=useRef(""),chatLog=useRef<ScrollView>(null),pinned=useRef(true),seenMessage=useRef(0)
+  const [history,prepend]=useState<Message[]>([]),[end,setEnd]=useState(false)
   const [token, auth] = useState(""),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -317,6 +322,7 @@ function Workspace() {
     if (page !== "erase") setErasurePassword("");
   }, [page]);
   function clear() {
+    showChat(false);compose("");prepend([]);setSearch("");onlyUnread(false);revealPassword(false)
     clearAgreementCopies();
     setEmployerName("");
     setEmployers(undefined);
@@ -626,16 +632,16 @@ function Workspace() {
     closed: ["Beendet", "Closed"],
   };
   const status = (s: string) => statuses[s]?.[en ? 1 : 0] || s;
-  async function list(older = false) {
+  async function list(older = false,search=inboxSearch,unread=unreadOnly) {
     const rows = await api<Application[]>(
-      "applications/?limit=25" +
+      "applications/?limit=25&search="+encodeURIComponent(search)+"&unread="+Number(unread) +
         (older ? "&before=" + apps[apps.length - 1].id : ""),
     );
     if (candidate && !older) setInvites(await api<Invitation[]>("requests/"));
     inbox(older ? [...apps, ...rows] : rows);
     open(undefined);
     read([]);
-    go("inbox");
+    showChat(false);go("inbox");
   }
   function forgetThread() {
     inbox([]);
@@ -643,7 +649,7 @@ function Workspace() {
     read([]);
     write("");
     date("");
-    go("inbox");
+    showChat(false);go("inbox");
   }
   async function view(a: Pick<Application, "id">, reset = true) {
     try {
@@ -651,6 +657,7 @@ function Workspace() {
       read(current.messages);
       open(current.application);
       if (reset) {
+        prepend([]);setEnd(false);compose("");chatKey.current="";seenMessage.current=0;pinned.current=true
         write("");
         date("");
       }
@@ -667,6 +674,7 @@ function Workspace() {
   }
   useEffect(() => {
     if (!token || page !== "thread" || !thread) return;
+    if(thread.status==="withdrawn"&&!candidate)prepend([])
     let disposed = false,
       pending = false;
     const poll = async () => {
@@ -688,6 +696,7 @@ function Workspace() {
         const current = await freshThread(request, thread.id);
         if (valid()) {
           open(current.application);
+          if(current.application.status==="withdrawn"&&!candidate)prepend([])
           read(current.messages);
         }
       } catch (err) {
@@ -711,6 +720,13 @@ function Workspace() {
       sub.remove();
     };
   }, [token, page, thread?.id]);
+  useEffect(()=>{
+    if(!chatting||!thread||!thread.unread||!pinned.current||AppState.currentState!=="active")return
+    const latest=messages.filter(m=>m.kind!=="note").at(-1)
+    if(!latest||latest.id<=seenMessage.current)return
+    seenMessage.current=latest.id
+    void api("applications/"+thread.id+"/messages/",{read:latest.id}).catch(()=>{seenMessage.current=0})
+  },[chatting,messages,thread])
   async function deck(start: number) {
     const rows = await api<Card[]>(
       "jobs/" + job.id + "/candidates/?offset=" + start,
@@ -1659,7 +1675,8 @@ function Workspace() {
       case "inbox":
         return (
           <>
-            {button(t("Aktualisieren", "Refresh"), () => run(() => list()))}
+            <Input accessibilityLabel={t("Bewerbungen suchen","Search applications")} placeholder={t("Stelle, Firma oder Ort","Job, company or city")} value={inboxSearch} onChangeText={setSearch} returnKeyType="search" onSubmitEditing={()=>run(()=>list())}/>
+            {row(button(t("Suchen","Search"),()=>run(()=>list())),button((unreadOnly?"✓ ":"")+t("Ungelesen","Unread"),()=>{onlyUnread(!unreadOnly);run(()=>list(false,inboxSearch,!unreadOnly))}))}
             {invites.map((inv) => (
               <View key={inv.id} style={card}>
                 {txt(inv.job__title + " · " + inv.job__company__name, true)}
@@ -1686,18 +1703,11 @@ function Workspace() {
             ))}
             {!apps.length && txt(t("Keine Bewerbungen", "No applications"))}
             {apps.map((a) => (
-              <View key={a.id}>
-                {button(
-                  "#" +
-                    a.id +
-                    " · " +
-                    a.job +
-                    " · " +
-                    a.company +
-                    "\n" +
-                    status(a.status),
-                  () => run(() => view(a)),
-                )}
+              <View key={a.id} style={[card,{gap:8}]}>
+                {txt((candidate?a.company:a.profile.profession||t("Bewerberprofil","Applicant"))+" · "+status(a.status))}
+                {txt(a.job+(a.city?" · "+a.city:""),true)}
+                {a.preview&&<Text numberOfLines={2} style={{color:a.unread?color:colors.muted,fontWeight:a.unread?"700":"400"}}>{stamp(a.preview.at)} · {a.preview.text}</Text>}
+                {row(button(t("Bewerbung","Application"),()=>run(()=>view(a))),button("Chat"+(a.unread?" · "+a.unread:""),()=>run(async()=>{await view(a);showChat(true)})))}
               </View>
             ))}
             {apps.length >= 25 &&
@@ -1712,6 +1722,7 @@ function Workspace() {
           thread && (
             <>
               {txt(thread.job + " · " + thread.company, true)}
+              {primary("Chat",()=>showChat(true))}
               {candidate && profile.adult && thread.job_id > 0 && (
                 <ShiftPanel key={thread.job_id} api={api} job={thread.job_id} candidate en={en} color={color}
                   applicationEligible={!thread.anonymous && !["withdrawn", "closed", "rejected"].includes(thread.status)} />
@@ -1813,14 +1824,32 @@ function Workspace() {
                     (s) => button(status(s), () => transition(s)),
                   ),
                 )}
-              {messages.map((m) => (
+              <Modal visible={chatting} animationType="none" onRequestClose={()=>showChat(false)}>
+              <SafeAreaView style={{flex:1,backgroundColor:colors.bg}}>
+              <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==="ios"?"padding":undefined}>
+              <View style={{flexDirection:"row",alignItems:"center",padding:10,gap:12,backgroundColor:colors.panel}}>
+                <Pressable accessibilityRole="button" accessibilityLabel={t("Zurück","Back")} style={{padding:12}} onPress={()=>showChat(false)}><Feather name="arrow-left" size={22} color={color}/></Pressable>
+                <View style={{flex:1}}>{txt(candidate?thread.company:thread.profile.profession||t("Bewerberprofil","Applicant"),true)}<Text numberOfLines={1} style={{color:colors.muted}}>{thread.job} · {status(thread.status)}</Text></View>
+              </View>
+              <ScrollView ref={chatLog} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:8}} maintainVisibleContentPosition={{minIndexForVisible:0}}
+              onScroll={({nativeEvent:e})=>{pinned.current=e.contentSize.height-e.contentOffset.y-e.layoutMeasurement.height<80}} scrollEventThrottle={100}
+              onContentSizeChange={()=>{if(pinned.current)chatLog.current?.scrollToEnd({animated:false})}}>
+              {!end&&messages.length===40&&button(t("Ältere Nachrichten","Older messages"),()=>run(async()=>{
+                const before=history[0]?.id||messages[0].id
+                const rows=await api<Message[]>("applications/"+thread.id+"/messages/?limit=40&before="+before)
+                pinned.current=false;prepend([...rows,...history]);setEnd(rows.length<40)
+              }))}
+              {!messages.length&&txt(t("Noch keine Nachrichten","No messages yet"))}
+              {[...history,...messages].map((m,index,items) => (
+                <React.Fragment key={m.id}>
+                {(!index||new Date(items[index-1].created).toDateString()!==new Date(m.created).toDateString())&&<Text style={{color:colors.muted,textAlign:"center"}}>{new Date(m.created).toLocaleDateString(en?"en-GB":"de-DE",{dateStyle:"medium"})}</Text>}
                 <View
                   key={m.id}
                   style={{
                     padding: 14,
                     backgroundColor: m.mine ? colors.soft : colors.panel,
                     alignSelf: m.mine ? "flex-end" : "flex-start",
-                    maxWidth: "94%",
+                    maxWidth: "86%",
                     gap: 8,
                     borderRadius: 18,
                   }}
@@ -1828,7 +1857,7 @@ function Workspace() {
                   {txt(
                     (m.mine ? t("Ich", "Me") : t("Gegenüber", "Partner")) +
                       " · " +
-                      stamp(m.created) +
+                      new Date(m.created).toLocaleTimeString(en?"en-GB":"de-DE",{timeStyle:"short"}) +
                       (m.kind === "note" ? t(" · Intern", " · Internal") : ""),
                   )}
                   {txt(m.text)}
@@ -1852,12 +1881,12 @@ function Workspace() {
                         !m.cancelled &&
                         Date.parse(m.starts) > Date.now() &&
                         row(
-                          !m.mine &&
+                          m.can_accept &&
                             !m.accepted &&
                             button(t("Bestätigen", "Accept"), () =>
                               run(() => post({ accept: m.id })),
                             ),
-                          button(t("Absagen", "Cancel meeting"), () =>
+                          m.can_cancel && button(t("Absagen", "Cancel meeting"), () =>
                             confirm(
                               t("Absagen", "Cancel meeting"),
                               stamp(m.starts!),
@@ -1868,10 +1897,17 @@ function Workspace() {
                     </>
                   )}
                 </View>
-              ))}
-              {button(t("Nachrichten aktualisieren", "Refresh messages"), () =>
-                run(() => view(thread, false)),
-              )}
+              </React.Fragment>))}
+              </ScrollView>
+              {active&&!thread.anonymous?<View style={{flexDirection:"row",alignItems:"center",padding:8,gap:6}}>
+               <Input multiline style={{flex:1,minHeight:48,maxHeight:120}} editable={!busy} maxLength={2000} accessibilityLabel={t("Nachricht","Message")} placeholder={t("Nachricht","Message")} value={chatText} onChangeText={text=>{chatKey.current="";compose(text)}}/>
+               <Button variant="primary" label={t("Senden","Send")} disabled={busy||!chatText.trim()} action={()=>run(async()=>{
+                  chatKey.current ||= randomUUID()
+                  await api("applications/"+thread.id+"/messages/",{kind:"chat",text:chatText,request_id:chatKey.current})
+                  compose("");chatKey.current="";pinned.current=true;await view(thread,false)
+               })}/>
+              </View>:txt(thread.anonymous?t("Profilfreigabe erforderlich","Profile sharing required"):t("Chat geschlossen","Chat closed"))}
+              </KeyboardAvoidingView></SafeAreaView></Modal>
               {active && (!candidate || !thread.anonymous) && (
                 <>
                   {field(
@@ -1884,10 +1920,6 @@ function Workspace() {
                     2000,
                   )}
                   {row(
-                    !thread.anonymous &&
-                      primary(t("Senden", "Send"), () =>
-                        run(() => post({ kind: "chat", text: message })),
-                      ),
                     !candidate &&
                       button(t("Interne Notiz", "Internal note"), () =>
                         run(() => post({ kind: "note", text: message })),
@@ -1901,15 +1933,7 @@ function Workspace() {
                       "contract_received",
                     ].includes(thread.status) && (
                       <>
-                        {field(
-                          t(
-                            "Ortszeit JJJJ-MM-TT HH:mm",
-                            "Local time YYYY-MM-DD HH:mm",
-                          ),
-                          when,
-                          date,
-                          16,
-                        )}
+                        <InterviewTime en={en} when={when} date={date}/>
                         {field(
                           t("Dauer (Minuten)", "Duration (minutes)"),
                           minutes,
@@ -2017,12 +2041,13 @@ function Workspace() {
                   onChangeText={setEmail}
                 />
                 <Input
-                  secureTextEntry
+                  secureTextEntry={!visiblePassword}
                   accessibilityLabel={t("Passwort", "Password")}
                   placeholder={t("Passwort", "Password")}
                   onChangeText={setPassword}
                   value={password}
                 />
+                {button(visiblePassword?t("Ausblenden","Hide password"):t("Passwort anzeigen","Show password"),()=>revealPassword(!visiblePassword))}
                 {emailLinks &&
                   row(
                     button(t("Registrierungslink", "Registration link"), () =>

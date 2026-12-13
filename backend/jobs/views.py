@@ -29,7 +29,7 @@ from .models import (
     Asset,
     Event,
     Invitation,
-    Communication,
+    Communication, ConversationRead, MessageRequest,
     Ticket,
 )
 from .auth import digest
@@ -494,6 +494,36 @@ def permitted(user):
 def applications(r):
     result = []
     q = permitted(r.user)
+    from django.db.models import BigIntegerField, Count, OuterRef, Subquery, Value, Q
+    from django.db.models.functions import Coalesce
+    candidate = r.user.profile.role == "candidate"
+    visible_messages = Communication.objects.filter(application_id=OuterRef("pk"))
+    if candidate:
+        visible_messages = visible_messages.exclude(kind="note")
+    else:
+        visible_messages = visible_messages.exclude(application__status="withdrawn").exclude(kind="note")
+    marker = ConversationRead.objects.filter(application_id=OuterRef("pk"), reader=r.user)
+    q = q.annotate(
+        last_seen=Coalesce(Subquery(marker.values("through")[:1]), Value(0), output_field=BigIntegerField()),
+        latest=Subquery(visible_messages.order_by("-pk").values("pk")[:1]),
+    )
+    unseen = visible_messages.exclude(author=r.user).filter(pk__gt=OuterRef("last_seen"))
+    q = q.annotate(unread=Subquery(unseen.values("application").annotate(n=Count("pk")).values("n")))
+    number = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    if "after" in r.query_params:
+        q = q.filter(pk__gt=number.run_validation(r.query_params["after"]))
+    if "application" in r.query_params:
+        q = q.filter(pk=number.run_validation(r.query_params["application"]))
+    if r.query_params.get("unread") == "1":
+        q = q.filter(unread__gt=0)
+    if r.query_params.get("stage"):
+        q = q.filter(status=r.query_params["stage"])
+    search = r.query_params.get("search", "").strip()[:150]
+    if search:
+        match = Q(job__title__icontains=search) | Q(job__company__name__icontains=search) | Q(job__city__icontains=search)
+        if not candidate:
+            match |= Q(anonymous=False, snapshot__profession__icontains=search) & ~Q(status="withdrawn")
+        q = q.filter(match)
     skill = r.query_params.get("skill", "").strip().casefold()
     if skill:
         require(r.user.profile.role == "employer")
@@ -523,7 +553,10 @@ def applications(r):
                 if len(matches) == limit:
                     break
         q = q.filter(pk__in=matches)
-    for a in q.order_by("-pk")[:limit]:
+    rows = list(q.order_by("pk" if r.query_params.get("sort") == "oldest" else "-pk")[:limit])
+    previews = Communication.objects.in_bulk([a.latest for a in rows if a.latest])
+    for a in rows:
+        last = previews.get(a.latest)
         hide = r.user != a.candidate and (a.anonymous or a.status == "withdrawn")
         visible = [
             d for d in a.documents.all()
@@ -534,6 +567,10 @@ def applications(r):
             dict(
                 id=a.pk,
                 job=a.job.title,
+                city=a.job.city,
+                logo=a.job.company.logo_id,
+                unread=a.unread or 0,
+                preview=dict(text=last.text[:160], at=last.created, mine=last.author_id == r.user.id) if last else None,
                 job_id=a.job_id,
                 company=a.job.company.name,
                 company_id=a.job.company_id,
@@ -632,10 +669,25 @@ def conversation(r, pk):
         q = q.exclude(kind="note")
     elif a.status == "withdrawn":
         q = q.filter(kind="note")
+    number = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     if r.method == "GET":
+        if "before" in r.query_params:
+            q = q.filter(pk__lt=number.run_validation(r.query_params["before"]))
+        if "limit" in r.query_params:
+            size = serializers.IntegerField(min_value=1, max_value=101).run_validation(r.query_params["limit"])
+            q = reversed(list(q.order_by("-pk")[:size]))
         return Response(
-            [{**Discussion(x).data, "mine": x.author_id == r.user.id} for x in q]
+            [{**Discussion(x).data, "mine": x.author_id == r.user.id,
+              "can_accept": (x.author_id == a.candidate_id) != candidate,
+              "can_cancel": candidate or x.host_id in (None, r.user.id)} for x in q]
         )
+    if "read" in r.data:
+        target = one(q.exclude(kind="note"), pk=number.run_validation(r.data["read"]))
+        marker, _ = ConversationRead.objects.get_or_create(application=a, reader=r.user)
+        if marker.through < target.pk:
+            marker.through = target.pk
+            marker.save(update_fields=["through"])
+        return Response(status=204)
     require(a.status not in ("withdrawn", "rejected", "closed"))
     if "accept" in r.data or "cancel" in r.data:
         from .hiring import change_interview
@@ -646,6 +698,16 @@ def conversation(r, pk):
         return Response(Discussion(entry).data)
     form = valid(Discussion, r)
     kind = form.validated_data["kind"]
+    key_id = None
+    if "request_id" in r.data:
+        require(kind == "chat" and "template_id" not in r.data)
+        key_id = serializers.UUIDField().run_validation(r.data["request_id"])
+        previous = MessageRequest.objects.filter(author=r.user, key=key_id).first()
+        if previous:
+            prior = one(q, pk=previous.message_id)
+            if prior.text != form.validated_data["text"]:
+                return Response(status=409)
+            return Response(Discussion(prior).data)
     if "template_id" in r.data:
         from .ats import grant
 
@@ -676,6 +738,8 @@ def conversation(r, pk):
         author=r.user,
         host=r.user if kind == "interview" and not candidate else None,
     )
+    if key_id:
+        MessageRequest.objects.create(message=obj, author=r.user, key=key_id)
     if kind != "note":
         signal_update(a)
     return Response(Discussion(obj).data, 201)

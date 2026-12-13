@@ -51,7 +51,7 @@ def assets(r):
             list(
                 Asset.objects.filter(owner=r.user)
                 .order_by("-created")
-                .values("id", "kind", "state", "duration", "approved", "moderation_note", "appeal")
+                .values("id", "created", "kind", "state", "duration", "approved", "moderation_note", "appeal")
             )
         )
     # No public or paired sandbox uploads. Edge body limits are still required.

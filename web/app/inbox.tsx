@@ -1,9 +1,10 @@
+import { Thread, Avatar, participant } from "./Thread";
 import { BriefcaseBusiness, Inbox as Tray, BellRing, Download } from "lucide-react";
 import { Heading, Blank, Skeleton } from "./surfaces";
 import { useEffect, useRef, useState } from "react";
 import { Hiring, Reminders } from "./Hiring";
 import { ATS } from "./ATS";
-import { api, Application, Company, Message } from "./api";
+import { api, Application, Company } from "./api";
 import { Requests } from "./controls";
 import { Shifts } from "./Shifts";
 import { IntroductionPreview } from "./video";
@@ -63,7 +64,12 @@ export function Inbox({
     [thread, open] = useState<number>(),
     [pending, setPending] = useState(true),
     [apps, setApps] = useState<Application[]>([]),
-    [messages, read] = useState<Message[]>([]),
+    [chat, setChat] = useState(false),
+    [unread, onlyUnread] = useState(false),
+    [search, find] = useState(""),
+    [stage, filter] = useState(""),
+    [sort, order] = useState(""),
+    [target, focusApplication] = useState<number>(),
     [pages, setPages] = useState<number[]>([]),
     [more, setMore] = useState(false),
     [error, setError] = useState(false);
@@ -72,7 +78,7 @@ export function Inbox({
   function navigate(next: number[]) {
     serial.current++;
     open(undefined);
-    read([]);
+
     setApps([]);
     setMore(false);
     setPending(true);
@@ -82,26 +88,20 @@ export function Inbox({
   async function inbox() {
     const id = ++serial.current;
     try {
-      const params = new URLSearchParams({ limit: "26", skill });
-      if (before) params.set("before", String(before));
+      const params = new URLSearchParams({ limit: "26", skill,search,stage,sort });
+      if(chat&&unread)params.set("unread","1");
+      if(target)params.set("application",String(target));
+      if (before) params.set(sort==="oldest"?"after":"before", String(before));
       const rows = await api<Application[]>("applications/?" + params);
       if (id !== serial.current) return;
       const visible = rows.slice(0, 25);
       setApps(visible);
       setMore(rows.length > 25);
       setError(false);
-      if (thread && visible.some((a) => a.id === thread)) {
-        const data = await api<Message[]>(
-          "applications/" + thread + "/messages/",
-        );
-        if (id === serial.current) read(data);
-      } else read([]);
     } catch {
       if (id === serial.current) {
-        read([]);
-        setApps([]);
-        setMore(false);
         setError(true);
+        if(navigator.onLine)setApps([]);
       }
     } finally {
       if (id === serial.current) setPending(false);
@@ -127,7 +127,7 @@ export function Inbox({
       socket.onclose = (event) => {
         if (!active) return;
         if (event.code === 4401) {
-          read([]);
+      
           setApps([]);
           setError(true);
           return;
@@ -157,20 +157,32 @@ export function Inbox({
         socket.close();
       }
     };
-  }, [pages, thread, skill]);
+  }, [pages, thread, skill, chat, unread, search, stage, sort, target]);
   return (
     <section className="workspace inboxPage">
       <Heading icon={BriefcaseBusiness}>
         {t("Bewerbungen", "Applications")} · {apps.length}
         {more ? "+" : ""}
       </Heading>
-      <div className="agenda">
+      <div className="switcher">
+        <button aria-pressed={!chat} onClick={()=>{setChat(false);navigate([])}}>{t("Übersicht","Overview")}</button>
+        <button aria-pressed={chat} onClick={()=>{setChat(true);navigate([])}}>{t("Nachrichten","Messages")}</button>
+      </div>
+      {target?<button onClick={()=>{focusApplication(undefined);navigate([])}}>{t("Alle anzeigen","Show all")}</button>:
+      <form className="findApps" onSubmit={e=>{e.preventDefault();find(String(new FormData(e.currentTarget).get("q")||""));navigate([])}}>
+        <input type="search" name="q" defaultValue={search} placeholder={t("Stelle, Firma oder Ort","Job, company or city")} aria-label={t("Suche","Search")} />
+        <button>{t("Suchen","Search")}</button>
+        <select aria-label={t("Status","Status")} value={stage} onChange={e=>{filter(e.target.value);navigate([])}}><option value="">{t("Alle Phasen","All stages")}</option>{Object.keys(status).map(k=><option key={k} value={k}>{en?k.replaceAll("_"," "):status[k]}</option>)}</select>
+        <select aria-label={t("Sortierung","Sort")} value={sort} onChange={e=>{order(e.target.value);navigate([])}}><option value="">{t("Neueste zuerst","Newest first")}</option><option value="oldest">{t("Älteste zuerst","Oldest first")}</option></select>
+        {chat&&<button type="button" aria-pressed={unread} onClick={()=>{onlyUnread(!unread);navigate([])}}>{t("Ungelesen","Unread")}</button>}
+      </form>}
+      {!chat&&<><div className="agenda">
       <details>
         <summary><BellRing size={17} aria-hidden />{t("Erinnerungen", "Reminders")}</summary>
         <Reminders en={en} run={run} />
       </details>
       <CalendarPanel en={en}/>
-      {!employer&&<AlertPanel en={en}/>}
+      {!employer&&<AlertPanel en={en} visit={id=>{focusApplication(id);filter("");find("");setSkill("");navigate([])}}/>}
       <a href="/api/calendar/?download=ics">
         <Download size={16} aria-hidden />{t("Termine exportieren", "Export calendar")} · ICS
       </a>
@@ -194,6 +206,7 @@ export function Inbox({
       ) : (
         <Requests en={en} refresh={inbox} />
       )}
+      </>}
       {error && (
         <button onClick={() => inbox()}>
           {t("Erneut versuchen", "Retry")}
@@ -201,13 +214,18 @@ export function Inbox({
       )}
       {pending && <Skeleton label={t("Bewerbungen laden", "Loading applications")} />}
       {!pending && !error && !apps.length && (
-        <Blank icon={Tray} hint={skill ? t("Versuche eine andere Fähigkeit.", "Try another skill.") : employer
+        <Blank icon={Tray} hint={chat||stage||search?t("Prüfe deine Filter oder öffne eine Bewerbung.","Check your filters or open an application."):skill ? t("Versuche eine andere Fähigkeit.", "Try another skill.") : employer
           ? t("Neue Bewerbungen auf deine Stellen erscheinen hier.", "New applications to your jobs will appear here.")
           : t("Nach dem Bewerben findest du hier den Status und deine Nachrichten.", "Track each application and its messages here after you apply.")}>
-          {t("Keine Bewerbungen", "No applications")}
+          {chat?t("Keine passenden Chats","No matching conversations"):t("Keine Bewerbungen", "No applications")}
         </Blank>
       )}
-      {apps.map((a) => {
+      {thread && <Thread key={thread} id={thread} en={en} employer={employer} status={status} instant={localInstant} close={()=>open(undefined)} />}
+      {chat?apps.map(a=><button className="chatRow" key={a.id} onClick={()=>open(a.id)}>
+        <Avatar a={a} employer={employer}/>
+        <span><strong>{participant(a,employer,en)}</strong><span>{a.job}</span>
+        <span>{a.preview?(a.preview.mine?t("Du: ","You: "):"")+a.preview.text:t("Gespräch beginnen","Start a conversation")}</span></span>
+        <span>{a.preview&&new Date(a.preview.at).toLocaleDateString(en?"en-GB":"de-DE",{day:"numeric",month:"short"})}{a.unread>0&&<b>{a.unread}</b>}</span></button>):apps.map((a) => {
         const owner = companies.some(
           (c) => c.id === a.company_id && c.owner && c.approved,
         );
@@ -227,10 +245,13 @@ export function Inbox({
           });
         return (
           <section className="card application" key={a.id}>
+            <Avatar a={a} employer={employer}/>
             <small>
               {a.company} / <span className="statusChip">{en ? a.status.replaceAll("_", " ") : status[a.status] || a.status}</span>
             </small>
             <h2>{a.job}</h2>
+            <span>{a.city}</span>
+            <details><summary>{t("Verlauf","Timeline")}</summary><ol className="journey">{a.history.map((h,i)=><li key={i}>{en?h.status.replaceAll("_"," "):status[h.status]} · {new Date(h.at).toLocaleString(en?"en-GB":"de-DE")}</li>)}</ol></details>
             {!employer && submitted && (
               <p>
                 {t("Bewerbung eingegangen", "Application received")} ·{" "}
@@ -250,9 +271,9 @@ export function Inbox({
               </p>
             )}
             <p>
-              {a.anonymous ? t("Anonym", "Anonymous") : a.profile.email} ·{" "}
-              {a.profile.profession}
+              {a.anonymous ? t("Anonym", "Anonymous") : employer?a.profile.profession:null}
             </p>
+            {employer&&a.profile.email&&<details><summary>{t("Kontakt","Contact")}</summary>{a.profile.email}</details>}
             {a.message && <p>{a.message}</p>}
             {a.answers.length > 0 && (
               <dl>
@@ -307,19 +328,19 @@ export function Inbox({
                 }}>{t("Videofreigabe widerrufen", "Revoke video access")}</button>}
               </>
             )}
-            {a.documents.map((id) => (
+            {a.documents.map((id,i) => (
               <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
-                PDF
+                {t("Dokument","Document")} {i+1} · PDF
               </a>
             ))}
             <div className="row">
               <button
                 onClick={() => {
-                  read([]);
+              
                   open(thread === a.id ? undefined : a.id);
                 }}
               >
-                Chat
+                Chat {a.unread>0&&<b>{a.unread}</b>}
               </button>
               {!["withdrawn", "hired", "rejected", "closed"].includes(
                 a.status,
@@ -422,162 +443,12 @@ export function Inbox({
                         {t("Profil freigeben", "Reveal profile")}
                       </button>
                     )}
-                    <button onClick={() => action("withdrawn")}>
+                    <button onClick={() => window.confirm(t("Bewerbung endgültig zurückziehen? Der Chat wird geschlossen.","Withdraw this application permanently? The conversation will close.")) && action("withdrawn")}>
                       {t("Zurückziehen", "Withdraw")}
                     </button>
                   </>
                 ))}
             </div>
-            {thread === a.id && (
-              <>
-                <p>
-                  {a.history
-                    .map((h) => (en ? h.status.replaceAll("_"," ") : status[h.status] || h.status) + " · " + new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE"))
-                    .join(" → ")}
-                </p>
-                {messages.map((m) => (
-                  <p className={m.mine ? "mine" : ""} key={m.id}>
-                    {m.kind === "note" ? "🔒 " : ""}
-                    {m.text}{" "}
-                    {m.starts &&
-                      new Date(m.starts).toLocaleString(
-                        en ? "en-GB" : "de-DE",
-                        { dateStyle: "medium", timeStyle: "long" },
-                      )}{" "}
-                    {m.ends && (
-                      <>
-                        {" "}
-                        –{" "}
-                        {new Date(m.ends).toLocaleTimeString(
-                          en ? "en-GB" : "de-DE",
-                          { timeStyle: "short" },
-                        )}{" "}
-                        ·{" "}
-                        {m.meeting === "phone"
-                          ? t("Telefon", "Phone")
-                          : m.meeting === "onsite"
-                            ? t("Vor Ort", "On site")
-                            : "Video"}
-                      </>
-                    )}
-                    {m.cancelled
-                      ? t(" · Abgesagt", " · Cancelled")
-                      : m.accepted && t(" · Bestätigt", " · Confirmed")}
-                    {m.starts &&
-                      !m.cancelled &&
-                      Date.parse(m.starts) > Date.now() &&
-                      !["withdrawn", "rejected", "closed"].includes(
-                        a.status,
-                      ) && (
-                        <>
-                          <button
-                            onClick={() =>
-                              window.confirm(
-                                t("Termin absagen?", "Cancel interview?"),
-                              ) && action("messages", { cancel: m.id })
-                            }
-                          >
-                            {t("Termin absagen", "Cancel interview")}
-                          </button>
-                          {!contract && !m.accepted && !m.mine && (
-                            <button
-                              onClick={() =>
-                                action("messages", { accept: m.id })
-                              }
-                            >
-                              {t("Annehmen", "Accept")}
-                            </button>
-                          )}
-                        </>
-                      )}
-                  </p>
-                ))}
-                {!["withdrawn", "closed", "rejected"].includes(a.status) &&
-                  (!a.anonymous || employer) && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const { starts, minutes, meeting, ...d } =
-                          Object.fromEntries(
-                            new FormData(e.currentTarget),
-                          ) as Record<string, string>;
-                        const time =
-                          d.kind === "interview" ? localInstant(starts) : null;
-                        if (d.kind === "interview" && !time)
-                          return tell(
-                            t(
-                              "Eindeutige Ortszeit für den Termin wählen",
-                              "Choose an unambiguous local interview time",
-                            ),
-                          );
-                        e.currentTarget.reset();
-                        action("messages", {
-                          ...d,
-                          ...(time
-                            ? {
-                                starts: time,
-                                minutes: Number(minutes),
-                                meeting,
-                              }
-                            : {}),
-                        });
-                      }}
-                    >
-                      <input aria-label="Message" required name="text" />
-                      <select name="kind" aria-label="Type">
-                        {!a.anonymous && <option value="chat">Chat</option>}
-                        {!a.anonymous && !contract && (
-                          <option value="interview">Interview</option>
-                        )}
-                        {employer && (
-                          <option value="note">
-                            {t("Interne Notiz", "Private note")}
-                          </option>
-                        )}
-                      </select>
-                      {!a.anonymous && !contract && (
-                        <details>
-                          <summary>
-                            {t("Termindetails", "Interview details")}
-                          </summary>
-                          <label>
-                            {t("Termin", "Interview")} ·{" "}
-                            {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                            <input
-                              name="starts"
-                              aria-label="Interview"
-                              type="datetime-local"
-                            />
-                          </label>
-                          <label>
-                            {t("Dauer in Minuten", "Minutes")}
-                            <input
-                              type="number"
-                              defaultValue={30}
-                              name="minutes"
-                              min={5}
-                              max={480}
-                            />
-                          </label>
-                          <label>
-                            {t("Format", "Format")}
-                            <select name="meeting">
-                              <option value="phone">
-                                {t("Telefon", "Phone")}
-                              </option>
-                              <option value="video">Video</option>
-                              <option value="onsite">
-                                {t("Vor Ort", "On site")}
-                              </option>
-                            </select>
-                          </label>
-                        </details>
-                      )}
-                      <button className="primary">{t("Senden", "Send")}</button>
-                    </form>
-                  )}
-              </>
-            )}
           </section>
         );
       })}
@@ -602,20 +473,20 @@ export function Inbox({
 
 function CalendarPanel({en}:{en:boolean}){
   const t=(de:string,eng:string)=>en?eng:de;
-  const [items,set]=useState<{id:number;starts:string;ends:string|null;meeting:string;application_id:number}[]>();
+  const [items,set]=useState<{id:number;starts:string;ends:string|null;meeting:string;application__job__title:string;application_id:number}[]>();
   const [error,fail]=useState(false);
   async function reload(){try{set(await api<typeof items>("calendar/"));fail(false);}catch{set(undefined);fail(true);}}
   return <details onToggle={e=>{if(e.currentTarget.open)void reload();else set(undefined);}}>
     <summary>{t("Kalender · bestätigte Termine","Calendar · confirmed appointments")}</summary>
     <button onClick={()=>void reload()}>{t("Aktualisieren","Refresh")}</button>
     {error&&<p role="status">{t("Kalender nicht verfügbar","Calendar unavailable")}</p>}
-    {items?.map(m=><p key={m.id}>{new Date(m.starts).toLocaleString(en?"en-GB":"de-DE")}{m.ends?" – "+new Date(m.ends).toLocaleString(en?"en-GB":"de-DE"):""} · {({video:t("Video","Video"),phone:t("Telefon","Phone"),onsite:t("Vor Ort","On site")} as Record<string,string>)[m.meeting]||m.meeting} · #{m.application_id}</p>)}
+    {items?.map(m=><p key={m.id}>{new Date(m.starts).toLocaleString(en?"en-GB":"de-DE")}{m.ends?" – "+new Date(m.ends).toLocaleString(en?"en-GB":"de-DE"):""} · {({video:t("Video","Video"),phone:t("Telefon","Phone"),onsite:t("Vor Ort","On site")} as Record<string,string>)[m.meeting]||m.meeting} · {m.application__job__title}</p>)}
     {items?.length===0&&<p>{t("Keine Termine","No appointments")}</p>}
   </details>;
 }
-function AlertPanel({en}:{en:boolean}){
+function AlertPanel({en,visit}:{en:boolean;visit:(id:number)=>void}){
   const t=(de:string,eng:string)=>en?eng:de;
-  const [data,set]=useState<{events:{id:number;application__job__title:string;status:string;created:string}[];visits:{id:number;company__name:string;day:string}[]}>();
+  const [data,set]=useState<{events:{id:number;application_id:number;application__job__title:string;status:string;created:string}[];visits:{id:number;company__name:string;day:string}[]}>();
   const [open,show]=useState(false);
   useEffect(()=>{if(!open)return;let live=true;
     const refresh=()=>api<NonNullable<typeof data>>("notifications/?include_visits=1").then(r=>{if(live)set(r);}).catch(()=>{if(live)set(undefined);});
@@ -625,7 +496,7 @@ function AlertPanel({en}:{en:boolean}){
   return <details onToggle={e=>show(e.currentTarget.open)}>
     <summary>{t("Mitteilungen","Notifications")}</summary>
     {data?.visits.map(v=><p key={"v"+v.id}>{v.day} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</p>)}
-    {data?.events.map(v=><p key={"e"+v.id}>{new Date(v.created).toLocaleString(en?"en-GB":"de-DE")} · {v.application__job__title} · {en ? v.status.replaceAll("_"," ") : status[v.status] || v.status}</p>)}
+    {data?.events.map(v=><button key={"e"+v.id} onClick={()=>visit(v.application_id)}>{new Date(v.created).toLocaleString(en?"en-GB":"de-DE")} · {v.application__job__title} · {en ? v.status.replaceAll("_"," ") : status[v.status] || v.status}</button>)}
     {data&&!data.events.length&&!data.visits.length&&<p>{t("Keine Mitteilungen","No notifications")}</p>}
   </details>;
 }

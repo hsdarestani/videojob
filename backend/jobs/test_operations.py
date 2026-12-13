@@ -22,6 +22,17 @@ class OperationsTests(TestCase):
     def grant(self, *permissions):
         self.staff.user_permissions.add(*Permission.objects.filter(codename__in=permissions))
 
+    def test_dashboard_links_filter_to_the_counted_rows(self):
+        self.grant("view_company", "view_profile", "view_report", "view_asset", "view_ticket", "view_job")
+        Company.objects.create(name="Already approved", approved=True)
+        dashboard = self.client.get("/admin/operations/")
+        from django.urls import reverse
+        self.assertEqual(len(dashboard.context["cards"]), 6)
+        for card in dashboard.context["cards"]:
+            response = self.client.get(reverse(card["url"]) + "?" + card["query"])
+            self.assertEqual(response.status_code, 200, card["url"])
+            self.assertEqual(response.context["cl"].result_count, card["count"])
+
     def test_staff_operations_company_report_and_suspension(self):
         self.assertNotContains(self.client.get("/admin/operations/"), "Companies pending approval")
         self.grant("view_company", "change_company", "view_profile", "change_profile", "view_report", "change_report")

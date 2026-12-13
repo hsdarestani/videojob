@@ -15,6 +15,9 @@ from .models import Ticket
 
 @admin.register(Ticket)
 class Support(admin.ModelAdmin):
+    ordering = ("resolved", "-created")
+    search_fields = ["subject"]
+    list_per_page = 30
     list_display = ["id", "subject", "created", "resolved"]
     readonly_fields = ["author", "subject", "body"]
     list_filter = ["resolved"]

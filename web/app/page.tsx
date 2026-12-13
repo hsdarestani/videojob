@@ -53,6 +53,9 @@ export default function Home() {
   const [en, language] = useState(false),
     [light, theme] = useState(false),
     [localSignup, allowLocal] = useState(false),
+    [passwordShown,revealPassword]=useState(false),
+    [resetSearch,clearSearch]=useState(0),
+    [recent,remember]=useState<string[]>([]),
     [register, signUp] = useState(false),
     [role, choose] = useState("candidate");
   const [me, identify] = useState<Profile>(),
@@ -187,15 +190,18 @@ export default function Home() {
   useEffect(() => {
     if (!me) return;
     load();
+    return () => {revision.current++}
+  }, [me, mode, query]);
+  useEffect(()=>{
+    if(!me)return;
+    let live=true;
     if (employer)
       api<Company[]>("companies/")
-        .then(setCompanies)
-        .catch(() => setCompanies([]));
-    files().catch(() => setAssets([]));
-    return () => {
-      revision.current++;
-    };
-  }, [me, mode, query]);
+        .then(rows=>{if(live)setCompanies(rows)})
+        .catch(() => {if(live)setCompanies([])});
+    api<Asset[]>("assets/").then(rows=>{if(live)setAssets(rows)}).catch(()=>{if(live)setAssets([])});
+    return ()=>{live=false};
+  },[me,employer]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => tell(""), 5500);
@@ -272,7 +278,7 @@ export default function Home() {
         role,
         consent: !!d.consent,
       });
-      await refresh();
+      revealPassword(false);await refresh();
       change(page === "erase" ? page : "feed");
     });
   };
@@ -315,6 +321,11 @@ export default function Home() {
       await api("demo/", { role });
       location.reload();
     });
+  function fileLabel(a:Asset){
+    const labels:Record<string,string>={photo:t("Profilfoto","Profile photo"),certificate:t("Zeugnis","Certificate"),job:t("Jobvideo","Job clip"),intro:t("Vorstellung","Introduction"),logo:"Logo",cv:"CV"}
+    return (labels[a.kind]||t("Datei","File"))+" "+(1+assets.filter(x=>x.kind===a.kind).findIndex(x=>x.id===a.id))+(a.created?" · "+new Date(a.created).toLocaleString(en?"en-GB":"de-DE",{dateStyle:"short",timeStyle:"short"}):"")
+  }
+  const completeness=me?[me.profession,me.city,me.preferences.skills?.length,me.preferences.languages?.length,me.preferences.cv?.trim()].filter(Boolean).length:0
   function upload(kind: string) {
     const image = kind === "photo" || kind === "logo";
     if (sandbox) return null;
@@ -364,7 +375,7 @@ export default function Home() {
                   width={80}
                 />
               )}
-              {a.id.slice(0, 6)} · {a.state}
+              <strong>{fileLabel(a)}</strong> · {({ready:a.approved?t("Freigegeben","Approved"):t("In Prüfung","Under review"),queued:t("Wartet","Queued"),processing:t("Wird verarbeitet","Processing"),held:t("Zurückgehalten","On hold"),quarantine:t("Gesperrt","Blocked")} as Record<string,string>)[a.state]||t("In Prüfung","Under review")}
               {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note}</p>}
               {a.state==="held"&&a.appeal&&<p>{t("Einspruch eingereicht","Appeal submitted")}</p>}
               {a.state==="held"&&!a.appeal&&<button onClick={()=>{
@@ -525,7 +536,7 @@ export default function Home() {
                   <label>
                     {t("Passwort", "Password")}
                     <input
-                      type="password"
+                      type={passwordShown?"text":"password"}
                       name="password"
                       minLength={8}
                       required
@@ -534,6 +545,7 @@ export default function Home() {
                       }
                     />
                   </label>
+                  <button type="button" className="visibilityButton" aria-pressed={passwordShown} onClick={()=>revealPassword(!passwordShown)}>{passwordShown?t("Passwort ausblenden","Hide password"):t("Passwort anzeigen","Show password")}</button>
                   {register && (
                     <>
                       <label>
@@ -570,7 +582,7 @@ export default function Home() {
                   notify={tell}
                 />
                 {localSignup && (
-                  <button onClick={() => signUp(!register)}>
+                  <button onClick={() => {revealPassword(false);signUp(!register)}}>
                     {register
                       ? t("Zur Anmeldung", "Back to sign in")
                       : t("Neu registrieren", "Register")}
@@ -998,7 +1010,7 @@ export default function Home() {
                       )}
                       <textarea
                         name="message"
-                        aria-label="Message"
+                        aria-label={t("Nachricht","Message")}
                         defaultValue={applicationDraft?.job===job.id?applicationDraft.text:""}
                         maxLength={1500}
                         placeholder={t(
@@ -1024,7 +1036,7 @@ export default function Home() {
                               </option>
                               {choices.map((a) => (
                                 <option key={a.id} value={a.id}>
-                                  {a.id.slice(0, 6)}
+                                  {fileLabel(a)}
                                 </option>
                               ))}
                             </select>
@@ -1039,7 +1051,7 @@ export default function Home() {
                           .filter((a) => a.kind === "cv" && a.approved)
                           .map((a) => (
                             <option key={a.id} value={a.id}>
-                              CV {a.id.slice(0, 6)}
+                              {fileLabel(a)}
                             </option>
                           ))}
                       </select>
@@ -1069,18 +1081,20 @@ export default function Home() {
             <section className="workspace searchPage">
               <Heading icon={Search}>{t("Stellen suchen", "Find roles")}</Heading>
               <form
-                className="grid"
+                className="grid" key={resetSearch}
                 onSubmit={(e) => {
                   let d = fields(e);
                   clearLink();
                   filter(d.sort || "for-you");
                   delete d.sort;
+                  if(d.q?.trim())remember(previous=>[d.q.trim(),...previous.filter(x=>x!==d.q.trim())].slice(0,5))
                   search(new URLSearchParams(d).toString());
                 }}
               >
-                <input aria-label="Job" placeholder={t("Jobtitel oder Stichwort", "Job title or keyword")} name="q" />
+                <datalist id="recent-searches">{recent.map(q=><option key={q} value={q}/>)}</datalist>
+                <input type="search" defaultValue={new URLSearchParams(query).get("q")||""} list="recent-searches" aria-label="Job" placeholder={t("Jobtitel oder Stichwort", "Job title or keyword")} name="q" />
                 <input
-                  name="city"
+                  name="city" defaultValue={new URLSearchParams(query).get("city")||""}
                   aria-label={t("Ort", "City")}
                   placeholder={t("Ort", "City")}
                 />
@@ -1096,8 +1110,10 @@ export default function Home() {
                   Remote
                 </label>
                 <SearchFields en={en} />
+                <button type="button" onClick={e=>{clearLink();search("");filter("for-you");clearSearch(n=>n+1);remember([])}}>{t("Suche zurücksetzen","Clear search")}</button>
                 <button className="primary"><Search aria-hidden />{t("Suchen", "Search")}</button>
               </form>
+              {!loading&&jobs.length>0&&<p role="status">{t("Angezeigte Stellen","Jobs shown")} · {jobs.length}</p>}
               {loading && <Skeleton label={t("Suche läuft", "Searching")} />}
               {!loading && !jobs.length && (
                 <p role="status">
@@ -1150,6 +1166,14 @@ export default function Home() {
                 <span className="monogram" aria-hidden>{me.profession?.slice(0,2) || <UserRound />}</span>
                 <div><strong>{me.profession}</strong><div>{[me.city, kinds[me.employment]].filter(Boolean).join(" · ")}</div></div>
               </div>}
+              {!employer&&<section className="progressProfile">
+                <strong>{t("Dein Profil","Your profile")} · {completeness}/5</strong>
+                <progress aria-label={t("Profilfortschritt","Profile completion")} value={completeness} max={5}/>
+                <div>{t("Wunschberuf, Ort, Fähigkeiten, Sprachen und Lebenslauf","Role, location, skills, languages and CV")}</div>
+                <div className="row"><button onClick={()=>document.querySelector<HTMLInputElement>('[name=profession]')?.focus()}>{t("Profil bearbeiten","Edit profile")}</button>
+                <button onClick={()=>document.getElementById("profileFiles")?.scrollIntoView()}>{t("Meine Dateien","My files")}</button></div>
+                {!!me.preferences.skills?.length&&<div className="row">{me.preferences.skills.map((skill,i)=><span className="skill" key={i}>{skill}</span>)}</div>}
+              </section>}
               <Assistant
                 onStoryboard={!sandbox && employer ? setStoryboard : undefined}
                 onVacancy={employer&&!sandbox?(id,text)=>{
@@ -1325,6 +1349,7 @@ export default function Home() {
                       {t("Speichern", "Save profile")}
                     </button>
                   </form>
+                  <h2 id="profileFiles">{t("Fotos, Videos und Dokumente","Photos, videos and documents")}</h2>
                   {upload("photo")}
                   {upload("intro")}
                   {upload("cv")}
@@ -1514,7 +1539,7 @@ export default function Home() {
                     {i===0?t("Hauptvideo","Primary video"):t("Weiteres Video","Additional video")+" "+i}
                     <select name={name}>
                       <option value="">{t("Ohne Video", "No video")}</option>
-                      {assets.filter(a=>a.kind==="job"&&a.approved&&a.state==="ready").map(a=><option key={a.id} value={a.id}>{a.id.slice(0,6)}</option>)}
+                      {assets.filter(a=>a.kind==="job"&&a.approved&&a.state==="ready").map(a=><option key={a.id} value={a.id}>{fileLabel(a)}</option>)}
                     </select>
                   </label>)}
                   <label>

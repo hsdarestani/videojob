@@ -210,11 +210,14 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
   const t = (de: string, eng: string) => (en ? eng : de);
   const organizations = new Map(companies.map(c => [c.id, c.name]));
   const current = organizations.has(company) ? company : companies[0]?.id || jobs[0]?.company;
+  const [term,search]=useState("");
   const [office, setOffice] = useState("");
   const offices = [...new Set(jobs.filter(j => j.company === current).map(j => j.city + ", " + j.country))];
   const selectedOffice = offices.includes(office) ? office : "";
   const owners = new Set(companies.filter(c => c.owner && c.approved).map(c => c.id));
-  const visible = jobs.filter((j) => j.company === current && (!selectedOffice || j.city + ", " + j.country === selectedOffice));
+  const visible = jobs.filter((j) => j.company === current && j.title.toLocaleLowerCase().includes(term.trim().toLocaleLowerCase()) && (!selectedOffice || j.city + ", " + j.country === selectedOffice));
+  const selected=new Set(visible.map(job=>job.id))
+  const totals=stats.filter(metric=>selected.has(metric.id))
   useEffect(() => {
     let active = true;
     show([]);
@@ -237,7 +240,7 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
         {t("Unternehmen", "Organization")}
         <select
           value={current}
-          onChange={(e) => { choose(Number(e.target.value)); setOffice(""); }}
+          onChange={(e) => { choose(Number(e.target.value)); setOffice("");search(""); }}
         >
           {[...organizations].map(([id, name]) => (
             <option key={id} value={id}>
@@ -252,6 +255,7 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
           {offices.map(o => <option key={o}>{o}</option>)}
         </select>
       </label>
+      <input type="search" style={{gridColumn:"1/-1"}} aria-label={t("Stellen durchsuchen","Search vacancies")} placeholder={t("Stellen durchsuchen","Search vacancies")} value={term} onChange={e=>search(e.target.value)}/>
       <Disconnect key={current} company={current} en={en} />
       <div className="metrics">
         <div>
@@ -260,13 +264,13 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
         </div>
         <div>
           <strong>
-            {stats.length ? stats.reduce((n, x) => n + x.unique_views, 0) : "–"}
+            {stats.length ? totals.reduce((n, x) => n + x.unique_views, 0) : "–"}
           </strong>
           {t("Aufrufe", "Total job views")}
         </div>
         <div>
           <strong>
-            {stats.length ? stats.reduce((n, x) => n + x.applications, 0) : "–"}
+            {stats.length ? totals.reduce((n, x) => n + x.applications, 0) : "–"}
           </strong>
           {t("Eingänge", "Submissions")}
         </div>

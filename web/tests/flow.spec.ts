@@ -111,19 +111,30 @@ test("employer publishes and candidate applies across separate sessions", async 
   ).toBeVisible();
   const card = employer.locator("section.card").filter({hasText:title});
   await card.getByRole("button", {name:"Chat", exact:true}).click();
-  await card.getByLabel("Message", {exact:true}).fill("Synthetic invitation");
-  await card.getByRole("button", {name:"Senden", exact:true}).click();
-  await expect(card.getByText("Synthetic invitation", {exact:true})).toBeVisible();
+  await employer.getByLabel("Nachricht", {exact:true}).fill("Synthetic invitation");
+  await employer.getByRole("button", {name:"Senden", exact:true}).click();
+  await expect(employer.getByText("Synthetic invitation", {exact:true})).toBeVisible();
   await page.context().setOffline(false);
   await expect(page.getByText(/Kern Studio \/ Match/i)).toBeVisible({timeout:10000});
   await expect(page.getByText("Synthetic invitation", {exact:true})).toBeVisible();
-  await page.getByLabel("Message", {exact:true}).fill("Synthetic response");
+  for(const width of [320,360,375,393,430,768,1280]){
+    await page.setViewportSize({width,height:800});
+    const dialog=page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    if(process.env.VJ_CAPTURE)await page.screenshot({path:process.env.VJ_CAPTURE+"/chat-"+width+".png"});
+  }
+  if(process.env.VJ_CAPTURE)await employer.screenshot({path:process.env.VJ_CAPTURE+"/employer.png"});
+  await page.getByLabel("Nachricht", {exact:true}).fill("Synthetic response");
   await page.getByRole("button", {name:"Senden", exact:true}).click();
   await expect(page.getByText("Synthetic response", {exact:true})).toBeVisible();
   await employer.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(card.getByText("Synthetic response", {exact:true})).toBeVisible();
+  await expect(employer.getByText("Synthetic response", {exact:true})).toBeVisible();
+  await page.getByRole("dialog").getByRole("button",{name:"Zurück",exact:true}).click();
+  page.once("dialog", dialog=>dialog.accept());
   await page.getByText("Zurückziehen").click();
   await expect(page.getByText("Kern Studio / Zurückgezogen", {exact:true})).toBeVisible();
-  await expect(page.getByText(/Eingegangen .*→ Match .*→ Zurückgezogen/)).toBeVisible();
+  await page.getByText("Verlauf",{exact:true}).click();
+  await expect(page.locator(".journey li")).toHaveText([/Eingegangen/,/Match/,/Zurückgezogen/]);
   await employer.close();
 });

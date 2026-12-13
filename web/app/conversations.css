@@ -1,0 +1,56 @@
+.switcher,.findApps,.threadHead,.line,.threadMenu,.schedule{display:flex;align-items:center;gap:8px}
+.switcher{background:var(--panel);padding:4px;border-radius:16px}
+.switcher button{flex:1;padding-inline:5px}
+.switcher button[aria-pressed=true],.findApps button[aria-pressed=true]{background:var(--wash);color:var(--pop)}
+.findApps{flex-wrap:wrap;margin:16px 0}
+.findApps input{flex:1 1 36%}
+.findApps select{flex:1 1 115px;font-size:14px}
+.findApps button,.threadMenu button,.threadMenu a,.thread button:hover{background:var(--lift)}
+.portrait{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--wash);color:var(--pop);font-size:20px;font-weight:bold;overflow:hidden}
+.workspace .portrait img{width:100%;height:100%;object-fit:cover}
+.application>.portrait{float:left;margin-right:12px}
+.journey{border-left:2px solid var(--pop);margin-left:8px;list-style:disc;padding-left:22px}
+.journey li{margin-block:12px;font-size:14px}
+.workspace button.chatRow{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) auto;text-align:left;background:none;border-bottom:1px solid var(--line);border-radius:0;padding:16px 4px;gap:12px}
+.chatRow>span:not(.portrait),.threadHead>div{display:grid;min-width:0;gap:3px;color:var(--soft);font-size:14px;font-weight:400}
+.chatRow strong,.threadHead strong,.chatRow:has(b)>span:nth-child(2)>span:last-child{color:var(--ink);font-weight:650;font-size:16px}
+.chatRow>span:last-child{justify-items:end;font-size:12px}
+.chatRow b,.application button b{background:var(--accent);color:#11141c;border-radius:16px;padding:3px 8px}
+.chatRow span span,.chatRow strong,.threadHead span,.threadHead strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:has(.thread[open]){overflow:hidden}
+dialog.thread[open]{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);width:min(740px,100vw);height:min(880px,calc(var(--screen,100dvh) - 48px));max-width:100%;max-height:none;padding:0;border:1px solid var(--line);border-radius:24px;overflow:hidden;margin:auto}
+.thread::backdrop{background:#010613ab}
+.threadHead,.compose{background:var(--panel);padding:12px 16px;flex:none}
+.threadHead{border-bottom:1px solid var(--line);gap:12px}
+.threadHead button,.line button{padding:0;width:46px;flex:none}
+.chatLog{flex:1;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;padding:12px clamp(14px,4vw,36px) 24px}
+.day,.event{text-align:center;color:var(--soft);font-size:13px;margin:12px auto}
+.event{background:var(--wash);width:fit-content;padding:6px 12px;border-radius:14px;color:var(--pop)}
+.bubble{margin-top:14px;width:fit-content;max-width:83%;border-radius:18px 18px 18px 4px;background:var(--lift);padding:10px 15px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.bubble.group{margin-top:3px}
+.bubble.out{margin-left:auto;background:var(--accent);color:#11141c;border-radius:18px 18px 4px 18px}
+.bubble time{display:block;text-align:right;font-size:12px;opacity:.8;margin-top:3px}
+.bubble.note,.bubble.interview{background:var(--panel);border:1px solid var(--pop);color:var(--ink);padding:16px}
+.bubble strong,.threadMenu a{display:flex;gap:8px;align-items:center;color:var(--pop);margin-bottom:8px}
+.threadMenu,.schedule{flex-wrap:wrap;padding:6px 0 12px}
+.threadMenu a{padding:12px;border-radius:12px;margin:0}
+.compose{max-height:58%;overflow:auto;border-top:1px solid var(--line)}
+.line textarea{flex:1;resize:none;field-sizing:content;max-height:120px;line-height:1.4}
+.line .primary:hover{background:var(--accent)}
+.thread [role=alert]{padding:10px 16px}
+@media(max-width:740px){
+dialog.thread[open]{height:var(--screen,100dvh);border:0;border-radius:0;bottom:auto;margin:0}
+.threadHead{padding:calc(7px + var(--top)) 10px 7px 2px;gap:6px}
+.compose{padding:8px 10px calc(8px + var(--safe)) 4px}
+.line{gap:4px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+.line textarea{min-height:46px}
+.line button.primary{justify-content:center}
+.compose form{margin:0;padding:0;gap:6px}
+.progressProfile{display:grid;gap:12px;padding:18px;border-radius:16px;background:var(--panel);margin-bottom:20px;font-size:14px;color:var(--soft)}
+.progressProfile strong{color:var(--ink);font-size:18px}
+.progressProfile progress{width:100%;height:8px;accent-color:var(--pop)}
+.progressProfile .skill,.progressProfile button{background:var(--lift);border-radius:14px;padding:8px 12px;color:var(--ink)}
+.progressProfile .row{flex-wrap:wrap}
+.entry button.visibilityButton{justify-content:flex-end;color:var(--pop);background:none;font-size:14px;margin:0;padding:0}

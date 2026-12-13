@@ -125,20 +125,20 @@ function StatementView({
         )}
         {failed && (
           <p role="alert">
-            {en ? "Billing request failed." : "Abrechnungsanfrage fehlgeschlagen."}
+            {en ? "Request failed. Check your subscription before trying again." : "Anfrage fehlgeschlagen. Prüfe vor dem nächsten Versuch dein Abo."}
           </p>
         )}
         <h3>{en ? "Invoices" : "Rechnungen"}</h3>
         {!statement.invoices.length && (
           <p>{en ? "No invoices yet." : "Noch keine Rechnungen."}</p>
         )}
-        {statement.invoices.map(({ invoice, hosted }) =>
+        {statement.invoices.map(({ invoice, hosted },index) =>
           hosted ? (
             <a key={invoice} href={hosted} rel="noreferrer" target="_blank">
-              {invoice}
+              {en?"View invoice":"Rechnung ansehen"} · {index+1} ↗
             </a>
           ) : (
-            <span key={invoice}>{invoice}</span>
+            <span key={invoice}>{en?"Invoice":"Rechnung"} {index+1} · {en?"Link unavailable":"Link nicht verfügbar"}</span>
           ),
         )}
       </div>

@@ -337,7 +337,7 @@ test("withdrawal re-fetches the server-redacted snapshot and revoked membership 
     seen.push(path);
     if (path === "applications/?limit=1&before=6")
       return [{ id, status: "withdrawn", profile: {} }];
-    if (path === "applications/5/messages/") return [];
+    if (path === "applications/5/messages/?limit=40") return [];
     throw Error("unexpected route");
   };
   assert.deepEqual(await freshThread(api, 5), {

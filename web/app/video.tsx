@@ -21,6 +21,11 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
     [waiting, buffer] = useState(true),
     [playing, play] = useState(false),
     [manual, pause] = useState(false);
+  useEffect(()=>{
+    const resume=()=>{if(active&&failed&&!document.hidden)reload(v=>v+1)}
+    window.addEventListener("online",resume)
+    return ()=>window.removeEventListener("online",resume)
+  },[active,failed])
   const counted = useRef<number | null>(null);
   const progress = useRef<HTMLDivElement>(null);
   const visible = useRef(active);
@@ -80,7 +85,7 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
     const v = ref.current!;
     function sync() {
       if (!active || covered || document.hidden || manual || failed) v.pause();
-      else v.play().catch(() => {});
+      else v.play().catch(() => {if(!v.paused||document.hidden)return;buffer(false);play(false)});
     }
     sync();
     document.addEventListener("visibilitychange", sync);

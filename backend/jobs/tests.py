@@ -358,6 +358,30 @@ class Workflows(TestCase):
         self.assertEqual(self.c.post(block, {"enabled": False}, format="json").status_code, 200)
         self.assertFalse(self.users[0].profile.blocked.filter(pk=employer.pk).exists())
 
+    def test_inbox_privacy_cursors_and_retries(self):
+        path = self.submit() + "messages/"
+        payload = dict(kind="chat", text="Hello", request_id="3a5a7018-048f-41a5-9480-61027a7bd443")
+        first = self.e.post(path, payload).data["id"]
+        self.assertEqual(self.e.post(path, payload).data["id"], first)
+        self.assertEqual(self.e.post(path, dict(payload, text="Different")).status_code, 409)
+        last = self.e.post(path, dict(kind="chat", text="Second")).data["id"]
+        note = self.e.post(path, dict(kind="note", text="Restricted")).data["id"]
+        listing = "/api/applications/?unread=1"
+        row = self.c.get(listing).data[0]
+        self.assertEqual(row["preview"]["text"], "Second")
+        self.assertEqual(row["unread"], 2)
+        self.assertEqual(self.e.get(listing).data, [])
+        self.assertEqual(self.c.get(path+"?limit=1").data[0]["id"], last)
+        self.assertEqual(self.c.get(path+f"?limit=1&before={last}").data[0]["id"], first)
+        self.assertEqual(self.out.post(path, {"read": last}).status_code, 404)
+        self.assertEqual(self.c.post(path, {"read": note}).status_code, 404)
+        for key in [last, first]:
+            self.assertEqual(self.c.post(path, {"read": key}).status_code, 204)
+        self.assertEqual(self.c.get(listing).data, [])
+        self.c.post(path, {"kind":"chat", "text":"Personal"})
+        self.c.post(path.replace("messages/", "withdrawn/"))
+        self.assertNotIn(b"Personal", self.e.get("/api/applications/").content)
+
     def test_messages(self):
         path = self.submit() + "messages/"
         self.assertEqual(self.out.get(path).status_code, 404)

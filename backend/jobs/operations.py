@@ -19,6 +19,9 @@ def record(request, action, obj, reason):
 
 class NoCreateDelete(admin.ModelAdmin):
     actions = None
+    list_per_page = 30
+    show_full_result_count = False
+    ordering = ("-pk",)
 
     def has_add_permission(self, request):
         return False
@@ -39,9 +42,10 @@ class CompanyForm(ReasonForm):
 
 
 class CompanyReviewAdmin(NoCreateDelete):
+    search_fields = ["name"]
     form = CompanyForm
     list_display = ["id", "name", "approved", "created"]
-    list_filter = ["approved"]
+    list_filter = ["approved", "created"]
     fields = ["name", "description", "locations", "approved", "decision_reason"]
     readonly_fields = ["name", "description", "locations"]
 
@@ -63,9 +67,10 @@ class JobForm(ReasonForm):
 
 
 class JobReviewAdmin(NoCreateDelete):
+    search_fields = ["title", "company__name", "city"]
     form = JobForm
     list_display = ["id", "title", "company", "suspended", "expires"]
-    list_filter = ["suspended"]
+    list_filter = ["suspended", "country"]
     fields = ["title", "company", "description", "suspended", "decision_reason"]
     readonly_fields = ["title", "company", "description"]
 
@@ -87,6 +92,7 @@ class ReportForm(ReasonForm):
 
 
 class ReportReviewAdmin(NoCreateDelete):
+    search_fields = ["job__title","job__company__name"]
     form = ReportForm
     list_display = ["id", "job", "created", "resolved"]
     list_filter = ["resolved"]
@@ -109,6 +115,7 @@ class ReportReviewAdmin(NoCreateDelete):
 
 
 class ScopedMembershipAdmin(NoCreateDelete):
+    search_fields = ["company__name"]
     list_display = ["id", "company", "user_id", "owner"]
     fields = ["company", "user_id", "owner"]
     readonly_fields = fields
@@ -259,16 +266,24 @@ admin.site.index_template = "admin/jobs/operations_index.html"
 def dashboard(request):
     cards = []
     sources = [
-        ("jobs.view_profile", "Active accounts", Profile.objects.filter(sandbox=None,user__is_active=True), "admin:jobs_profile_changelist"),
+        ("jobs.view_profile", "Active accounts", Profile.objects.filter(sandbox=None,user__is_active=True,user__is_staff=False,user__is_superuser=False), "admin:jobs_profile_changelist"),
         ("jobs.view_company", "Companies pending approval", Company.objects.filter(sandbox=None,approved=False), "admin:jobs_company_changelist"),
         ("jobs.view_job", "Suspended vacancies", Job.objects.filter(company__sandbox=None,suspended=True), "admin:jobs_job_changelist"),
         ("jobs.view_report", "Open reports", Report.objects.filter(job__company__sandbox=None,resolved=False), "admin:jobs_report_changelist"),
         ("jobs.view_asset", "Media awaiting review", Asset.objects.filter(owner__profile__isnull=False,owner__profile__sandbox=None,state__in=["quarantine","held"]), "admin:jobs_asset_changelist"),
         ("jobs.view_ticket", "Open support tickets", Ticket.objects.filter(author__profile__sandbox=None,resolved=False), "admin:jobs_ticket_changelist"),
     ]
+    filters = {
+        "admin:jobs_profile_changelist": "user__is_active__exact=1",
+        "admin:jobs_company_changelist": "approved__exact=0",
+        "admin:jobs_job_changelist": "suspended__exact=1",
+        "admin:jobs_report_changelist": "resolved__exact=0",
+        "admin:jobs_asset_changelist": "state__in=quarantine,held",
+        "admin:jobs_ticket_changelist": "resolved__exact=0",
+    }
     for permission,label,rows,url in sources:
         if request.user.has_perm(permission):
-            cards.append({"label":label,"count":rows.count(),"url":url})
+            cards.append({"label":label,"count":rows.count(),"url":url,"query":filters[url]})
     return TemplateResponse(request, "admin/jobs/operations_dashboard.html", {
         **admin.site.each_context(request), "title":"Operations dashboard", "cards":cards,
     })

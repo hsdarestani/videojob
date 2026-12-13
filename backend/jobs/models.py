@@ -249,3 +249,21 @@ class ProductionRequest(Record):
     cancelled = m.DateTimeField(null=True)
     delivered = m.DateTimeField(null=True)
     video = m.OneToOneField(Asset, m.SET_NULL, null=True)
+
+
+class ConversationRead(m.Model):
+    application = m.ForeignKey(Application, m.CASCADE)
+    reader = m.ForeignKey(User, m.CASCADE)
+    through = m.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("application", "reader")
+
+
+class MessageRequest(m.Model):
+    message = m.OneToOneField(Communication, m.CASCADE)
+    author = m.ForeignKey(User, m.CASCADE)
+    key = m.UUIDField()
+
+    class Meta:
+        unique_together = ("author", "key")

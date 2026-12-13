@@ -104,6 +104,7 @@ export type Job = {
 };
 export type CompanyOverview = Company & { followers: number; jobs: Job[]; reviews?: {id:number;kind:string;score:number;body:string}[] };
 export type Asset = {
+  created?:string;
   moderation_note?: string;
   appeal?: string;
   id: string;
@@ -112,6 +113,9 @@ export type Asset = {
   approved: boolean;
 };
 export type Application = {
+  city?:string;
+  unread?:number;
+  preview?:{text:string;at:string;mine:boolean};
   id: number;
   job: string;
   job_id: number;
@@ -133,6 +137,8 @@ export type Application = {
   history: { status: string; at: string }[];
 };
 export type Message = {
+  can_accept?:boolean;
+  can_cancel?:boolean;
   id: number;
   text: string;
   mine: boolean;
@@ -507,7 +513,7 @@ export async function freshThread(api: Api, id: number) {
     "applications/?limit=1&before=" + (id + 1),
   );
   if (a?.id !== id) throw new RequestFailure(404);
-  const messages = await api<Message[]>("applications/" + id + "/messages/");
+  const messages = await api<Message[]>("applications/" + id + "/messages/?limit=40");
   return { application: a, messages };
 }
 

@@ -118,7 +118,7 @@ def calendar(r):
     if r.query_params.get("download") != "ics":
         return private(
             list(
-                q.values("id", "application_id", "starts", "ends", "meeting", "text")[
+                q.values("id", "application_id", "starts", "ends", "meeting", "text", "application__job__title")[
                     :250
                 ]
             )

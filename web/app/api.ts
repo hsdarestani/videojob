@@ -50,6 +50,10 @@ export type Job = {
   questions: string[];
 };
 export type Application = {
+  city: string;
+  logo?: string;
+  unread: number;
+  preview?: {text:string;at:string;mine:boolean};
   id: number;
   job: string;
   job_id: number;
@@ -67,6 +71,9 @@ export type Application = {
   history: { status: string; at: string }[];
 };
 export type Message = {
+  created:string;
+  can_accept:boolean;
+  can_cancel:boolean;
   id: number;
   text: string;
   kind: string;
@@ -78,6 +85,7 @@ export type Message = {
   accepted: boolean;
 };
 export type Asset = {
+  created?:string;
   moderation_note?: string;
   appeal?: string;
   id: string;
