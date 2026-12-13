@@ -1,5 +1,7 @@
 """Private production requests. Never charge or auto-publish."""
 from django import forms
+from os import environ
+
 from django.conf import settings
 from django.contrib import admin
 from django.db import transaction
@@ -18,7 +20,7 @@ def enabled():
         return not settings.SANDBOX and settings.PRODUCTION_FIXTURE
     from .identity import public_policy
 
-    return bool(public_policy() and settings.env.get("VJ_PRODUCTION_TERMS") == settings.LEGAL_APPROVED_VERSION)
+    return bool(public_policy() and environ.get("VJ_PRODUCTION_TERMS") == settings.LEGAL_APPROVED_VERSION)
 
 
 def owners():

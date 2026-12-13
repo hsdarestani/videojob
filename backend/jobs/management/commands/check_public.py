@@ -1,4 +1,6 @@
 """Refuse public startup against a preview database or unavailable inspection service."""
+from os import environ
+
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -9,10 +11,10 @@ from jobs.scanner import ready
 
 class Command(BaseCommand):
     def handle(self, **options):
-        if not public_policy() or settings.env.get("VJ_PRIVATE_SCANNER") != "1":
+        if not public_policy() or environ.get("VJ_PRIVATE_SCANNER") != "1":
             raise CommandError("Public policy, sender or inspection configuration incomplete")
         if (settings.EMAIL_USE_TLS == settings.EMAIL_USE_SSL or not settings.EMAIL_HOST_USER
-                or settings.env.get("VJ_SENDER_VERIFIED") != "1"):
+                or environ.get("VJ_SENDER_VERIFIED") != "1"):
             raise CommandError("Authenticated mail submission required")
         if (
             User.objects.filter(username="studio@example.invalid", is_active=True).exists()

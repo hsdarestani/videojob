@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
 
 from celery import shared_task
+from os import environ
+
 from django.conf import settings
 from django.core.files import File
 
@@ -55,10 +57,10 @@ def scan(path):
     if (
         settings.DEV
         and not settings.SANDBOX
-        and settings.env.get("VJ_SYNTHETIC_MEDIA") == "1"
+        and environ.get("VJ_SYNTHETIC_MEDIA") == "1"
     ):
         return
-    if not settings.DEV and not settings.SANDBOX and settings.env.get("VJ_PRIVATE_SCANNER") == "1":
+    if not settings.DEV and not settings.SANDBOX and environ.get("VJ_PRIVATE_SCANNER") == "1":
         from .scanner import inspect_upload
 
         return inspect_upload(path)

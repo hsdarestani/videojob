@@ -3,6 +3,8 @@
 import re
 from uuid import uuid4
 
+from os import environ
+
 from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, Http404
@@ -59,7 +61,7 @@ def assets(r):
         from .scanner import ready
         from rest_framework.exceptions import APIException
 
-        require(settings.env.get("VJ_PRIVATE_SCANNER") == "1")
+        require(environ.get("VJ_PRIVATE_SCANNER") == "1")
         if not ready():
             class ScannerUnavailable(APIException):
                 status_code = 503
