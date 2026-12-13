@@ -283,7 +283,11 @@ def apply(r, pk):
             "city": p.city,
             "employment": p.employment,
             "email": r.user.email,
-            "preferences": p.preferences,
+            "preferences": {
+                k: v
+                for k, v in p.preferences.items()
+                if k not in ["instant", "interests", "distance", "relocate"]
+            },
         }
         a = Application.objects.create(
             candidate=r.user,

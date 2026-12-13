@@ -587,3 +587,24 @@ video {
     margin-top: 16px;
   }
 }
+.advanced {
+  grid-column: 1/-1;
+  background: var(--panel);
+  border-radius: 16px;
+  padding: 12px 16px;
+}
+summary {
+  cursor: pointer;
+  min-height: 36px;
+  padding: 6px 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.advanced .grid {
+  display: grid;
+  gap: 14px;
+  padding: 14px 0;
+}
+.tile {
+  flex-wrap: wrap;
+}

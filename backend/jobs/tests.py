@@ -224,6 +224,38 @@ class Workflows(TestCase):
         )
         self.assertEqual(Application.objects.get().status, "interview_scheduled")
 
+    def test_preferences(self):
+        path = "/api/me/"
+        fields = dict(
+            salary=30000,
+            maximum=45000,
+            period="year",
+            currency="CHF",
+            start="2027-01-03",
+            permits=["DE", "CH"],
+            distance=12,
+            education="Test",
+            years=3,
+            training="IT",
+            portfolio="https://example.org/",
+            relocate=True,
+        )
+        self.assertEqual(
+            self.c.patch(path, dict(preferences=fields), format="json").data[
+                "preferences"
+            ],
+            fields,
+        )
+        for obj in [
+            dict(maximum=10000),
+            dict(start="2026-02-31"),
+            dict(permits=["XX"]),
+        ]:
+            self.assertEqual(
+                self.c.patch(path, dict(preferences=obj), format="json").status_code,
+                400,
+            )
+
     def test_profile(self):
         self.users[0].refresh_from_db()
         result = self.c.patch(
@@ -378,6 +410,7 @@ class Sandbox(TestCase):
                 client.post("/api/demo/", {"role": "candidate"}).status_code, 200
             )
         j = c.get("/api/jobs/").data[0]
+        call_command("demo")
         self.assertEqual(
             d.post(f"/api/jobs/{j['id']}/apply/", {"consent": True}).status_code, 404
         )

@@ -8,6 +8,8 @@ export type Profile = {
   availability: string;
   following: number[];
   preferences: {
+    [key: string]: unknown;
+    permits?: string[];
     instant?: boolean;
     cv?: string;
     skills?: string[];

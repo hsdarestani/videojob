@@ -51,7 +51,7 @@ class Command(BaseCommand):
             ),
         ]:
             company, _ = Company.objects.get_or_create(
-                name=name, defaults=dict(approved=True, locations=[city])
+                name=name, sandbox=None, defaults=dict(approved=True, locations=[city])
             )
             Membership.objects.get_or_create(
                 company=company, user=user, defaults=dict(owner=True)

@@ -12,6 +12,21 @@ class Credentials(s.Serializer):
 
 
 class Preferences(s.Serializer):
+    first_name = s.CharField(required=False, max_length=80)
+    last_name = s.CharField(required=False, max_length=80)
+    phone = s.CharField(required=False, max_length=32)
+    current = s.CharField(required=False, max_length=120)
+    years = s.IntegerField(required=False, min_value=0, max_value=100)
+    education = s.CharField(required=False, max_length=500)
+    training = s.CharField(required=False, max_length=500)
+    licence = s.CharField(required=False, max_length=80)
+    portfolio = s.URLField(required=False, max_length=500)
+    distance = s.IntegerField(required=False, min_value=0, max_value=20000)
+    relocate = s.BooleanField(required=False)
+    permits = s.ListField(
+        child=s.ChoiceField(choices=["DE", "AT", "CH"]), max_length=3, required=False
+    )
+    maximum = s.IntegerField(required=False, min_value=0, max_value=10000000)
     skills = s.ListField(
         child=s.CharField(max_length=60), max_length=40, required=False
     )
@@ -26,7 +41,16 @@ class Preferences(s.Serializer):
     currency = s.ChoiceField(choices=["EUR", "CHF"], required=False)
     period = s.ChoiceField(choices=["hour", "month", "year"], required=False)
     instant = s.BooleanField(required=False)
-    start = s.CharField(max_length=10, required=False)
+    start = s.RegexField(r"^\d{4}-\d{2}-\d{2}$", required=False)
+
+    def validate_start(self, value):
+        from datetime import date
+
+        try:
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            raise s.ValidationError("Invalid date")
+
     cv = s.CharField(max_length=5000, required=False, allow_blank=True)
 
 
@@ -43,6 +67,12 @@ class Candidate(s.ModelSerializer):
         model = Profile
         fields = "role visibility availability preferences profession city employment blocked following".split()
         read_only_fields = ["role", "blocked", "following"]
+
+    def validate_preferences(self, d):
+        current = {**self.instance.preferences, **d} if self.instance else d
+        if current.get("maximum", 10000000) < current.get("salary", 0):
+            raise s.ValidationError("Invalid salary range")
+        return d
 
     def update(self, instance, data):
         if "preferences" in data:

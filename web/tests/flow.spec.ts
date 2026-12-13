@@ -18,7 +18,9 @@ test("employer publishes and candidate applies across separate sessions", async 
     .getByLabel("Beschreibung")
     .fill("Prototype with the design team.");
   await employer.getByLabel("Brutto").fill("70000");
-  await employer.getByText("Veröffentlichen").click();
+  await employer
+    .getByRole("button", { name: "Veröffentlichen", exact: true })
+    .click();
   await expect(employer.getByText(title, { exact: false })).toBeVisible();
   await page.goto("/");
   await page.getByText("Neu registrieren").click();
@@ -30,7 +32,7 @@ test("employer publishes and candidate applies across separate sessions", async 
   await page.getByRole("checkbox").check();
   await page.getByText("Konto erstellen").click();
   await page.getByText("Profil", { exact: true }).click();
-  await page.getByLabel("Wunschberuf").fill("Designer");
+  await page.getByLabel("Wunschberuf", { exact: true }).fill("Designer");
   await page.getByLabel("Ort", { exact: true }).fill("Berlin");
   await page.getByText("Speichern", { exact: true }).click();
   await expect(page.getByText("Gespeichert")).toBeVisible();

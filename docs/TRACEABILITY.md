@@ -36,8 +36,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-031 | AI CV parsing and import | Accounts, media, consent, AI adapter | Parsed fields have provenance and require review | open | — | Private default, youth gate and erasure; no autonomous rejection |
 | F-032 | Upload certificates and references | Accounts, media, consent | Scanned references are accessible only to approved recipients | partial | — | Private default, youth gate and erasure |
 | F-033 | Skills and languages | Accounts, media, consent | Multiple skills and languages persist and can be removed | built | profile | Private default, youth gate and erasure |
-| F-034 | Salary expectations | Accounts, media, consent | Preserve gross range, period and EUR or CHF | partial | profile | Private default, youth gate and erasure |
-| F-035 | Availability and preferred working hours | Accounts, media, consent | Start date and hours survive timezone changes | partial | profile | Private default, youth gate and erasure |
+| F-034 | Salary expectations | Accounts, media, consent | Preserve gross range, period and EUR or CHF | partial | preferences | Private default, youth gate and erasure |
+| F-035 | Availability and preferred working hours | Accounts, media, consent | Start date and hours survive timezone changes | partial | preferences | Private default, youth gate and erasure |
 | F-036 | Identity verification | Accounts, media, consent, external adapter | Optional verified badge reflects revocation | open | — | Private default, youth gate and erasure |
 | F-037 | Hide profile from current employers | Accounts, media, consent | Blocking two companies removes access across their locations | partial | anonymity | Private default, youth gate and erasure |
 | F-038 | Open to job offers | Accounts, media, consent | Only open or active opted-in profiles appear to recruiters | partial | — | Private default, youth gate and erasure |

@@ -20,6 +20,7 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { api, Job, Profile, Company, Application, Message, Asset } from "./api";
+import { SearchFields, ProfileFields, Pipeline, Requests } from "./controls";
 import { Clip } from "./video";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -122,7 +123,7 @@ export default function Home() {
     return () => {
       active = false;
     };
-  }, [me, mode, query, page]);
+  }, [me, mode, query]);
   useEffect(() => {
     if (!me) return;
     const sync = () =>
@@ -596,6 +597,25 @@ export default function Home() {
                       <div className="description">
                         <p>{job.description}</p>
                         <p>{job.organization.description}</p>
+                        <button
+                          onClick={() => {
+                            const reason = window.prompt(
+                              t(
+                                "Grund für die Meldung",
+                                "Reason for reporting",
+                              ),
+                            );
+                            if (reason)
+                              run(async () => {
+                                await api("jobs/" + job.id + "/report/", {
+                                  reason,
+                                });
+                                tell(t("Gemeldet", "Reported"));
+                              });
+                          }}
+                        >
+                          {t("Melden", "Report")}
+                        </button>
                         <button onClick={() => signal("skip")}>
                           {t("Kein Interesse", "Skip")}
                         </button>
@@ -747,6 +767,7 @@ export default function Home() {
                   <input type="checkbox" name="remote" value="true" />
                   Remote
                 </label>
+                <SearchFields en={en} />
                 <button className="primary">{t("Suchen", "Search")}</button>
               </form>
               {jobs.map((j, i) => (
@@ -811,12 +832,29 @@ export default function Home() {
                     onSubmit={(e) => {
                       const { instant, skills, languages, cv, ...d } =
                         fields(e);
+                      const preferences: Record<string, unknown> = {
+                        relocate: !!d.pref_relocate,
+                        permits: ["DE", "AT", "CH"].filter(
+                          (c) => d["permit_" + c],
+                        ),
+                      };
+                      for (const k in d)
+                        if (k.startsWith("pref_") && k !== "pref_relocate") {
+                          const key = k.slice(5);
+                          if (d[k])
+                            preferences[key] =
+                              key === "interests"
+                                ? d[k].split(",").map((a) => a.trim())
+                                : d[k];
+                          delete d[k];
+                        }
                       run(async () => {
                         await api(
                           "me/",
                           {
                             ...d,
                             preferences: {
+                              ...preferences,
                               instant: !!instant,
                               cv,
                               skills: skills.split(",").filter(Boolean),
@@ -848,9 +886,12 @@ export default function Home() {
                         {options}
                       </select>
                     </label>
+                    <ProfileFields me={me} en={en} />
                     {(["skills", "languages"] as const).map((k) => (
                       <label key={k}>
-                        {k}
+                        {k === "skills"
+                          ? t("Fähigkeiten", "Skills")
+                          : t("Sprachen", "Languages")}
                         <input
                           name={k}
                           defaultValue={me.preferences[k]?.join(",")}
@@ -917,12 +958,20 @@ export default function Home() {
                 <form
                   className="grid"
                   onSubmit={(e) => {
-                    let { video, salary, question, ...d } = fields(e);
+                    let { video, salary, question, q2, q3, benefit, ...d } =
+                      fields(e);
+                    for (const k of Object.keys(d)) if (!d[k]) delete d[k];
+                    for (const key of ["publish", "expires"])
+                      if (d[key]) d[key] = new Date(d[key]).toISOString();
                     run(async () => {
                       await api("jobs/", {
                         ...d,
                         salary: salary || null,
-                        questions: question ? [question] : [],
+                        questions: [question, q2, q3].filter(Boolean),
+                        benefits: benefit
+                          .split(",")
+                          .map((x) => x.trim())
+                          .filter(Boolean),
                         videos: video ? [video] : [],
                       });
                       await load();
@@ -963,7 +1012,7 @@ export default function Home() {
                     <select name="employment">{options}</select>
                   </label>
                   <label>
-                    {t("Brutto / Jahr", "Gross / year")}
+                    {t("Bruttogehalt", "Gross salary")}
                     <input name="salary" type="number" min="0" />
                   </label>
                   <label>
@@ -994,6 +1043,7 @@ export default function Home() {
                     {t("Frage (optional)", "Question (optional)")}
                     <input name="question" />
                   </label>
+                  <SearchFields en={en} publish />
                   <button className="primary" disabled={busy}>
                     {t("Veröffentlichen", "Publish")}
                   </button>
@@ -1002,6 +1052,7 @@ export default function Home() {
               {jobs.map((j) => (
                 <div className="tile" key={j.id}>
                   {j.title} · {j.city}
+                  <Pipeline id={j.id} en={en} />
                 </div>
               ))}
             </section>
@@ -1011,6 +1062,7 @@ export default function Home() {
               <h1>
                 {t("Bewerbungen", "Applications")} · {apps.length}
               </h1>
+              {!employer && <Requests en={en} refresh={inbox} />}
               {apps.map((a) => {
                 let base = "applications/" + a.id + "/";
                 const action = (path: string, data = {}) =>
