@@ -1,3 +1,4 @@
+import { ClipEditor } from "./ClipEditor";
 import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
 import {InterviewTime} from "./InterviewTime";
@@ -350,7 +351,7 @@ function Workspace() {
     setLanguages("");
     setAvailability("active");
     setExtraPrefs(extraProfile({})); setWorkPrefs(workPreferences({})); setEmployment("");
-    setOwnAssets([]); setAppealDraft({}); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
+    editClip(undefined); setOwnAssets([]); setAppealDraft({}); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
     setTickets([]); setTicketSubject(""); setTicketBody("");
     setLegalPolicy(undefined);
     setPrivacy(undefined);
@@ -843,6 +844,7 @@ function Workspace() {
     setOwnAssets(await api<Asset[]>("assets/"));
     go("documents");
   }
+  const [clip, editClip] = useState<{kind:string; item:DocumentPicker.DocumentPickerAsset}>();
   async function pickDocument(kind: string) {
     if (sandbox || !profile?.adult) return;
     const type = kind === "photo" ? ["image/jpeg", "image/png"] : ["intro","job"].includes(kind) ? ["video/*"] : ["application/pdf"];
@@ -853,10 +855,16 @@ function Workspace() {
     if (item.size !== undefined && (item.size <= 0 || item.size > max)) {
       Alert.alert(t("Dateigröße prüfen", "Check file size")); return;
     }
+    if (kind === "intro" || kind === "job") { editClip({kind,item}); return; }
+    await sendDocument(kind,item);
+  }
+  async function sendDocument(kind:string,item:DocumentPicker.DocumentPickerAsset,recipe?:string) {
     const form = new FormData();
+    if (recipe) form.append("recipe",recipe);
     form.append("kind", kind);
     form.append("file", {uri: item.uri, name: item.name, type: item.mimeType || "application/octet-stream"} as unknown as Blob);
     await api("assets/", form);
+    editClip(undefined);
     await ownDocuments();
   }
   function picture(id: string, label: string) {
@@ -1178,7 +1186,10 @@ function Workspace() {
         return <>
           {txt(t("Meine Dateien", "My documents"), true)}
           {sandbox && txt(t("Uploads sind in der Demo deaktiviert.", "Uploads are disabled in the demo."))}
-          {!sandbox && profile.adult && row(...(candidate ? [
+          {clip && profile.adult && !sandbox && <ClipEditor key={clip.item.uri} uri={clip.item.uri}
+            intro={clip.kind==="intro"} en={en} busy={busy} cancel={()=>editClip(undefined)}
+            save={recipe=>run(()=>sendDocument(clip.kind,clip.item,recipe))}/>}
+          {!clip && !sandbox && profile.adult && row(...(candidate ? [
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
           ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}

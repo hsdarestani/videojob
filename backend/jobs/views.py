@@ -804,7 +804,13 @@ def content(r, pk):
         owner=True,
         company__sandbox=p.sandbox,
     )
-    data = valid(CompanyContent, r).validated_data
+    # A location-only update must not overwrite edits made by another client.
+    if isinstance(r.data, dict) and set(r.data) == {"locations"}:
+        patch = CompanyContent(data=r.data, partial=True)
+        patch.is_valid(raise_exception=True)
+        data = patch.validated_data
+    else:
+        data = valid(CompanyContent, r).validated_data
     logo = None
     if data.get("logo"):
         logo = one(Asset.objects.select_for_update(), pk=data["logo"], owner=r.user,
@@ -812,8 +818,9 @@ def content(r, pk):
     company = one(Company.objects.select_for_update(), pk=pk)
     if "logo" in data:
         company.logo = logo
-    company.description = data["description"]
-    company.benefits = list(dict.fromkeys(data["benefits"]))
+    if "description" in data:
+        company.description = data["description"]
+        company.benefits = list(dict.fromkeys(data["benefits"]))
     if "locations" in data:
         locations = {}
         for value in data["locations"]:

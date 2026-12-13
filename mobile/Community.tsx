@@ -1,5 +1,5 @@
 import {InterviewTime} from "./InterviewTime";
-import { Button, Field } from "./ui";
+import { Button, Field, Theme } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Linking,Share,Text,View} from "react-native";
 import {Api,Company,Job,Shift,instant,courseLink} from "./core";
@@ -21,9 +21,13 @@ function useControls(en:boolean,color:string){
 }
 export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];candidate:boolean;en:boolean;color:string}){
  const {t,txt,btn,field,confirm,run,notice,tell}=useControls(en,color);
+ const theme=React.useContext(Theme);
+ const [editing,edit]=useState(false),[offices,setOffices]=useState("");
+ const locations=offices.split("\n").map(v=>v.trim()).filter(Boolean);
  const [events,setEvents]=useState<Programme[]>([]),[network,setNetwork]=useState<Network>();
  const [companies,setCompanies]=useState<Company[]>([]),[fairs,setFairs]=useState<Programme[]>([]);
  const [selected,select]=useState(0),[room,setRoom]=useState(0),[questions,setQuestions]=useState<Question[]>([]);
+ const owner=companies.find(c=>c.id===selected && c.owner);
  const [cards,setCards]=useState<Card[]>([]),[cardDetail,setCardDetail]=useState<Record<string,unknown>>({});
  const [question,setQuestion]=useState(""),[answer,setAnswer]=useState(""),[answerId,setAnswerId]=useState(0);
  const [refJob,setRefJob]=useState(0),[code,setCode]=useState(""),[refCode,setRefCode]=useState("");
@@ -52,7 +56,23 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
  </>}
  {!candidate&&<>
  {txt(t("Unternehmen auswählen","Choose company"),true)}
- {companies.map(c=><View key={c.id}>{btn((selected===c.id?"✓ ":"")+c.name,()=>{select(c.id);setCards([]);setCardDetail({});})}</View>)}
+ {companies.map(c=><View key={c.id}>{btn((selected===c.id?"✓ ":"")+c.name,()=>{select(c.id);edit(false);setCards([]);setCardDetail({});})}</View>)}
+ {owner&&<View style={{backgroundColor:theme.panel,padding:16,borderRadius:18,gap:12}}>
+   {txt(owner.name,true)}
+   {editing ? <>
+     {field(t("Ein Standort pro Zeile","One office per line"),offices,setOffices,5050,true)}
+     {txt(locations.length+" / 50")}
+     {btn(t("Standorte speichern","Save locations"),()=>confirm(t("Standorte aktualisieren","Update locations"),async()=>{
+       const updated=await api<Company>("companies/"+owner.id+"/content/",{locations},"PATCH");
+       setCompanies(all=>all.map(c=>c.id===owner.id?{...c,locations:updated.locations}:c));
+       edit(false);
+     }),locations.length>50 || locations.some(v=>v.length>100))}
+     {btn(t("Abbrechen","Cancel"),()=>edit(false))}
+   </> : <>
+     {txt(owner.locations.join("  ·  ")||t("Noch keine Standorte","No offices added"))}
+     {btn(t("Standorte bearbeiten","Edit locations"),()=>{setOffices(owner.locations.join("\n"));edit(true);})}
+   </>}
+ </View>}
  {btn(t("Talent Pool laden","Load talent pool"),()=>run(async()=>{setCards(await api<Card[]>("network/?company="+selected));setCardDetail({});}),!selected)}
  {cards.map(c=><View key={c.card}>{txt(c.profession+" · "+c.city)}{btn(t("Freigegebene Angaben ansehen","View shared details"),()=>run(async()=>{setCardDetail({});setCardDetail(await api<Record<string,unknown>>("network/?company="+selected,{card:c.card}));}))}</View>)}
  {Object.entries(cardDetail).map(([k,v])=><Text key={k} style={{color}}>{k} · {String(v)}</Text>)}
@@ -67,7 +87,12 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
  {btn(t("Zur Prüfung einreichen","Submit for review"),()=>run(async()=>{const a=instant(starts),b=instant(ends),n=Number(capacity);if(!a||!b||Date.parse(a)>=Date.parse(b)||!Number.isInteger(n)||n<1||n>500)throw Error();await api("programmes/",{company:selected,kind,title:title.trim(),description:description.trim(),starts:a,ends:b,capacity:n,fair:fair||null,provider:provider.trim()||null});setTitle("");setDescription("");setStarts("");setEnds("");await load();tell(t("Zur Prüfung eingereicht","Pending review"));}),!selected||!title.trim()||!description.trim())}
  </>}
  {txt(t("Veranstaltungen und Kurse","Events and courses"),true)}
- {events.map(e=><View key={e.id} style={{gap:8}}>
+ {!events.length&&!notice&&txt(t("Hier erscheinen neue Termine und Karrieremessen.","New sessions and career fairs will appear here."))}
+ {events.map(e=><View key={e.id} style={{gap:10,padding:16,borderRadius:18,backgroundColor:theme.panel,borderWidth:1,borderColor:theme.line}}>
+ <Text style={{color:theme.accent,fontWeight:"700"}}>{e.registered?t("Angemeldet","Registered"):kinds[e.kind]}</Text>
+ <View accessibilityRole="progressbar" accessibilityValue={{min:0,max:e.capacity,now:e.occupied}} style={{height:5,borderRadius:4,backgroundColor:theme.line}}>
+   <View style={{height:5,borderRadius:4,width:(Math.min(100,100*e.occupied/Math.max(1,e.capacity))+"%") as `${number}%`,backgroundColor:theme.accent}}/>
+ </View>
  {txt((e.fair_title?e.fair_title+" / ":"")+e.title,true)}
  {txt(kinds[e.kind]+" · "+e.organization+" · "+e.occupied+"/"+e.capacity)}{txt(stamp(e.starts)+" – "+stamp(e.ends))}{txt(e.description)}
  {!!e.provider&&!!courseLink(e.provider)&&btn(t("Kurs öffnen","Open course"),()=>confirm(t("Externe Kursseite öffnen","Open external course site"),async()=>{await Linking.openURL(courseLink(e.provider!)!);}))}
