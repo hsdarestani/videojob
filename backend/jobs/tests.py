@@ -358,6 +358,21 @@ class Workflows(TestCase):
         self.assertEqual(self.c.post(block, {"enabled": False}, format="json").status_code, 200)
         self.assertFalse(self.users[0].profile.blocked.filter(pk=employer.pk).exists())
 
+    def test_activity_read_is_owner_scoped(self):
+        self.submit()
+        url = "/api/notifications/"
+        event = self.c.get(url).data[0]
+        self.assertTrue(event["unread"])
+        payload = {"read": event["id"]}
+        self.assertEqual(self.e.post(url, payload).status_code, 403)
+        other = User.objects.create_user(username="other-candidate")
+        Profile.objects.create(user=other, role="candidate", adult=True)
+        self.out.force_authenticate(user=other)
+        self.assertEqual(self.out.post(url, payload).status_code, 404)
+        for _ in range(2):
+            self.assertEqual(self.c.post(url, payload).status_code, 200)
+        self.assertFalse(self.c.get(url).data[0]["unread"])
+
     def test_inbox_privacy_cursors_and_retries(self):
         path = self.submit() + "messages/"
         payload = dict(kind="chat", text="Hello", request_id="3a5a7018-048f-41a5-9480-61027a7bd443")

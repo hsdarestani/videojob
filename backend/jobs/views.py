@@ -591,7 +591,8 @@ def applications(r):
                 ],
             )
         )
-    return Response(result)
+    from .hiring import private
+    return private(result)
 
 
 @extend_schema(request=doc.Consent, responses=dict)
@@ -662,7 +663,11 @@ def transition(r, pk, action):
 @api_view(["GET", "POST"])
 @transaction.atomic
 def conversation(r, pk):
-    a = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
+    from .hiring import private
+    scope = permitted(r.user).prefetch_related(None)
+    if r.method == "POST":
+        scope = scope.select_for_update(of=("self",))
+    a = one(scope, pk=pk)
     candidate = a.candidate == r.user
     q = a.communication_set.all().order_by("created", "pk")
     if candidate:
@@ -676,7 +681,7 @@ def conversation(r, pk):
         if "limit" in r.query_params:
             size = serializers.IntegerField(min_value=1, max_value=101).run_validation(r.query_params["limit"])
             q = reversed(list(q.order_by("-pk")[:size]))
-        return Response(
+        return private(
             [{**Discussion(x).data, "mine": x.author_id == r.user.id,
               "can_accept": (x.author_id == a.candidate_id) != candidate,
               "can_cancel": candidate or x.host_id in (None, r.user.id)} for x in q]

@@ -79,14 +79,24 @@ def salaries(r):
     )
 
 
-@extend_schema(responses=dict)
-@api_view(["GET"])
+@extend_schema(request=dict, responses=dict)
+@api_view(["GET","POST"])
 def notifications(r):
     p = role(r.user, "candidate")
     q = Event.objects.filter(application__candidate=r.user).order_by("-created", "-pk")
-    events = list(q.values("id", "application_id", "application__job__title", "status", "created")[:100])
+    from .models import EventRead
+    from rest_framework import serializers
+    from .hiring import private
+    if r.method == "POST":
+        key = serializers.IntegerField(min_value=1, max_value=2**63-1).run_validation(r.data.get("read"))
+        event = one(q, pk=key)
+        EventRead.objects.get_or_create(event=event)
+        return private({"read": key})
+    events = list(q.values("id", "application_id", "application__job__title", "status", "created", "eventread__created")[:100])
+    for event in events:
+        event["unread"] = event.pop("eventread__created") is None
     if r.query_params.get("include_visits") != "1":
-        return Response(events)
+        return private(events)
     from .accounts import current
     from .community import visible
     from .models import ProfileVisit
@@ -94,7 +104,6 @@ def notifications(r):
     if p.adult and current(p, "visits"):
         visits = list(ProfileVisit.objects.filter(candidate=p, company__in=visible(p))
                       .order_by("-day", "-pk").values("id", "company__name", "day")[:20])
-    from .hiring import private
     return private({"events": events, "visits": visits})
 
 

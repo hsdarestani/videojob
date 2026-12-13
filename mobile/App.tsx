@@ -250,6 +250,7 @@ export default function App() {
 function Workspace() {
   const [chatting,showChat]=useState(false),[chatText,compose]=useState(""),[inboxSearch,setSearch]=useState(""),[unreadOnly,onlyUnread]=useState(false),[visiblePassword,revealPassword]=useState(false)
   const chatKey=useRef(""),chatLog=useRef<ScrollView>(null),pinned=useRef(true),seenMessage=useRef(0)
+  const [loadedFilter,setLoadedFilter]=useState("")
   const [history,prepend]=useState<Message[]>([]),[end,setEnd]=useState(false)
   const [token, auth] = useState(""),
     [email, setEmail] = useState(""),
@@ -633,12 +634,14 @@ function Workspace() {
   };
   const status = (s: string) => statuses[s]?.[en ? 1 : 0] || s;
   async function list(older = false,search=inboxSearch,unread=unreadOnly) {
+    const filterKey=JSON.stringify([search,unread])
+    older=older&&filterKey===loadedFilter
     const rows = await api<Application[]>(
       "applications/?limit=25&search="+encodeURIComponent(search)+"&unread="+Number(unread) +
         (older ? "&before=" + apps[apps.length - 1].id : ""),
     );
     if (candidate && !older) setInvites(await api<Invitation[]>("requests/"));
-    inbox(older ? [...apps, ...rows] : rows);
+    setLoadedFilter(filterKey);inbox(older ? [...apps, ...rows] : rows);
     open(undefined);
     read([]);
     showChat(false);go("inbox");
@@ -932,7 +935,7 @@ function Workspace() {
       case "community":
         return <Community key={token} api={api} jobs={items} candidate={candidate} en={en} color={color}/>;
       case "alerts":
-        return <AlertsScreen key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
+        return <AlertsScreen status={status} key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
       case "assistant":
         return <Assistant key={token} api={api} profile={profile} jobs={items} en={en} color={color}
           onResume={()=>run(()=>resumeView())}
@@ -1028,7 +1031,7 @@ function Workspace() {
                   )}
                   {txt(b.text)}
                   {button(
-                    t("Bewerbung", "Application") + " #" + b.application_id,
+                    b.application__job__title || t("Bewerbung öffnen","Open application"),
                     () => run(() => view({ id: b.application_id })),
                   )}
                 </View>
@@ -1167,7 +1170,7 @@ function Workspace() {
           ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
           {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
-            {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
+            {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + (a.created?stamp(a.created):String(ownAssets.indexOf(a)+1)), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
             {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+a.moderation_note)}
             {a.state==="held"&&a.appeal&&txt(t("Einspruch eingereicht","Appeal submitted"))}
@@ -1411,7 +1414,7 @@ function Workspace() {
                           ? t("Vorstellungsvideo teilen", "Share introduction video")
                           : t("Zeugnis", "Certificate")) +
                     " · " +
-                    a.id.slice(0, 8),
+                    (a.created?stamp(a.created):String(assets.indexOf(a)+1)),
                   () => choose(chooseAsset(documents, a, assets)),
                 )}
               </View>
@@ -1780,7 +1783,7 @@ function Workspace() {
                         "Revoke attachment access",
                       ) +
                         " · " +
-                        asset.slice(0, 8),
+                        (asset===thread.photo?t("Foto","Photo"):asset===thread.intro?"Video":"PDF "+(thread.documents.indexOf(asset)+1)),
                       () =>
                         confirm(
                           t("Widerrufen", "Revoke"),
@@ -1839,6 +1842,7 @@ function Workspace() {
                 const rows=await api<Message[]>("applications/"+thread.id+"/messages/?limit=40&before="+before)
                 pinned.current=false;prepend([...rows,...history]);setEnd(rows.length<40)
               }))}
+              {!history.length&&messages.length<40&&thread.history.map((h,i)=><Text key={"h"+i} style={{textAlign:"center",fontSize:13,color:colors.muted}}>{status(h.status)} · {stamp(h.at)}</Text>)}
               {!messages.length&&txt(t("Noch keine Nachrichten","No messages yet"))}
               {[...history,...messages].map((m,index,items) => (
                 <React.Fragment key={m.id}>
@@ -2245,7 +2249,7 @@ const styles = StyleSheet.create({
   steps:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"},
 });
 
-function AlertsScreen({api,en,color,openApplication}:{api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
+function AlertsScreen({api,en,color,openApplication,status}:{status:(key:string)=>string;api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
   const t=(de:string,eng:string)=>en?eng:de;
   const [data,set]=useState<AlertFeed>(),[error,fail]=useState(false);
   useEffect(()=>{
@@ -2257,8 +2261,11 @@ function AlertsScreen({api,en,color,openApplication}:{api:import("./core").Api;e
   return <View style={{gap:12}}>
     <Text style={{color,fontSize:22,fontWeight:"700"}}>{t("Mitteilungen","Notifications")}</Text>
     {error&&<Text style={{color}}>{t("Mitteilungen nicht verfügbar","Notifications unavailable")}</Text>}
-    {data?.visits.map(v=><Text key={"v"+v.id} style={{color}}>{v.day} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</Text>)}
-    {data?.events.map(e=><View key={"e"+e.id}><Button label={new Date(e.created).toLocaleString(en?"en-GB":"de-DE")+" · "+e.application__job__title+" · "+e.status} action={()=>openApplication(e.application_id)}/></View>)}
+    {data?.visits.map(v=><Text key={"v"+v.id} style={{color}}>{new Date(v.day+"T12:00").toLocaleDateString(en?"en-GB":"de-DE")} · {v.company__name} · {t("Profil angesehen","Profile viewed")}</Text>)}
+    {data?.events.map(e=><View key={"e"+e.id}><Button label={(e.unread?t("Neu · ","New · "):"")+new Date(e.created).toLocaleString(en?"en-GB":"de-DE")+" · "+e.application__job__title+" · "+status(e.status)} action={()=>{
+      if(e.unread)void api("notifications/",{read:e.id}).catch(()=>fail(true))
+      openApplication(e.application_id)
+    }}/></View>)}
     {data&&!data.events.length&&!data.visits.length&&<Text style={{color}}>{t("Keine Mitteilungen","No notifications")}</Text>}
   </View>;
 }

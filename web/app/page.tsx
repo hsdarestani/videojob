@@ -165,6 +165,7 @@ export default function Home() {
     language(localStorage.lang === "en");
     theme(localStorage.theme === "light");
     const followLink = () => {
+      if(/^#chat=[1-9]\d{0,14}$/.test(location.hash)){go("inbox");return}
       if (location.hash === "#delete-account") {
         go("erase");
         return;
@@ -279,7 +280,7 @@ export default function Home() {
         consent: !!d.consent,
       });
       revealPassword(false);await refresh();
-      change(page === "erase" ? page : "feed");
+      change(page === "erase" || page==="inbox" ? page : "feed");
     });
   };
   const themeButtons = (

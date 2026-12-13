@@ -124,7 +124,9 @@ class MediaAccess(TestCase):
             response = self.employer.get(self.base + name)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response["Cache-Control"], "private, no-store")
-            response.close()
+            # Exhaust Django's test-client wrapper so it disconnects the
+            # connection cleanup signal for the surrounding test transaction.
+            self.assertEqual(b"".join(response.streaming_content), (folder / name).read_bytes())
             self.assertEqual(self.other.get(self.base + name).status_code, 403)
         self.assertEqual(self.candidate.post(
             f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)},

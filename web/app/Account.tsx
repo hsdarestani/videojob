@@ -1,5 +1,5 @@
 import { Federation } from "./Federation";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { api, Profile, Company } from "./api";
 
 type Props = {
@@ -31,6 +31,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
   const t = (de: string, eng: string) => (en ? eng : de);
   const candidate = me.role === "candidate";
   const [privacy, setPrivacy] = useState<Privacy>(),
+    [requested,requestVersions]=useState(false),
     [versions, setVersions] = useState<CV[]>([]),
     [busy, wait] = useState(false),
     [error, tell] = useState("");
@@ -61,6 +62,13 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
       if (data) await refresh();
     });
   }
+  // A read requested while a privacy change is settling must not be dropped.
+  useEffect(()=>{
+    if(requested&&!busy){
+      requestVersions(false)
+      void update()
+    }
+  },[requested,busy])
   return (
     <>
       <Support en={en} />
@@ -69,7 +77,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
         <details
           className="hub"
           onToggle={(e) => {
-            if (e.currentTarget.open) update();
+            requestVersions(e.currentTarget.open);
           }}
         >
           <summary>

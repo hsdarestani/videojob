@@ -498,7 +498,7 @@ export type Card = {
 export type Booking = Pick<
   Message,
   "id" | "starts" | "ends" | "meeting" | "text"
-> & { application_id: number };
+> & { application_id: number; application__job__title?: string };
 export type Reminders = {
   push?: {enabled:boolean;invalid:boolean;receipts:number}|null;
   enabled: boolean;
@@ -536,7 +536,7 @@ export async function calendar(api: Api, enabled?: boolean) {
 }
 
 export type AlertFeed = {
-  events: {id:number;application_id:number;application__job__title:string;status:string;created:string}[];
+  events: {unread?:boolean;id:number;application_id:number;application__job__title:string;status:string;created:string}[];
   visits: {id:number;company__name:string;day:string}[];
 };
 export type Agreement = {

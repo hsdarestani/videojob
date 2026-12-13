@@ -267,3 +267,10 @@ class MessageRequest(m.Model):
 
     class Meta:
         unique_together = ("author", "key")
+
+
+class EventRead(m.Model):
+    # Events belong to one candidate via application. Keep the existing event
+    # table compatible with the previous release during rolling upgrades.
+    event = m.OneToOneField(Event, m.CASCADE, primary_key=True)
+    created = m.DateTimeField(auto_now_add=True)
