@@ -29,6 +29,7 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import { Assistant } from "./Assistant";
 import { Hiring } from "./Hiring";
+import { clearAgreementCopies, shareAgreementCopy } from "./agreementFile";
 import { Community, ShiftPanel } from "./Community";
 import { Billing } from "./Billing";
 import { SalaryComparison } from "./SalaryComparison";
@@ -311,6 +312,7 @@ function Workspace() {
     candidate = profile?.role === "candidate",
     t = (de: string, eng: string) => (en ? eng : de);
   function clear() {
+    clearAgreementCopies();
     setEmployerName("");
     setEmployers(undefined);
     setMenu(false);
@@ -398,6 +400,7 @@ function Workspace() {
     canLoad(jobs.length === 25 && p.role === "candidate");
   }
   useEffect(() => {
+    clearAgreementCopies();
     void run(async () => {
       const locale = await SecureStore.getItemAsync("language").catch(()=>null);
       lang(locale === "en");
@@ -1619,6 +1622,7 @@ function Workspace() {
               {txt(thread.job + " · " + thread.company, true)}
               {!thread.anonymous&&profile.adult&&["offer","negotiation","contract_received","signed","hired"].includes(thread.status)&&
                 <Hiring key={thread.id+":"+thread.status} api={api} id={thread.id} candidate={candidate} en={en} color={color}
+                  shareCopy={reference=>shareAgreementCopy(root, token, thread.id, reference)}
                   reload={async()=>{await view(thread,false);identify(await api<Profile>("me/"));}}/>}
               {thread.history.map((e, i) => (
                 <View key={i}>

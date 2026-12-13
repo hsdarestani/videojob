@@ -174,6 +174,9 @@ export function Hiring({
         <>
           <pre>{doc.terms}</pre>
           <small>SHA-256 · {doc.digest}</small>
+          <a href={"/api/" + base + "agreements/" + doc.reference + ".pdf"}>
+            {t("Vertragskopie herunterladen", "Download agreement copy")} · PDF
+          </a>
           <a href={"/api/"+base+"copy/"}>{t("Vertragstext und Nachweis herunterladen","Download terms and evidence")} · JSON</a>
           <p>
             {doc.signed

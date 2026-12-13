@@ -2,8 +2,8 @@ import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Share,Text,View} from "react-native";
 import {Api,HiringState,agreementAction} from "./core";
-type Props={api:Api;id:number;candidate:boolean;en:boolean;color:string;reload:()=>Promise<void>};
-export function Hiring({api,id,candidate,en,color,reload}:Props){
+type Props={api:Api;id:number;candidate:boolean;en:boolean;color:string;reload:()=>Promise<void>;shareCopy:(version:string)=>Promise<void>};
+export function Hiring({api,id,candidate,en,color,reload,shareCopy}:Props){
   const t=(de:string,eng:string)=>en?eng:de;
   const [state,set]=useState<HiringState>(),[terms,edit]=useState(""),[envelope,setEnvelope]=useState("");
   const [score,setScore]=useState("5"),[comment,setComment]=useState(""),[availability,setAvailability]=useState("unavailable");
@@ -49,6 +49,8 @@ export function Hiring({api,id,candidate,en,color,reload}:Props){
       {txt(doc.terms)}{txt("SHA-256 · "+doc.digest)}
       {txt(doc.signed?t("Unterzeichnet","Signed"):doc.envelope?t("Unterschrift ausstehend","Awaiting signature"):doc.consented?t("Signaturfreigabe erteilt","Signing authorized"):doc.acknowledged?t("Empfang bestätigt","Receipt acknowledged"):doc.delivered?t("Zugestellt","Delivered"):t("Entwurf","Draft"),true)}
       {!state?.external&&txt(t("Externe Signatur nicht aktiviert.","External signing is not enabled."))}
+      {btn(t("Vertragskopie als PDF teilen","Share agreement copy as PDF"),
+        ()=>run(()=>shareCopy(doc.reference)))}
       {btn(t("Vertragstext und Nachweis teilen","Share terms and evidence"),()=>run(async()=>{
         const current=await api<HiringState>(base);
         if(!current.agreement||current.agreement.reference!==doc.reference||current.agreement.digest!==doc.digest)throw Error();

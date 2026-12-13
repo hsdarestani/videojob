@@ -9,3 +9,4 @@ redis==8.2.0
 psycopg[binary]==3.3.10
 boto3==1.44.23
 pypdf==7.3.1
+reportlab==5.1.3

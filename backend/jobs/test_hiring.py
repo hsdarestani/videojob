@@ -177,6 +177,31 @@ class HiringTests(TestCase):
         self.c.post(self.api() + "withdrawn/")
         self.assertEqual(self.e.get(self.endpoint).status_code, 404)
 
+    def test_agreement_pdf_preserves_version_and_private_access(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+
+        identity = self.draft()
+        pdf_url = self.endpoint + "agreements/" + identity["reference"] + ".pdf"
+        self.assertEqual(self.c.get(pdf_url).status_code, 403)
+        self.assertEqual(self.post(self.e, "deliver", **identity).status_code, 200)
+        response = self.c.get(pdf_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertIn(identity["reference"], response["Content-Disposition"])
+        pdf = PdfReader(BytesIO(response.content))
+        self.assertIn("Design – Design lead · Köln", pdf.pages[0].extract_text())
+        self.assertEqual(pdf.attachments["terms-utf8.txt"], ["Design – Design lead · Köln".encode()])
+
+        other, outsider = self.user("outside-pdf", False)
+        Membership.objects.create(company=self.org, user=other)
+        self.assertEqual(outsider.get(pdf_url).status_code, 404)
+        self.assertEqual(self.post(self.e, "void", **identity).status_code, 200)
+        self.assertEqual(self.post(self.e, "draft", terms="New active terms").status_code, 200)
+        self.assertEqual(self.c.get(pdf_url).status_code, 404)
+        self.assertEqual(self.e.get(pdf_url).status_code, 404)
+
     @override_settings(SANDBOX=False)
     @patch.dict(
         os.environ,

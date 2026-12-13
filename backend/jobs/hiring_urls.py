@@ -7,6 +7,7 @@ urlpatterns = [
     path("api/hiring/<int:pk>/", hiring.hiring),
     path("api/hiring/<int:pk>/feedback/", hiring.feedback),
     path("api/hiring/<int:pk>/copy/", hiring.agreement_copy),
+    path("api/hiring/<int:pk>/agreements/<uuid:reference>.pdf", hiring.agreement_pdf),
     path("api/hiring/reminders/", hiring.reminders),
     path("api/hiring/signatures/", hiring.signed),
 ]

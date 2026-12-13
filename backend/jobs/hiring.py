@@ -329,6 +329,24 @@ def agreement_copy(r, pk):
     return response
 
 
+@extend_schema(responses={(200, "application/pdf"): bytes})
+@api_view(["GET"])
+@transaction.atomic
+def agreement_pdf(r, pk, reference):
+    a, candidate = context(r.user, pk)
+    doc = one(a.agreement_set, reference=reference, voided=None)
+    require(not candidate or doc.delivered is not None)
+    require(hashlib.sha256(doc.terms.encode()).hexdigest() == doc.digest)
+    from django.http import HttpResponse
+    from .agreement_pdf import render
+
+    response = HttpResponse(render(doc), content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="agreement-{doc.reference}.pdf"'
+    response["Cache-Control"] = "private, no-store"
+    audit(r.user, "agreement.copy", doc.reference)
+    return response
+
+
 @extend_schema(request=AgreementForm, responses=dict)
 @api_view(["GET", "POST"])
 @transaction.atomic
