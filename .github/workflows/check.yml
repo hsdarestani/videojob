@@ -38,6 +38,15 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - run: pip install -r backend/requirements.txt
       - run: python ops/verify_scope.py
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fb2eb810b44eebdf32a1735a8ef278bc2e3456e
+          path: previous
+          persist-credentials: false
+      - name: Exercise additive upgrade and previous binary compatibility
+        run: |
+          python -c "import psycopg; psycopg.connect(autocommit=True).execute('CREATE DATABASE vj_upgrade')"
+          PGDATABASE=vj_upgrade bash ops/upgrade-check.sh previous
       - run: |
           cd backend
           python manage.py makemigrations --check
