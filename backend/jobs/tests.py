@@ -811,6 +811,43 @@ class Workflows(TestCase):
         self.c.post(company + "block/")
         self.assertEqual(self.c.get(company).status_code, 404)
 
+    def test_my_shifts_and_closed_booking_cancellation(self):
+        from .models import Shift, Reservation
+        slot = Shift.objects.create(job=self.j, starts=now()+timedelta(days=1),
+            ends=now()+timedelta(days=2), capacity=1, direct=True)
+        path = f"/api/shifts/{slot.pk}/reserve/"
+        index = "/api/shifts/mine/"
+        self.assertEqual(self.c.post(path, {"consent":True},format="json").status_code,201)
+        self.assertEqual(self.e.get(index).status_code,403)
+        self.assertEqual(self.c.get(index).data[0]["company"],self.org.name)
+        self.j.suspended=True
+        self.j.save()
+        self.assertIsNone(self.c.get(index).data[0]["job"])
+        for _ in range(2):
+            self.assertEqual(self.c.delete(path).status_code,204)
+        self.assertFalse(Reservation.objects.filter(shift=slot).exists())
+        self.assertEqual(self.c.get(index).data,[])
+
+    def test_compare_published_employers(self):
+        url = "/api/salary-comparison/?currency=EUR&period=hour&employment=part&title=Barista&compare=1"
+        def add(company, **extra):
+            Job.objects.create(**{**self.data, "company":company, **extra})
+        second = Company.objects.create(name="Studio",approved=True)
+        add(self.org)
+        add(second, period="year")
+        add(second, currency="CHF")
+        add(second, employment="full")
+        add(second, suspended=True)
+        add(second, expires=now()-timedelta(days=1))
+        self.assertEqual(self.c.get(url).data,[])
+        add(second, salary=20)
+        result=self.c.get(url)
+        self.assertEqual([x["salary"] for x in result.data],[20,19,19])
+        self.assertNotIn("company_id",result.data[0])
+        self.assertIn("no-store",result["Cache-Control"])
+        self.users[0].profile.blocked.add(second)
+        self.assertEqual(self.c.get(url).data,[])
+
     def test_comparison(self):
         url = "/api/salary-comparison/?currency=EUR&period=hour&employment=part&title=Barista"
         self.assertEqual(self.c.get(url).data[0]["salary"], 19)

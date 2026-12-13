@@ -14,7 +14,7 @@ export function SalaryComparison({api,job,en,color}:{api:Api;job:Job;en:boolean;
   if(lock.current)return;
   if(rows){set(undefined);return;}
   lock.current=true;wait(true);fail(false);
-  try{set(await api<Row[]>(path));}catch{set(undefined);fail(true);}finally{lock.current=false;wait(false);}
+  try{set(await api<Row[]>(path+"&compare=1"));}catch{set(undefined);fail(true);}finally{lock.current=false;wait(false);}
  }} label={rows?t("Vergleich schließen","Close comparison"):t("Vergleichbare Stellengehälter","Comparable advertised salaries")}/>
  {error&&<Text style={{color}}>{t("Vergleich nicht verfügbar","Comparison unavailable")}</Text>}
  {rows&&<Text style={{color}}>{t("Nur veröffentlichte Stellen mit gleicher Berufsbezeichnung, Währung, Abrechnungsperiode und Beschäftigungsart. Keine persönlichen Gehaltsdaten.","Published vacancies with the same title, currency, pay period and employment type only. No personal salary records.")}</Text>}

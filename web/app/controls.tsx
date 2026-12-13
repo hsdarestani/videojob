@@ -333,41 +333,47 @@ export function ProfileFields({ me, en }: { me: Profile; en: boolean }) {
     </>
   );
 }
-export function Requests({
-  en,
-  refresh,
-}: {
+export function Requests({en, refresh, open}: {
   en: boolean;
   refresh: () => void;
+  open: (id:number) => void;
 }) {
   type Invite = { id: number; job__title: string; job__company__name: string };
   const [rows, show] = useState<Invite[]>([]);
+  const [pending, setPending] = useState<number>();
+  const [failed, fail] = useState(false);
+  const [revision, retry] = useState(0);
+  const t = (de:string,eng:string)=>en?eng:de;
   useEffect(() => {
+    let current=true;
     api<Invite[]>("requests/")
-      .then(show)
-      .catch(() => show([]));
-  }, []);
-  return (
-    <>
-      {rows.map((a) => (
-        <div className="card" key={a.id}>
-          <b>
-            {a.job__title} · {a.job__company__name}
-          </b>
-          <button
-            onClick={() =>
-              api("requests/" + a.id + "/accept/", { consent: true })
-                .then(() => {
-                  show(rows.filter((x) => x.id !== a.id));
-                  refresh();
-                })
-                .catch(() => refresh())
-            }
-          >
-            {en ? "Accept anonymous match" : "Anonymes Match annehmen"}
-          </button>
-        </div>
-      ))}
-    </>
-  );
+      .then(items=>{if(current)show(items)})
+      .catch(()=>{if(current)fail(true)});
+    return ()=>{current=false};
+  }, [revision]);
+  async function accept(id:number){
+    if(pending)return;
+    setPending(id);
+    try {
+      const match = await api<{id:number}>("requests/"+id+"/accept/",{consent:true});
+      show(prev=>prev.filter(item=>item.id!==id));
+      refresh();
+      open(match.id);
+    } catch { fail(true); }
+    finally { setPending(undefined); }
+  }
+  if(failed)return <button onClick={()=>{fail(false);retry(i=>i+1);refresh()}}>
+    {t("Anfragen erneut laden","Reload invitations")}
+  </button>;
+  return <>{rows.map(a=>(
+    <article className="card invitation" key={a.id}>
+      <small>{t("Einladung zum Kennenlernen","Invitation to connect")}</small>
+      <h2>{a.job__title}</h2>
+      <strong>{a.job__company__name}</strong>
+      <p>{t("Neue Matches bleiben anonym, bis du dein Profil freigibst. Bereits geteilte Angaben bleiben sichtbar.","New matches stay anonymous until you share your profile. Previously shared details remain visible.")}</p>
+      <button className="primary" disabled={!!pending} onClick={()=>accept(a.id)}>
+        {pending===a.id?"…":t("Match annehmen","Accept match")}
+      </button>
+    </article>
+  ))}</>;
 }

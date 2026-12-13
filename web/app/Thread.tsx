@@ -163,6 +163,7 @@ export function Thread({
     };
     size();
     viewport?.addEventListener("resize", size);
+    viewport?.addEventListener("scroll", size);
     const resume = () => {
       if (
         document.visibilityState === "visible" &&
@@ -192,6 +193,7 @@ export function Thread({
       window.removeEventListener("videojob:conversation", resume);
       document.removeEventListener("visibilitychange", resume);
       viewport?.removeEventListener("resize", size);
+      viewport?.removeEventListener("scroll", size);
       el.close();
     };
   }, []);
@@ -215,6 +217,10 @@ export function Thread({
         review("");
         explain("");
         requestAnimationFrame(() => input.current?.focus());
+        return;
+      }
+      if (path.endsWith("/reveal/")) {
+        await refresh();
         return;
       }
       if (path !== root) {
@@ -297,6 +303,18 @@ export function Thread({
             el.scrollHeight - el.scrollTop - el.clientHeight < 60;
         }}
       >
+        {a?.status==="match" && !more && (
+          <section className="matchIntro">
+            <strong>{t("Es ist ein Match!","It's a match!")}</strong>
+            <p>{a.job} · {participant(a,employer,en)}</p>
+            {a.anonymous && (employer
+              ? <p>{t("Der Chat startet nach der Profilfreigabe.","Chat opens once the candidate shares their profile.")}</p>
+              : <button disabled={busy} onClick={()=>{
+                if(confirm(t("E-Mail, Beruf, Ort und gespeicherte Profildaten mit "+a.company+" teilen?","Share email, role, city and saved profile details with "+a.company+"?")))
+                  void perform({consent:true},"applications/"+id+"/reveal/");
+              }}>{t("Profil freigeben und chatten","Share profile and chat")}</button>)}
+          </section>
+        )}
         {!a && !error && <Skeleton label={t("Chat laden", "Loading chat")} />}
         {more && (
           <button disabled={busy} onClick={() => void refresh(messages[0]?.id)}>

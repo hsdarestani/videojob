@@ -70,6 +70,18 @@ def salaries(r):
     q = available(p).filter(
         salary__isnull=False, **{k + "__iexact": r.query_params[k] for k in needed}
     )
+    # Compare public offers only. Suppress the cross-company comparison
+    # when only one employer is represented. No employee salaries are used.
+    if r.query_params.get("compare") == "1":
+        from .hiring import private
+        offers = list(q.order_by("-salary", "pk").values(
+            "company_id", "company__name", "city", "country", "salary", "currency", "period"
+        )[:100])
+        if len({offer["company_id"] for offer in offers}) < 2:
+            return private([])
+        for offer in offers:
+            del offer["company_id"]
+        return private(offers)
     return Response(
         list(
             q.order_by("-salary", "pk").values(

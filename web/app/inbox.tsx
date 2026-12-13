@@ -11,7 +11,7 @@ import { Hiring, Reminders } from "./Hiring";
 import { ATS } from "./ATS";
 import { api, Application, Company } from "./api";
 import { Requests } from "./controls";
-import { Shifts } from "./Shifts";
+import { Shifts, MyShifts } from "./Shifts";
 import { IntroductionPreview } from "./video";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
@@ -305,6 +305,7 @@ export function Inbox({
                 <Reminders en={en} run={run} />
               </details>
               <CalendarPanel en={en} enter={enter} />
+              {!employer && <MyShifts en={en} />}
               {!employer && (
                 <AlertPanel
                   en={en}
@@ -349,7 +350,7 @@ export function Inbox({
               </form>
             </details>
           ) : (
-            <Requests en={en} refresh={inbox} />
+            <Requests en={en} refresh={inbox} open={enter} />
           )}
         </>
       )}

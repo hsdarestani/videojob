@@ -105,3 +105,39 @@ export function ShiftPanel({api,job,candidate,en,color,applicationEligible=false
  {active===s.id&&requests.map((r,i)=><View key={r.id}>{txt((r.profession||t("Anfrage","Request")+" "+(i+1))+" · "+new Date(r.created).toLocaleString(en?"en-GB":"de-DE")+" · "+(r.confirmed?t("Bestätigt","Confirmed"):t("Ausstehend","Pending")))}{!r.confirmed&&["confirm","decline"].map(action=><View key={action}>{btn(action==="confirm"?t("Bestätigen","Confirm"):t("Ablehnen","Decline"),()=>confirm(t("Entscheidung bestätigen","Confirm decision"),async()=>{read(await api<Row[]>("shifts/"+s.id+"/requests/",{action,reservation:r.id,consent:true}));await load();}))}</View>)}</View>)}
  </View>)}{rows?.length===0&&txt(t("Keine Schichten","No shifts"))}{!!notice&&txt(notice)}</View>;
 }
+
+type Booking = Pick<Shift,"id"|"starts"|"ends"|"confirmed"> & {
+  company:string|null; job:string|null; city:string|null;
+};
+export function MyShifts({api,en,color}:{api:Api;en:boolean;color:string}){
+  const [rows,set]=useState<Booking[]>(),[busy,wait]=useState(false),[error,fail]=useState(false);
+  const lock=useRef(false);
+  const t=(de:string,eng:string)=>en?eng:de;
+  const stamp=(at:string)=>new Date(at).toLocaleString(en?"en-GB":"de-DE",{dateStyle:"medium",timeStyle:"short"});
+  async function load(cancel?:number){
+    if(lock.current)return;
+    lock.current=true;wait(true);fail(false);
+    try{
+      if(cancel)await api("shifts/"+cancel+"/reserve/",undefined,"DELETE");
+      set(await api<Booking[]>("shifts/mine/"));
+    }catch{set(undefined);fail(true)}
+    finally{wait(false);lock.current=false}
+  }
+  return <View style={{gap:10}}>
+    <Button disabled={busy} action={()=>rows?set(undefined):load()} label={busy?t("Wird geladen…","Loading…"):rows?t("Schichten ausblenden","Hide shifts"):t("Meine Schichten","My shifts")} />
+    {error&&<Text accessibilityRole="alert" style={{color}}>{t("Bitte erneut laden.","Please reload your bookings.")}</Text>}
+    {rows?.length===0&&<Text style={{color}}>{t("Keine bevorstehenden Schichten","No upcoming shifts")}</Text>}
+    {!!rows?.length&&<Text style={{color}}>{Intl.DateTimeFormat().resolvedOptions().timeZone}</Text>}
+    {rows?.map(row=><View key={row.id} style={{gap:6}}>
+      <Text style={{color,fontWeight:"700"}}>{row.job||t("Stelle nicht mehr verfügbar","Listing no longer available")}</Text>
+      {!!row.company&&<Text style={{color}}>{row.company} · {row.city}</Text>}
+      <Text style={{color}}>{stamp(row.starts)} – {stamp(row.ends)}</Text>
+      <Text style={{color}}>{row.confirmed?t("Bestätigt","Confirmed"):t("Angefragt","Requested")}</Text>
+      <Button disabled={busy} label={t("Stornieren","Cancel booking")} action={()=>
+        Alert.alert(t("Schicht stornieren?","Cancel this shift?"),stamp(row.starts),[
+          {text:t("Behalten","Keep"),style:"cancel"},
+          {text:t("Stornieren","Cancel booking"),style:"destructive",onPress:()=>load(row.id)}
+        ])}/>
+    </View>)}
+  </View>;
+}

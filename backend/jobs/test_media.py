@@ -377,6 +377,20 @@ class MediaWorker(TestCase):
                 self.assertEqual(asset.state, "quarantine")
                 self.assertFalse(asset.approved)
 
+    def test_video_duration_limits_before_export(self):
+        from .tasks import run, transcode
+        with TemporaryDirectory() as tmp:
+            for limit in (90, 180):
+                with self.subTest(seconds=limit+1):
+                    source=Path(tmp)/f"long-{limit}.webm"
+                    output=Path(tmp)/f"out-{limit}"
+                    run("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "color=c=black:s=64x96:r=1", "-t", str(limit+1),
+                        "-threads", "1", "-c:v", "libvpx", str(source))
+                    with self.assertRaisesRegex(ValueError, "Invalid media streams"):
+                        transcode(source, output, limit)
+                    self.assertFalse(output.exists())
+
     def test_webm_audio_hls_and_thumbnail_on_nonfilesystem_store(self):
         from .tasks import run
 

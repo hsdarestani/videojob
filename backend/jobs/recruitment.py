@@ -187,6 +187,24 @@ def shifts(r, pk):
     return Response(ShiftForm(obj).data, 201)
 
 
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def my_shifts(r):
+    from .hiring import private
+    p = role(r.user, "candidate")
+    require(p.adult)
+    # A closed listing must not strand an existing booking. Only return
+    # previously booked times for the requester and redact unavailable jobs.
+    rows = (Reservation.objects.filter(candidate=r.user, shift__starts__gt=now(),
+            shift__job__company__sandbox=p.sandbox).select_related("shift__job__company")
+            .order_by("shift__starts", "pk"))
+    visible = set(available(p).filter(pk__in=rows.values("shift__job_id")).values_list("pk", flat=True))
+    return private([dict(id=row.shift_id, starts=row.shift.starts, ends=row.shift.ends,
+        confirmed=row.confirmed, job=row.shift.job.title if row.shift.job_id in visible else None,
+        company=row.shift.job.company.name if row.shift.job_id in visible else None,
+        city=row.shift.job.city if row.shift.job_id in visible else None) for row in rows])
+
+
 @extend_schema(request=doc.Consent, responses=dict)
 @api_view(["POST", "DELETE"])
 @transaction.atomic
@@ -194,13 +212,17 @@ def reserve(r, pk):
     p = role(r.user, "candidate")
     p = Profile.objects.select_for_update().get(pk=p.pk)
     require(p.adult)
+    if r.method == "DELETE":
+        own = Reservation.objects.filter(candidate=r.user, shift_id=pk,
+            shift__job__company__sandbox=p.sandbox, shift__starts__gt=now())
+        if own.exists():
+            one(Shift.objects.select_for_update(), pk=pk)
+            if own.delete()[0]:
+                audit(r.user, "shift.cancel", pk)
+        return Response(status=204)
     slot = one(
         Shift.objects.select_for_update(), pk=pk, job__in=available(p), starts__gt=now()
     )
-    if r.method == "DELETE":
-        slot.reservation_set.filter(candidate=r.user).delete()
-        audit(r.user, "shift.cancel", pk)
-        return Response(status=204)
     require(r.data.get("consent") is True)
     old = slot.reservation_set.filter(candidate=r.user).first()
     if old:

@@ -1,3 +1,4 @@
+import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
 import {InterviewTime} from "./InterviewTime";
 import React, { useEffect, useState, useRef } from "react";
@@ -456,6 +457,13 @@ function Workspace() {
     filter(f);
     go("feed");
   }
+  function receiptAlert(receipt: {id:number; status:string}) {
+    if(receipt.status!=="match")return Alert.alert(t("Gesendet","Sent"));
+    Alert.alert(t("Es ist ein Match!", "It's a match!"),job.title,[
+      {text:t("Später","Later"),style:"cancel"},
+      {text:t("Chat öffnen","Open chat"),onPress:()=>run(async()=>{await view(receipt);showChat(true)})},
+    ]);
+  }
   function remove() {
     set(items.filter((x) => x.id !== job.id));
     move(Math.max(0, Math.min(index, items.length - 2)));
@@ -495,9 +503,9 @@ function Workspace() {
               ),
             );
           }
-          await api("jobs/" + job.id + "/apply/", quick);
+          const receipt=await api<{id:number;status:string}>("jobs/" + job.id + "/apply/", quick);
           remove();
-          Alert.alert(t("Gesendet", "Sent"));
+          receiptAlert(receipt);
           return;
         }
         files(safeDocuments(await api<Asset[]>("assets/")));
@@ -570,12 +578,12 @@ function Workspace() {
               "Share profile, CV data, email, answers, message and selected files?",
             )),
       async () => {
-        await api("jobs/" + job.id + "/apply/", payload);
+        const receipt=await api<{id:number;status:string}>("jobs/" + job.id + "/apply/", payload);
         remove();
         write("");
         choose([]);
         answer([]);
-        Alert.alert(t("Gesendet", "Sent"));
+        receiptAlert(receipt);
       },
     );
   }
@@ -766,7 +774,7 @@ function Workspace() {
         await api("applications/" + thread.id + "/" + s + "/", {
           consent: true,
         });
-        await list();
+        if(s==="reveal"&&chatting)await view(thread,false);else await list();
       },
     );
   }
@@ -1686,6 +1694,7 @@ function Workspace() {
           <>
             <Input accessibilityLabel={t("Bewerbungen suchen","Search applications")} placeholder={t("Stelle, Firma oder Ort","Job, company or city")} value={inboxSearch} onChangeText={setSearch} returnKeyType="search" onSubmitEditing={()=>run(()=>list())}/>
             {row(button(t("Suchen","Search"),()=>run(()=>list())),button((unreadOnly?"✓ ":"")+t("Ungelesen","Unread"),()=>{onlyUnread(!unreadOnly);run(()=>list(false,inboxSearch,!unreadOnly))}))}
+            {candidate && profile.adult && <MyShifts api={api} en={en} color={color}/>}
             {invites.map((inv) => (
               <View key={inv.id} style={card}>
                 {txt(inv.job__title + " · " + inv.job__company__name, true)}
@@ -1704,7 +1713,7 @@ function Workspace() {
                       );
                       setInvites(invites.filter((i) => i.id !== inv.id));
                       set([]);
-                      await view(receipt);
+                      await view(receipt);showChat(true);
                     },
                   ),
                 )}
@@ -1843,6 +1852,11 @@ function Workspace() {
               <ScrollView ref={chatLog} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:8}} maintainVisibleContentPosition={{minIndexForVisible:0}}
               onScroll={({nativeEvent:e})=>{pinned.current=e.contentSize.height-e.contentOffset.y-e.layoutMeasurement.height<80}} scrollEventThrottle={100}
               onContentSizeChange={()=>{if(pinned.current)chatLog.current?.scrollToEnd({animated:false})}}>
+              {thread.status==="match" && <View style={[card,{gap:8}]}>
+                {txt(t("Es ist ein Match!", "It's a match!"),true)}
+                {txt(thread.job)}
+                {candidate && thread.anonymous && button(t("Profil freigeben und chatten","Share profile and chat"),()=>transition("reveal"))}
+              </View>}
               {!end&&messages.length>=40&&button(t("Ältere Nachrichten","Older messages"),()=>run(async()=>{
                 const before=messages[0].id
                 const rows=await api<Message[]>("applications/"+thread.id+"/messages/?limit=40&before="+before)

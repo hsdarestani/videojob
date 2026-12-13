@@ -114,10 +114,21 @@ test("employer publishes and candidate applies across separate sessions", async 
   await expect(
     candidateCard.getByText("Bestätigt", { exact: true }),
   ).toBeVisible();
+  await page.getByText("Termine und Mitteilungen",{exact:true}).click();
+  await page.getByText("Meine Schichten",{exact:true}).click();
+  const booking = page.locator(".myShift").filter({hasText:title});
+  await expect(booking.getByText("Bestätigt",{exact:true})).toBeVisible();
+  if(process.env.VJ_CAPTURE){
+    await booking.scrollIntoViewIfNeeded();
+    await page.screenshot({path:process.env.VJ_CAPTURE+"/booking.png"});
+  }
   page.once("dialog", (dialog) => dialog.accept());
-  await candidateCard
+  await booking
     .getByRole("button", { name: "Stornieren", exact: true })
     .click();
+  await expect(page.getByText("Keine bevorstehenden Schichten")).toBeVisible();
+  await page.getByText("Termine und Mitteilungen",{exact:true}).click();
+  await candidateCard.getByRole("button",{name:"Schichten aktualisieren"}).click();
   await expect(candidateCard.getByText(/0\/1 · Mit Bewerbung/)).toBeVisible();
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(

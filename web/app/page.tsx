@@ -41,7 +41,8 @@ import { Community } from "./Community";
 import { Billing } from "./Billing";
 import JobMap from "./JobMap";
 import { Reel } from "./reel";
-import { Clip } from "./video";
+import { Clip, IntroductionPreview, checkLocalVideo } from "./video";
+import { Salaries } from "./Salaries";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -114,8 +115,10 @@ export default function Home() {
       {l}
     </option>
   ));
+  const actionLock = useRef(false);
   async function run(fn: () => Promise<void>) {
-    if (busy) return;
+    if (actionLock.current) return;
+    actionLock.current=true;
     wait(true);
     tell("");
     try {
@@ -123,6 +126,7 @@ export default function Home() {
     } catch (err) {
       tell((err as Error).message);
     } finally {
+      actionLock.current=false;
       wait(false);
     }
   }
@@ -229,7 +233,7 @@ export default function Home() {
   }
   function send(d: Record<string, string> = {}, instant = false) {
     run(async () => {
-      const receipt = await api<{ status: string }>("jobs/" + job.id + "/apply/", {
+      const receipt = await api<{ id:number; status: string }>("jobs/" + job.id + "/apply/", {
         instant,
         consent: true,
         anonymous: !!d.anonymous,
@@ -242,7 +246,9 @@ export default function Home() {
       setApplicationDraft(undefined);
       show(false);
       await load();
-      tell(receipt.status === "match" ? t("Match! Du kannst jetzt chatten.", "Match! You can now chat.") : t("Bewerbung gesendet", "Application sent"));
+      if(receipt.status==="match"){
+        location.hash="chat="+receipt.id;
+      } else tell(t("Bewerbung gesendet", "Application sent"));
     });
   }
   function request() {
@@ -352,14 +358,22 @@ export default function Home() {
                   ? "video/*"
                   : "application/pdf"
             }
+            disabled={busy}
             onChange={(e) => {
               const file = e.target.files?.[0];
+              e.target.value = "";
               if (file)
                 run(async () => {
+                  const video=kind==="intro"||kind==="job";
+                  const limit=image?4:video?100:10;
+                  if(!file.size||file.size>limit*1024*1024)throw Error(t("Dateigröße prüfen. Maximum ","Check file size. Maximum ")+limit+" MiB");
+                  if(video)await checkLocalVideo(file,kind==="intro"?90:180,en);
+                  tell(t("Datei wird hochgeladen…","Uploading file…"));
                   const form = new FormData();
                   form.append("file", file);
                   form.append("kind", kind);
                   await api("assets/", form);
+                  tell(t("Hochgeladen. Die Datei wird geprüft.","Uploaded. Your file is under review."));
                   await files();
                 });
             }}
@@ -376,6 +390,7 @@ export default function Home() {
                   width={80}
                 />
               )}
+              {kind==="intro"&&a.state==="ready"&&<IntroductionPreview id={a.id} en={en}/>}
               <strong>{fileLabel(a)}</strong> · {({ready:a.approved?t("Freigegeben","Approved"):t("In Prüfung","Under review"),queued:t("Wartet","Queued"),processing:t("Wird verarbeitet","Processing"),held:t("Zurückgehalten","On hold"),quarantine:t("Gesperrt","Blocked")} as Record<string,string>)[a.state]||t("In Prüfung","Under review")}
               {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note}</p>}
               {a.state==="held"&&a.appeal&&<p>{t("Einspruch eingereicht","Appeal submitted")}</p>}
@@ -703,7 +718,7 @@ export default function Home() {
                       id={job.videos[clipIndex] || job.videos[0]}
                       next={jobs[index + 1]?.videos[0]}
                       en={en}
-                      covered={apply}
+                      covered={apply || details}
                     />
                   ) : (
                     <div className="art" aria-hidden>
@@ -825,6 +840,7 @@ export default function Home() {
                           </div>
                         )}
                         <p>{job.description}</p>
+                        <Salaries key={job.id} job={job} en={en}/>
                         {job.benefits.length > 0 && (
                           <p>{job.benefits.join(" · ")}</p>
                         )}

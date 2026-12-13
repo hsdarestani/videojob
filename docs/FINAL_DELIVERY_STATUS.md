@@ -1,5 +1,28 @@
 # VideoJob final delivery status
 
+## Acceptance batch after 7bfcb88
+
+The [requirements register](TRACEABILITY.md) now records **101 built, 27 partial**. F-001, F-003, F-046, F-101 and F-105 have working development paths with browser evidence. These are not five full native or release acceptances. The [browser record](UX_AUDIT.md) includes paired accounts, private disclosure, unread synchronization and confirmed booking cancellation.
+
+- **Code deployment.** The [preflight](https://github.com/hsdarestani/beonmeet/actions/runs/49168044271) verified current 602909e, previous d5b749c, five VideoJob services and healthy colocated services. Keep the existing restricted configuration during the next promotion.
+- **Registration.** Closed. Public options returned both flags false. The preflight reported synthetic mode, no SMTP host, no deployed terms or privacy URLs, no scan service, no live billing or signature credentials and no AI policy or keys. Nonempty configuration flags alone do not prove activation.
+- **Mobile.** The [Publisher check](https://github.com/hsdarestani/publisher/actions/runs/49167209722) found signed build 3 for 602909e, release 79, with zero submissions. It predates the new interface and is excluded from distribution.
+- **Six conditional tests.** Mailbox verification passed with isolated file delivery. Identity linking and revocation passed in a disposable local issuer build. CI runs both separately from the normal browser bundle. The other four require the existing restricted installation. Playback and paired role switching passed from the workspace. PDF and privacy requests hit proxy resets and require the deployment runner result. No fixture result is live integration evidence.
+
+### Owner inputs by requirement
+
+Keep credentials in the protected [deployment environment](https://github.com/hsdarestani/beonmeet/settings/environments). The [company review](LEGAL_AND_MAIL.md) consolidates the controller, privacy contact, retention, providers, transfers and country-specific terms.
+
+| IDs | Decision and provisioning destination |
+|---|---|
+| F-024, F-139, F-140 | Confirm company details and legal copy at [terms](https://videojob.smarbiz.sbs/terms), [privacy](https://videojob.smarbiz.sbs/privacy), [imprint](https://videojob.smarbiz.sbs/impressum) and [deletion](https://videojob.smarbiz.sbs/account-deletion). Authorize the sender and relay in the deployment environment. |
+| F-025, F-036 | Approve the identity provider and verification vendor, register clients and approved callbacks in [Apple Developer](https://developer.apple.com/account/resources/identifiers/list) and [Google Cloud](https://console.cloud.google.com/apis/credentials). No vendor dashboard exists here for identity proofing. |
+| F-055, F-057 | Authorize the calendar tenant and mobile push identities in [Google Cloud](https://console.cloud.google.com/apis/credentials), [Firebase](https://console.firebase.google.com/) and [Apple keys](https://developer.apple.com/account/resources/authkeys/list). |
+| F-005, F-078, F-091, F-126, F-134 | Approve permitted processing, retention and provider account in the [deployment environment](https://github.com/hsdarestani/beonmeet/settings/environments). No live provider selection assumed. Internal ranking, safety and moderation work remains separate. |
+| F-097, F-106, F-107, F-112, F-127 | Identify the ATS tenant, event host, signature provider, approved employment templates and production-service commercial terms. Vendor-specific dashboards depend on those selections. Use the same protected environment for authorized access. |
+| F-118, F-119, F-120, F-123, F-124, F-126, F-136 | Approve the catalog, territories and refunds, then enable [Stripe products](https://dashboard.stripe.com/products), [webhooks](https://dashboard.stripe.com/webhooks) and corresponding products in the store records below. |
+| F-140 | Complete trader and account-owner prompts, privacy disclosures and device access in [App Store Connect](https://appstoreconnect.apple.com/apps/6846818536/distribution/ios/version/inflight) and [Play Console](https://play.google.com/console/u/0/developers/5407401102636608516/app/4973566133089573823/app-dashboard). [Publisher](https://publisher.smarbiz.sbs/apps/6/) holds the internal artifacts. |
+
 ## 14 December 2026 · product quality review
 
 See the [screen matrix and before and after captures](UX_AUDIT.md). The branch is ahead of the live private preview. No merge, production rollout or store submission is recorded for this work.
@@ -46,7 +69,7 @@ See the [screen matrix and before and after captures](UX_AUDIT.md). The branch i
 
 ## Remaining acceptance
 
-- Incomplete development paths per matrix: F-001, F-003, F-005, F-025, F-028, F-036, F-046, F-055, F-057, F-063, F-071, F-073, F-078, F-079, F-091, F-097, F-101, F-105, F-106, F-107, F-112, F-118, F-119, F-120, F-123, F-124, F-126, F-127, F-134, F-136, F-139, F-140.
+- Incomplete development paths include F-005, F-025, F-028, F-036, F-055, F-057, F-063, F-071, F-073, F-078, F-079, F-091, F-097, F-106, F-107, F-112, F-118, F-119, F-120, F-123, F-124, F-126, F-127, F-134, F-136, F-139, F-140.
 - Public activation still requires verified delivery and legal copy, safe separation of demo identities and content, media scanner and storage limits, approval workflows, and production acceptance of the original integrations and paid products. Existing billing, federation, identity, calendar, signature and push fixtures do not establish live service.
 - Physical-device testing of agreement PDF sharing and the two native core journeys is open. An Apple and Google store submission requires the validated production application, signed archives, truthful privacy and app access declarations, and account eligibility.
 - Resume from the existing feature PR. Verify current-head CI and the live revision before advancing the same installation. Verify Publisher using its existing app record and do not assign a build number until store availability has been checked.

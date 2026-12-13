@@ -235,3 +235,26 @@ export function Clip({
     </>
   );
 }
+
+// Browser metadata saves unnecessary uploads. The worker remains authoritative
+// for containers that this browser cannot inspect.
+export async function checkLocalVideo(file:File,seconds:number,en:boolean){
+  const element=document.createElement("video");
+  const url=URL.createObjectURL(file);
+  try {
+    const duration=await new Promise<number>(resolve=>{
+      const finish=()=>{clearTimeout(timer);resolve(element.duration)};
+      const timer=setTimeout(finish,3500);
+      element.onloadedmetadata=element.onerror=finish;
+      element.preload="metadata";
+      element.src=url;
+    });
+    if(Number.isFinite(duration)&&duration>seconds)
+      throw Error(en?"Trim your video to "+seconds+" seconds or less.":"Kürze dein Video auf höchstens "+seconds+" Sekunden.");
+  } finally {
+    element.onloadedmetadata=element.onerror=null;
+    element.removeAttribute("src");
+    element.load();
+    URL.revokeObjectURL(url);
+  }
+}

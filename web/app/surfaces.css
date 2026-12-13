@@ -241,3 +241,6 @@ body:has(dialog[open]) { overflow:hidden }
 .readingPage a {display:inline-flex;align-items:center;min-height:44px;color:var(--pop);text-underline-offset:4px}
 .readingPage footer {margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
 .readingPage footer .row {display:flex;flex-wrap:wrap;gap:4px 20px}
+.myShift,.payOffer {display:grid;gap:6px;border-top:1px solid var(--line);padding-block:14px;overflow-wrap:anywhere}
+.payOffer b {color:#c3fa63}
+.payOffer span,.myShift span {font-size:14px;color:var(--soft)}

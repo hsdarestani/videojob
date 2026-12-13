@@ -6,9 +6,9 @@ The 128 IDs below match the v0.1 catalog in original order. Final release status
 
 | ID | Functional requirement | Dependencies | Acceptance check | State | Automated evidence | Privacy and security |
 |---|---|---|---|---|---|---|
-| F-001 | Vertical short-video feed like TikTok | Jobs, signals, playback | Only active clip plays and next is buffered on a narrow device | partial | — | Exclude blocked, applied, expired. Limit tracking |
+| F-001 | Vertical short-video feed like TikTok | Jobs, signals, playback | Only active clip plays and next is buffered on a narrow device | built | — | Exclude blocked, applied, expired. Limit tracking |
 | F-002 | Swipe up to next job | Jobs, signals, playback | One forward gesture advances exactly once, including at the end | built | — | Exclude blocked, applied, expired. Limit tracking |
-| F-003 | Swipe right to apply | Jobs, signals, playback | Right swipe honors confirmation mode and cannot submit twice | partial | instant_application_consent_and_match | Exclude blocked, applied, expired. Limit tracking |
+| F-003 | Swipe right to apply | Jobs, signals, playback | Right swipe honors confirmation mode and cannot submit twice | built | instant_application_consent_and_match | Exclude blocked, applied, expired. Limit tracking |
 | F-004 | One-click application button | Jobs, signals, playback | Completed profile submits once and disappears from all feeds | built | application, instant_application_consent_and_match | Exclude blocked, applied, expired. Limit tracking |
 | F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | partial | industry_learning_opt_in_reset_and_identity_invariance | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
 | F-006 | Like jobs | Jobs, signals, playback | Toggle persists across devices and respects public count choice | built | signals | Exclude blocked, applied, expired. Limit tracking |
@@ -32,7 +32,7 @@ The 128 IDs below match the v0.1 catalog in original order. Final release status
 | F-025 | Apple and Google sign-in | Accounts, media, consent, external adapter | Both verified providers link without account takeover | partial | links, boundaries | Private default, youth gate and erasure |
 | F-026 | Personal candidate profile | Accounts, media, consent | All 26 fields round trip with visibility and deletion controls | built | profile, extended_profile_fields_round_trip | Private default, youth gate and erasure |
 | F-027 | Profile photo | Accounts, media, consent | Approved photo renders only to allowed viewers | built | explicit_photo_grant, image_type_confusion | Private default, youth gate and erasure |
-| F-028 | Introduction video | Accounts, media, consent | Reject clips over 90 seconds and honor visibility | partial | webm_audio_hls_and_thumbnail_on_nonfilesystem_store, application_introduction_video | Private default, youth gate and erasure |
+| F-028 | Introduction video | Accounts, media, consent | Reject clips over 90 seconds and honor visibility | partial | webm_audio_hls_and_thumbnail_on_nonfilesystem_store, application_introduction_video, video_duration_limits_before_export | Private default, youth gate and erasure |
 | F-029 | Upload CV | Accounts, media, consent | Scanned PDF can be approved, attached and revoked | built | cv_versions, cv_preview_requires_owner_consent, owner_revocation_is_durable | Private default, youth gate and erasure |
 | F-030 | AI CV creation | Accounts, media, consent, AI adapter | Editable generated draft never publishes without consent | built | ai_cv_review_stays_private_until_separate_approval | Private default, youth gate and erasure; no autonomous rejection |
 | F-031 | AI CV parsing and import | Accounts, media, consent, AI adapter | Parsed fields have provenance and require review | built | ai_provenance | Private default, youth gate and erasure; no autonomous rejection |
@@ -50,7 +50,7 @@ The 128 IDs below match the v0.1 catalog in original order. Final release status
 | F-043 | Withdraw application | Visibility, jobs, snapshots | Withdrawal persists and disables further recruiter changes | built | application | No identity leak, record consent and human decisions |
 | F-044 | Application history | Visibility, jobs, snapshots | Ordered events include time, vacancy and final outcome | built | application | No identity leak, record consent and human decisions |
 | F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | built | requests, deck_revocation, instant_application_consent_and_match | No identity leak, record consent and human decisions |
-| F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | partial | requests, application, instant_application_consent_and_match | No identity leak, record consent and human decisions |
+| F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | built | requests, application, instant_application_consent_and_match | No identity leak, record consent and human decisions |
 | F-047 | Anonymous application | Visibility, jobs, snapshots | Withhold identity and file metadata until explicit release | built | anonymity, identity_consent | No identity leak, record consent and human decisions |
 | F-048 | AI job-fit indicator | Visibility, jobs, snapshots, AI adapter | Explain job fit with correction and human review | built | ai_fairness | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-049 | AI-assisted applications (individual approval) | Visibility, jobs, snapshots, AI adapter | Cap daily proposals and require per-application approval | built | ai_approval | No identity leak, record consent and human decisions; no autonomous rejection |
@@ -71,7 +71,7 @@ The 128 IDs below match the v0.1 catalog in original order. Final release status
 | F-068 | Multiple recruiters per account | Membership, operator review | Revoking recruiter access takes effect immediately across locations | built | invite_revoke | Scope access by organization and office |
 | F-069 | Company profile with followers | Membership, operator review | Followers count updates after following and blocking | built | company_insights, company_profile_locations_and_verification | Scope access by organization and office |
 | F-070 | Employer web dashboard | Membership, operator review | Dashboard manages owned vacancies and applicants with no tenant leakage | built | company_insights, company_content, vacancy_management_owner_scope_and_close | Scope access by organization and office |
-| F-071 | Upload short videos from gallery | Approval, storage, worker | Pick clip, reject over 180 seconds, scan and stream valid file | partial | media | Quarantine uploads, check ownership and limits |
+| F-071 | Upload short videos from gallery | Approval, storage, worker | Pick clip, reject over 180 seconds, scan and stream valid file | partial | media, video_duration_limits_before_export | Quarantine uploads, check ownership and limits |
 | F-073 | Integrated video editor | Approval, storage, worker | Trim, preview and save without changing source | partial | edited_video_exports | Quarantine uploads, check ownership and limits |
 | F-077 | AI job description creation | Approval, storage, worker, AI adapter | Employer approves editable job copy before publishing | built | ai_employer | Quarantine uploads, check ownership and limits; no autonomous rejection |
 | F-078 | AI video creation from images and text | Approval, storage, worker, AI adapter | Render licensed inputs only after preview and approval | partial | edited_video_exports | Quarantine uploads, check ownership and limits; no autonomous rejection |
@@ -96,11 +96,11 @@ The 128 IDs below match the v0.1 catalog in original order. Final release status
 | F-098 | Video view and application statistics | Applications, recruiter grants | Views and submissions match deduplicated source events | built | company_insights, video_analytics | Tenant filtering, redact anonymous data and audit |
 | F-099 | Cost per application | Applications, recruiter grants | Show attributed spend per application with zero handling | built | costs | Tenant filtering, redact anonymous data and audit |
 | F-100 | Collaborative CV and application management | Applications, recruiter grants | Shared edits preserve history and respect document revocation | built | collaboration, collaboration_revocation | Tenant filtering, redact anonymous data and audit |
-| F-101 | Salary comparison between companies | Matching, integrations, events | Compare equivalent currency and periods with privacy thresholds | partial | comparison | Consent, human review and purpose limitation |
+| F-101 | Salary comparison between companies | Matching, integrations, events | Compare equivalent currency and periods with privacy thresholds | built | comparison, compare_published_employers | Consent, human review and purpose limitation |
 | F-102 | AI career advisor | Matching, integrations, events, AI adapter | Advice can be corrected and deleted | built | ai_fallback, ai_coaching_and_alternatives_are_private_advice | Consent, human review and purpose limitation; no autonomous rejection |
 | F-103 | AI interview coaching | Matching, integrations, events, AI adapter | Coaching session gives editable private feedback | built | ai_coaching_and_alternatives_are_private_advice | Consent, human review and purpose limitation; no autonomous rejection |
 | F-104 | AI alternative career suggestions | Matching, integrations, events, AI adapter | Suggest alternatives without changing preferences | built | ai_coaching_and_alternatives_are_private_advice | Consent, human review and purpose limitation; no autonomous rejection |
-| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | partial | reservations, capacity_race, reviewed_shift_capacity_and_scope, reviewed_shift_capacity_race | Consent, human review and purpose limitation |
+| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | built | reservations, capacity_race, reviewed_shift_capacity_and_scope, reviewed_shift_capacity_race, my_shifts_and_closed_booking_cancellation | Consent, human review and purpose limitation |
 | F-106 | Live recruiting | Matching, integrations, events, external adapter | Moderated live room admits allowed attendees only | partial | moderated_room | Consent, human review and purpose limitation |
 | F-107 | Virtual career fairs | Matching, integrations, events, external adapter | Attendees navigate multiple authorized booths and sessions | partial | fair_and_provider | Consent, human review and purpose limitation |
 | F-108 | Referral program | Matching, integrations, events | Referral attribution is deduplicated with abuse controls | built | referral_attribution | Consent, human review and purpose limitation |
@@ -159,3 +159,42 @@ Native integration extends F-007, F-024, F-026, F-033, F-037–038, F-040, F-042
 F-002 and F-012 passed Chromium discover.spec.ts and map.spec.ts including end-of-feed, reverse swipe and geolocation input. F-042/044/050 passed flow.spec.ts with an offline candidate, employer match and chat, reconnect without reload, reply and withdrawal history. The local browser exercises online-event recovery, with separate server socket revocation coverage. See ATS.md for F-089/094/095/098/100, MEDIA.md for F-073/078/079, DISCOVERY.md for F-118/125, PRODUCTION_SERVICE.md for F-127. The integrated native tree passed 26 tests and both Expo exports. No cross-platform acceptance inferred.
 
 F-140 production variant checks in `mobile/app.config.test.mjs` verify the store identity, explicit versioning and rejection of the staging API. Signed devices and production integrations are still required for parity acceptance.
+
+## 14 December follow-up on the 32 development gaps
+
+Built counts working implementations, including the five below. This classification does not confer production, device or integration acceptance. See [delivery evidence](FINAL_DELIVERY_STATUS.md) and [screen checks](UX_AUDIT.md). The following table records the individual disposition of all previously partial IDs.
+
+| ID | Evidence or remaining work |
+|---|---|
+| **F-001** | Built. Chromium release test observed active playback, nonempty paused next buffer and playback after navigation on the existing restricted installation. Covering the player now pauses it. Native clipQueue checks do not prove device decoding. |
+| **F-003** | Built. discover.spec exercises confirmation and cancellation. workflows.spec swipes on an opted-in account and checks one POST, one application and immediate match. Server rechecks saved consent. |
+| **F-005** | Partial. Verify the complete 18-signal mapping, opt-out and exposure fairness. |
+| **F-025** | Partial. Synthetic linking, consent and revocation passed in isolation. Real Apple and Google callbacks remain open. |
+| **F-028** | Partial. Real 91-second clip rejected in FFmpeg validation. Added preflight and owner preview. Protected upload and playback on devices still open. |
+| **F-036** | Partial. Badge and revocation fixture only. Real verification vendor and privacy review open. |
+| **F-046** | Built. Both interest paths exercised with real local accounts. Anonymous acceptance opens the conversation with disclosure locked. The employer receives an empty snapshot until consent. Reduced-motion styling applies to the match. |
+| **F-055** | Partial. Local scheduling and calendar export work. External calendar authorization and duplicate reconciliation remain open. |
+| **F-057** | Partial. Verify token rotation, opt-out and delivery over real push channels. |
+| **F-063** | Partial. Company locations are supported. Individual office access grants remain incomplete. |
+| **F-071** | Partial. Added size feedback and worker checks for 181-second clips. Live scanner and storage acceptance remain open. |
+| **F-073** | Partial. Verify interactive editing, preview, export and original preservation on devices. |
+| **F-078** | Partial. Validate licensed inputs, provider output review and approval on a configured provider. |
+| **F-079** | Partial. Renderer tests cover templates. End-to-end customization and export acceptance still open. |
+| **F-091** | Partial. Tenant scope and fixture checks only. Live recommendation explanations and review remain open. |
+| **F-097** | Partial. Connector retry tests do not establish live ATS delivery. |
+| **F-101** | Built. Both clients use the server comparison filter. Only public ads matching title, period, currency and employment type appear. Suppress comparison unless at least two distinct employers occur in the returned offers. No personal compensation or market estimates. |
+| **F-105** | Built. Direct and reviewed capacity tests plus paired browser request, confirmation, schedule and cancellation. Private booking history now supports cancellation when a listing becomes unavailable. |
+| **F-106** | Partial. Moderated room provider admission and removal need real sessions. |
+| **F-107** | Partial. Confirm booth permissions and live fair sessions with the provider. |
+| **F-112** | Partial. PDF access is distinct from a signed contract. Verify the provider and physical sharing. |
+| **F-118** | Partial. Verify real boost activation, expiration and reversal. |
+| **F-119** | Partial. Verify paid employer renewal, cancellation and failed invoices. |
+| **F-120** | Partial. Confirm one posting per payment and refunded posting handling. |
+| **F-123** | Partial. Verify entitlement changes on live premium company profiles. |
+| **F-124** | Partial. Verify candidate purchase, restore and revocation. |
+| **F-126** | Partial. Verify metering and refunds against actual paid AI entitlements. |
+| **F-127** | Partial. Prove real quote, consent, fulfilment and delivery. |
+| **F-134** | Partial. Quarantine and appeal paths exist. Scanner health and real moderation decisions are outstanding. |
+| **F-136** | Partial. Verify authorized live invoices, receipts, failed payment recovery and cancellations. |
+| **F-139** | Partial. Language persistence and bilingual legal views tested. Remaining localized screens need full coverage. |
+| **F-140** | Partial. Expo exports and prebuild are insufficient for shared device acceptance. |

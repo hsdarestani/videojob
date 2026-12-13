@@ -276,3 +276,37 @@ export function Shifts({
     </details>
   );
 }
+
+type Booking = Pick<Shift,"id"|"starts"|"ends"|"confirmed"> & {
+  company:string|null; job:string|null; city:string|null;
+};
+export function MyShifts({en}:{en:boolean}){
+  const [rows,set]=useState<Booking[]>(),[busy,wait]=useState(false),[error,fail]=useState(false);
+  const lock=useRef(false);
+  const t=(de:string,eng:string)=>en?eng:de;
+  const date=new Intl.DateTimeFormat(en?"en-GB":"de-DE",{dateStyle:"medium",timeStyle:"short"});
+  async function load(cancel?:Booking){
+    if(lock.current)return;
+    if(cancel&&!confirm(t("Schicht stornieren?","Cancel this shift?")+"\n"+date.format(new Date(cancel.starts))))return;
+    lock.current=true;wait(true);fail(false);
+    try{
+      if(cancel)await api("shifts/"+cancel.id+"/reserve/",undefined,"DELETE");
+      set(await api<Booking[]>("shifts/mine/"));
+    }catch{set(undefined);fail(true)}
+    finally{wait(false);lock.current=false}
+  }
+  return <details onToggle={e=>{if(e.currentTarget.open)void load()}}>
+    <summary>{t("Meine Schichten","My shifts")}</summary>
+    {busy&&<p role="status">{t("Wird aktualisiert…","Refreshing…")}</p>}
+    {error&&<button onClick={()=>load()}>{t("Buchungen erneut laden","Reload bookings")}</button>}
+    {rows?.length===0&&<p role="status">{t("Keine bevorstehenden Schichten","No upcoming shifts")}</p>}
+    {!!rows?.length&&<p>{date.resolvedOptions().timeZone}</p>}
+    {rows?.map(row=><article className="myShift" key={row.id}>
+      <strong>{row.job||t("Stelle nicht mehr verfügbar","Listing no longer available")}</strong>
+      {row.company&&<span>{row.company} · {row.city}</span>}
+      <span>{date.formatRange(new Date(row.starts),new Date(row.ends))}</span>
+      <span>{row.confirmed?t("Bestätigt","Confirmed"):t("Angefragt","Requested")}</span>
+      <button disabled={busy} onClick={()=>load(row)}>{t("Stornieren","Cancel booking")}</button>
+    </article>)}
+  </details>;
+}
