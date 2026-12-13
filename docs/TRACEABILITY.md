@@ -10,8 +10,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-004 | One-click application button | Jobs, signals, playback | Completed profile submits once and disappears from all feeds | partial | application | Exclude blocked, applied, expired. Limit tracking |
 | F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | open | — | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
 | F-006 | Like jobs | Jobs, signals, playback | Toggle persists across devices and respects public count choice | built | signals | Exclude blocked, applied, expired. Limit tracking |
-| F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | partial | signals | Exclude blocked, applied, expired. Limit tracking |
-| F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | open | — | Exclude blocked, applied, expired. Limit tracking |
+| F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | partial | signals, saved_folders | Exclude blocked, applied, expired. Limit tracking |
+| F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | partial | discovery_links | Exclude blocked, applied, expired. Limit tracking |
 | F-010 | Follow companies | Jobs, signals, playback | Follow and unfollow update Following and company totals | built | signals | Exclude blocked, applied, expired. Limit tracking |
 | F-011 | Conventional job listing view | Jobs, signals, playback | List mirrors feed eligibility and opens the same detail | partial | — | Exclude blocked, applied, expired. Limit tracking |
 | F-012 | Interactive job map | Jobs, signals, playback | Switch location, pay and profession layers with manual or consented GPS input | open | — | Exclude blocked, applied, expired. Limit tracking |
@@ -22,8 +22,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-017 | Full-time, part-time, mini-job, apprenticeship | Eligible job query, index | Each of four specified types returns only matching jobs | built | filters | Minimize location, require GPS permission |
 | F-018 | Home office and remote work | Eligible job query, index | Remote selection excludes onsite work | built | filters | Minimize location, require GPS permission |
 | F-019 | Work experience | Eligible job query, index | Experience ceiling includes exact threshold | built | filters | Minimize location, require GPS permission |
-| F-020 | Working hours and shifts | Eligible job query, index | Hour and shift filters combine with other filters | partial | filters | Minimize location, require GPS permission |
-| F-021 | Employer benefits | Eligible job query, index | Benefit filter matches full selected tag | partial | filters | Minimize location, require GPS permission |
+| F-020 | Working hours and shifts | Eligible job query, index | Hour and shift filters combine with other filters | built | filters, exact_filters | Minimize location, require GPS permission |
+| F-021 | Employer benefits | Eligible job query, index | Benefit filter matches full selected tag | built | filters, exact_filters | Minimize location, require GPS permission |
 | F-022 | Jobs without experience | Eligible job query, index | Zero experience excludes positive requirements | built | filters | Minimize location, require GPS permission |
 | F-023 | Immediately available jobs | Eligible job query, index | Immediate filter excludes later starts | built | filters | Minimize location, require GPS permission |
 | F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | partial | registration | Private default, youth gate and erasure |
@@ -98,7 +98,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-102 | AI career advisor | Matching, integrations, events, AI adapter | Advice can be corrected and deleted | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-103 | AI interview coaching | Matching, integrations, events, AI adapter | Coaching session gives editable private feedback | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-104 | AI alternative career suggestions | Matching, integrations, events, AI adapter | Suggest alternatives without changing preferences | open | — | Consent, human review and purpose limitation; no autonomous rejection |
-| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | partial | reservations | Consent, human review and purpose limitation |
+| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | partial | reservations, capacity_race | Consent, human review and purpose limitation |
 | F-106 | Live recruiting | Matching, integrations, events, external adapter | Moderated live room admits allowed attendees only | open | — | Consent, human review and purpose limitation |
 | F-107 | Virtual career fairs | Matching, integrations, events, external adapter | Attendees navigate multiple authorized booths and sessions | open | — | Consent, human review and purpose limitation |
 | F-108 | Referral program | Matching, integrations, events | Referral attribution is deduplicated with abuse controls | open | — | Consent, human review and purpose limitation |

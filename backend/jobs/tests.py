@@ -1,7 +1,7 @@
 import subprocess, tempfile
 from pathlib import Path
 from unittest.mock import patch
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
@@ -155,6 +155,44 @@ class Workflows(TestCase):
         self.assertEqual(len(self.c.get("/api/jobs/?mode=following").data), 1)
         self.c.post(self.base + "skip/")
         self.assertEqual(self.c.get("/api/jobs/").data, [])
+
+    def test_discovery_links(self):
+        path = f"/api/jobs/?job={self.j.pk}"
+        self.assertEqual(self.c.get(path).data[0]["id"], self.j.pk)
+        self.assertEqual(self.c.get("/api/jobs/?job=invalid").status_code, 400)
+        self.c.post(self.base + "skip/")
+        self.assertEqual(self.c.get(path).data, [])
+        self.c.post("/api/reset/", {"consent": True}, format="json")
+        self.submit()
+        self.assertEqual(self.c.get(path).data, [])
+
+    def test_saved_folders(self):
+        self.c.post(self.base + "save/", {"folder": " Design "})
+        self.assertEqual(self.c.get("/api/folders/").data, ["Design"])
+        self.assertEqual(self.e.get("/api/folders/").status_code, 403)
+        self.c.post(self.base + "save/", {})
+        self.assertEqual(
+            self.c.get("/api/jobs/?mode=saved&folder=Design").data[0]["folder"],
+            "Design",
+        )
+        self.assertEqual(self.c.get("/api/jobs/?mode=saved&folder=Other").data, [])
+        self.assertEqual(
+            self.c.post(self.base + "save/", {"folder": "X" * 61}).status_code, 400
+        )
+        self.c.post(f"/api/companies/{self.org.pk}/block/")
+        self.assertEqual(self.c.get("/api/folders/").data, [])
+        self.assertEqual(self.c.get(f"/api/jobs/?job={self.j.pk}").data, [])
+
+    def test_exact_filters(self):
+        Job.objects.filter(pk=self.j.pk).update(
+            benefits=["Childcare", "Lunch"], hours=32, shifts=True
+        )
+        for tag, n in [("car", 0), ("lunch", 1), ("Lunch", 1), ("Lunches", 0)]:
+            self.assertEqual(
+                len(self.c.get("/api/jobs/?hours=32&shifts=true&benefit=" + tag).data),
+                n,
+            )
+        self.assertEqual(self.c.get("/api/jobs/?hours=31&shifts=true").data, [])
 
     def test_application(self):
         path = self.submit(message="Hi")
@@ -544,7 +582,7 @@ class Sandbox(TestCase):
 @override_settings(
     CHANNEL_LAYERS={"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 )
-class SocketSessions(TestCase):
+class SocketSessions(TransactionTestCase):
     def setUp(self):
         self.user = User.objects.create_user(username="socket")
         self.client.force_login(self.user)
@@ -575,3 +613,43 @@ class SocketSessions(TestCase):
             await ws.receive_output(), {"type": "websocket.close", "code": 4401}
         )
         await ws.disconnect()
+
+
+class Contention(TransactionTestCase):
+    def test_capacity_race(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import connection, connections
+        from .models import Shift, Reservation
+
+        if connection.vendor != "postgresql":
+            self.skipTest("Row locks require PostgreSQL")
+        company = Company.objects.create(approved=True, name="Capacity")
+        slot = Shift.objects.create(
+            job=Job.objects.create(company=company, title="Shift"),
+            starts=now() + timedelta(days=1),
+            ends=now() + timedelta(days=2),
+            capacity=1,
+            direct=True,
+        )
+        people = [User.objects.create_user(username=f"race-{i}") for i in range(2)]
+        for person in people:
+            Profile.objects.create(user=person, role="candidate", adult=True)
+        barrier = Barrier(2, timeout=10)
+
+        def reserve(user):
+            try:
+                client = APIClient()
+                client.force_authenticate(user=user)
+                barrier.wait()
+                return client.post(
+                    f"/api/shifts/{slot.pk}/reserve/", {"consent": True}, format="json"
+                ).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(reserve, people)), [201, 409])
+        self.assertEqual(
+            Reservation.objects.filter(shift=slot, confirmed=True).count(), 1
+        )

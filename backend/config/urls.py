@@ -31,6 +31,7 @@ urlpatterns = [
     path("api/export/", v.export),
     path("api/companies/", v.companies),
     path("api/companies/<int:pk>/<str:action>/", v.company_action),
+    path("api/folders/", v.folders),
     path("api/jobs/", v.jobs),
     path("api/jobs/<int:pk>/apply/", v.apply),
     path("api/jobs/<int:pk>/<str:action>/", v.interact),

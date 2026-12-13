@@ -23,8 +23,17 @@ def feed(p, params):
     q = available(p).exclude(application__candidate=p.user)
     signals = Signal.objects.filter(profile=p)
     mode = params.get("mode", "for-you")
+    if "job" in params:
+        from rest_framework.serializers import IntegerField as JobId
+
+        q = q.filter(
+            pk=JobId(min_value=1, max_value=2**63 - 1).run_validation(params["job"])
+        )
     if mode == "saved":
-        q = q.filter(id__in=signals.filter(kind="save").values("job"))
+        saved = signals.filter(kind="save")
+        if "folder" in params:
+            saved = saved.filter(folder=params["folder"])
+        q = q.filter(id__in=saved.values("job"))
     else:
         q = q.exclude(id__in=signals.filter(kind="skip").values("job"))
     if mode == "following":
@@ -38,7 +47,24 @@ def feed(p, params):
         if params.get(k) == "true":
             q = q.filter(**{k: True})
     if params.get("benefit"):
-        q = q.filter(benefits__icontains=params["benefit"])
+        # Match an entire tag, not a substring like "car" in "childcare".
+        from django.db import connection
+        from django.db.models.expressions import RawSQL
+        from django.db.models import BooleanField
+
+        source = (
+            "jsonb_array_elements_text(jobs_job.benefits)"
+            if connection.vendor == "postgresql"
+            else "json_each(jobs_job.benefits)"
+        )
+        column = "tag" if connection.vendor == "postgresql" else "tag.value"
+        q = q.filter(
+            RawSQL(
+                f"EXISTS (SELECT 1 FROM {source} AS tag WHERE LOWER({column}) = LOWER(%s))",
+                [params["benefit"].strip()],
+                output_field=BooleanField(),
+            )
+        )
     try:
         for k, key in [
             ("salary", "salary__gte"),
@@ -90,12 +116,18 @@ def feed(p, params):
             offset : offset + 25
         ]
     )
-    active = set(signals.filter(job__in=rows).values_list("job_id", "kind"))
+    active = {
+        (j, k): folder
+        for j, k, folder in signals.filter(job__in=rows).values_list(
+            "job_id", "kind", "folder"
+        )
+    }
     return [
         {
             **Vacancy(j).data,
             "liked": (j.pk, "like") in active,
             "saved": (j.pk, "save") in active,
+            "folder": active.get((j.pk, "save"), ""),
             "likes": j.likes if j.public_likes else None,
         }
         for j in rows

@@ -232,6 +232,10 @@ def jobs(r):
 def interact(r, pk, action):
     p = role(r.user, "candidate")
     job = one(available(p), pk=pk)
+    if action == "save":
+        folder = r.data.get("folder", "")
+        if not isinstance(folder, str) or len(folder.strip()) > 60:
+            raise ValidationError("Invalid folder")
     if action == "report":
         reason = r.data.get("reason")
         if not isinstance(reason, str) or not reason.strip():
@@ -246,7 +250,11 @@ def interact(r, pk, action):
                 profile=p,
                 job=job,
                 kind=action,
-                defaults={"folder": str(r.data.get("folder", ""))[:60]},
+                defaults=(
+                    {"folder": folder.strip()}
+                    if action == "save" and "folder" in r.data
+                    else {}
+                ),
             )
     return Response(status=204)
 
@@ -486,3 +494,19 @@ def conversation(r, pk):
     if kind != "note":
         signal_update(a)
     return Response(Discussion(obj).data, 201)
+
+
+@extend_schema(responses={200: {"type": "array", "items": {"type": "string"}}})
+@api_view(["GET"])
+def folders(r):
+    p = role(r.user, "candidate")
+    visible = available(p).exclude(application__candidate=r.user)
+    return Response(
+        list(
+            Signal.objects.filter(profile=p, kind="save", job__in=visible)
+            .exclude(folder="")
+            .order_by("folder")
+            .values_list("folder", flat=True)
+            .distinct()
+        )
+    )
