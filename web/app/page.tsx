@@ -74,6 +74,8 @@ export default function Home() {
     [clipIndex, chooseClip] = useState(0);
   const [started, ready] = useState(false);
   const [storyboard, setStoryboard] = useState("");
+  const [vacancyDraft, setVacancyDraft] = useState<{company:number;text:string}>();
+  const [applicationDraft, setApplicationDraft] = useState<{job:number;text:string}>();
   const loadKey = JSON.stringify([
     mode,
     query,
@@ -222,6 +224,7 @@ export default function Home() {
         documents: [d.cv, d.photo, d.certificate].filter(Boolean),
       });
       confirm(false);
+      setApplicationDraft(undefined);
       show(false);
       await load();
       tell(receipt.status === "match" ? t("Match! Du kannst jetzt chatten.", "Match! You can now chat.") : t("Bewerbung gesendet", "Application sent"));
@@ -229,6 +232,7 @@ export default function Home() {
   }
   function request() {
     if (busy || loading || apply) return;
+    setApplicationDraft(undefined);
     if (!me?.profession || !me.city) {
       go("profile");
       tell(t("Beruf und Ort ergänzen", "Add profession and city"));
@@ -934,7 +938,7 @@ export default function Home() {
               ref={(el) => {
                 if (el && !el.open) el.showModal();
               }}
-              onCancel={() => confirm(false)}
+              onCancel={() => {confirm(false);setApplicationDraft(undefined);}}
               aria-label={job.title}
             >
               <section>
@@ -973,6 +977,8 @@ export default function Home() {
                       <textarea
                         name="message"
                         aria-label="Message"
+                        defaultValue={applicationDraft?.job===job.id?applicationDraft.text:""}
+                        maxLength={1500}
                         placeholder={t(
                           "Nachricht (optional)",
                           "Message (optional)",
@@ -1026,7 +1032,7 @@ export default function Home() {
                     <Send />
                   </button>
                 </form>
-                <button onClick={() => confirm(false)}>
+                <button onClick={() => {confirm(false);setApplicationDraft(undefined);}}>
                   {t("Abbrechen", "Cancel")}
                 </button>
               </section>
@@ -1116,6 +1122,15 @@ export default function Home() {
               </h1>
               <Assistant
                 onStoryboard={!sandbox && employer ? setStoryboard : undefined}
+                onVacancy={employer&&!sandbox?(id,text)=>{
+                  if(!companies.some(c=>c.id===id&&c.approved))return tell(t("Unternehmen nicht verfügbar","Company unavailable"));
+                  setVacancyDraft({company:id,text});change("feed");
+                }:undefined}
+                onApplication={!employer&&!sandbox?(id,text)=>{
+                  const pos=jobs.findIndex(j=>j.id===id);
+                  if(pos<0||!me.profession||!me.city)return tell(t("Stelle oder Profil prüfen","Check vacancy or profile"));
+                  setApplicationDraft({job:id,text:text.slice(0,1500)});move(pos);go("feed");show(false);hide(false);confirm(true);
+                }:undefined}
                 me={me}
                 en={en}
                 jobs={jobs}
@@ -1370,6 +1385,7 @@ export default function Home() {
                           .filter(Boolean),
                         videos: [video, video2, video3].filter(Boolean),
                       });
+                      setVacancyDraft(undefined);
                       await load();
                       tell(t("Veröffentlicht", "Published"));
                     });
@@ -1377,7 +1393,7 @@ export default function Home() {
                 >
                   <label>
                     {t("Firma", "Company")}
-                    <select name="company">
+                    <select name="company" defaultValue={vacancyDraft?.company}>
                       {companies
                         .filter((c) => c.approved)
                         .map((c) => (
@@ -1427,7 +1443,7 @@ export default function Home() {
                   </label>)}
                   <label>
                     {t("Beschreibung", "Description")}
-                    <textarea required name="description" />
+                    <textarea required name="description" defaultValue={vacancyDraft?.text||""} />
                   </label>
                   <label>
                     {t("Frage (optional)", "Question (optional)")}

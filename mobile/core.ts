@@ -223,6 +223,30 @@ export function client(root: string, token = "", expired?: () => void) {
   };
 }
 export type Api = ReturnType<typeof client>;
+export type AIOptions = {
+  enabled: boolean; policy?: string; providers?: string[]; purposes?: string[];
+  applications_per_day?: number; max_applications?: number; premium_variants_left?: number | null;
+};
+export type AIDraft = {
+  id: string; requires_review: boolean; text?: string; flag?: boolean;
+  reasons?: string[]; fields?: {field:string; quote:string; start:number}[];
+};
+export const aiTarget = (purpose:string) => ["fit","variant","application","fraud","moderation"].includes(purpose);
+export const aiStaff = (purpose:string) => ["fraud","moderation"].includes(purpose);
+export function aiRequest(config:AIOptions,purpose:string,locale:"de"|"en",excerpt:string,consent:boolean,job:number,company:number) {
+  const staff = aiStaff(purpose), target = aiTarget(purpose);
+  if (!config.enabled || !config.policy || !config.providers?.length || !config.purposes?.includes(purpose) || !consent ||
+      (target && (!Number.isSafeInteger(job)||job<=0)) ||
+      (["vacancy","storyboard"].includes(purpose)&&(!Number.isSafeInteger(company)||company<=0)) ||
+      (!staff && (!excerpt.trim() || excerpt.length>2500)) ||
+      (purpose==="application" && !config.applications_per_day) ||
+      (purpose==="variant" && config.premium_variants_left===0)) return null;
+  return {purpose,locale,excerpt:staff?"":excerpt,consent:true,policy:config.policy,
+    ...(target?{job}:{}),...(["vacancy","storyboard"].includes(purpose)?{company}:{})};
+}
+export function aiDraftText(draft:AIDraft, labels:Record<string,string>) {
+  return draft.text || draft.fields?.map(f=>(labels[f.field]||f.field)+" · "+f.quote).join("\n") || draft.reasons?.join("\n") || "";
+}
 export const tags = (text: string) => [
   ...new Set(
     text

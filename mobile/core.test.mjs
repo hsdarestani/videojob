@@ -12,8 +12,20 @@ import {
   workPreferencePatch,
   extraProfile,
   extraProfilePatch,
+  aiRequest,
+  aiDraftText,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
+test("AI request is limited to explicit consent, eligible purpose and selected target",()=>{
+  const config={enabled:true,policy:"fixture",providers:["test"],purposes:["application","parse","vacancy","variant"],applications_per_day:1,premium_variants_left:0};
+  assert.equal(aiRequest(config,"application","de","QA",false,4,0),null);
+  assert.equal(aiRequest(config,"application","de","QA",true,0,0),null);
+  assert.equal(aiRequest({...config,applications_per_day:0},"application","de","QA",true,4,0),null);
+  assert.equal(aiRequest(config,"variant","de","QA",true,4,0),null);
+  assert.equal(aiRequest(config,"vacancy","de","QA",true,0,0),null);
+  assert.deepEqual(aiRequest(config,"application","de","QA",true,4,0),{purpose:"application",locale:"de",excerpt:"QA",consent:true,policy:"fixture",job:4});
+  assert.equal(aiDraftText({id:"x",requires_review:true,fields:[{field:"skills",quote:"QA",start:0}]},{skills:"Skills"}),"Skills · QA");
+});
 test("DACH clock changes and impossible dates cannot silently shift an interview", () => {
   for (const bad of [
     "2026-03-29 02:10",

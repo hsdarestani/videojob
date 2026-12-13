@@ -31,6 +31,8 @@ type Draft = {
 };
 type Props = {
   onStoryboard?: (text: string) => void;
+  onVacancy?: (company: number, text: string) => void;
+  onApplication?: (job: number, text: string) => void;
   en: boolean;
   me: Profile;
   jobs: Job[];
@@ -41,7 +43,7 @@ export function Assistant(props: Props) {
   return <Editor key={props.me.email + props.me.role} {...props} />;
 }
 
-function Editor({ en, me, jobs, companies, onStoryboard }: Props) {
+function Editor({ en, me, jobs, companies, onStoryboard, onVacancy, onApplication }: Props) {
   const t = (de: string, english: string) => (en ? english : de);
   const employer = me.role === "employer";
   const labels: Record<string, string> = {
@@ -427,6 +429,8 @@ function Editor({ en, me, jobs, companies, onStoryboard }: Props) {
                     "Copy the reviewed text. Nothing is imported automatically.",
                   )}
                 </p>
+                {purpose === "vacancy" && onVacancy && <button disabled={busy} onClick={()=>onVacancy(Number(company),text)}>{t("In neues Stellenformular übernehmen","Transfer to new vacancy form")}</button>}
+                {purpose === "application" && onApplication && <button disabled={busy} onClick={()=>onApplication(Number(job),text)}>{t("Bewerbungsformular öffnen","Open application form")}</button>}
                 {purpose === "storyboard" && onStoryboard && (
                   <button
                     onClick={() => {

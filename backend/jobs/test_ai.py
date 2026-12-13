@@ -163,6 +163,32 @@ class AssistantTests(TestCase):
         self.assertFalse(Application.objects.exists())
         self.post.assert_called_once()
 
+    def test_ai_cv_review_stays_private_until_separate_approval(self):
+        result = self.draft(purpose="cv")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(self.client.post(f"/api/ai/{result.data['id']}/review/", {"decision":"edited"}, format="json").status_code, 204)
+        self.assertFalse(Profile.objects.get(user=self.candidate).preferences)
+        response = self.client.post("/api/cvs/", {"action":"create","title":"Reviewed CV","body":"Edited qualifications"}, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        row = response.data[0]
+        self.assertFalse(row["approved"])
+        self.assertEqual(self.client.post("/api/cvs/", {"action":"use","id":row["id"],"consent":True}, format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/cvs/", {"action":"approve","id":row["id"],"consent":True}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/cvs/", {"action":"use","id":row["id"],"consent":True}, format="json").status_code, 200)
+        self.assertEqual(Profile.objects.get(user=self.candidate).preferences["cv"], "Edited qualifications")
+        self.assertFalse(Application.objects.exists())
+
+    def test_ai_coaching_and_alternatives_are_private_advice(self):
+        for purpose, decision in (("career","edited"),("interview","discarded"),("alternatives","approved")):
+            response = self.draft(purpose=purpose)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertTrue(response.data["requires_review"])
+            self.assertEqual(self.client.post(f"/api/ai/{response.data['id']}/review/", {"decision":decision}, format="json").status_code, 204)
+        self.assertFalse(Profile.objects.get(user=self.candidate).preferences)
+        self.assertFalse(Application.objects.exists())
+        self.assertEqual(AIAttempt.objects.count(),3)
+        self.assertNotIn("Baking and hospitality",str(self.client.get("/api/ai/usage/").data))
+
     def test_ai_provenance(self):
         self.post.return_value = openai(
             {"fields": [{"field": "skills", "quote": "hospitality"}]}

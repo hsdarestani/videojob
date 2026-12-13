@@ -22,6 +22,7 @@ import * as SecureStore from "expo-secure-store";
 import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
+import { Assistant } from "./Assistant";
 import {
   client,
   freshThread,
@@ -161,6 +162,7 @@ function Button({ label, action }: { label: string; action: () => void }) {
 }
 type SupportTicket = { id: number; subject: string; body: string; response: string; resolved: boolean };
 type Screen =
+  | "assistant"
   | "support"
   | "documents"
   | "resumes"
@@ -773,6 +775,19 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "assistant":
+        return <Assistant key={token} api={api} profile={profile} jobs={items} en={en} color={color}
+          onResume={()=>run(()=>resumeView())}
+          onApplication={async(id,text)=>{
+            if (!candidate||!profile.adult||!profile.profession.trim()||!profile.city.trim()) throw Error();
+            const pos=items.findIndex(j=>j.id===id);
+            if(pos<0)throw Error();
+            const rows=await api<Job[]>("jobs/?job="+id);
+            if(rows.length!==1||rows[0].id!==id)throw Error();
+            files(safeDocuments(await api<Asset[]>("assets/")));
+            set(old=>old.map(j=>j.id===id?rows[0]:j));move(pos);
+            choose([]);answer(rows[0].questions.map(()=>""));write(text.slice(0,1500));go("apply");
+          }}/>; 
       case "candidates":
         return (
           <>
@@ -1850,6 +1865,8 @@ function Workspace() {
               {candidate &&
                 profile.adult &&
                 button(t("Lebensläufe", "CVs"), () => run(() => resumeView()))}
+              {profile.adult && !sandbox &&
+                button(t("KI-Assistent","AI assistant"),()=>go("assistant"))}
               {profile.adult &&
                 button(candidate?t("Dateien","Documents"):t("Jobvideos","Job videos"), () => run(ownDocuments))}
               {candidate &&
