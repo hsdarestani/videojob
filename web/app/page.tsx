@@ -311,6 +311,8 @@ export default function Home() {
         <label>
           {kind === "job"
             ? t("Jobvideo · bis 3 Min.", "Job clip · up to 3 min")
+            : kind === "intro"
+              ? t("Vorstellungsvideo · bis 90 Sek.", "Introduction video · up to 90 sec")
             : image
               ? (kind === "photo" ? t("Profilfoto", "Profile photo") : "Logo") +
                 " · JPEG / PNG · 4 MiB"
@@ -322,7 +324,7 @@ export default function Home() {
             accept={
               image
                 ? "image/jpeg,image/png"
-                : kind === "job"
+                : kind === "job" || kind === "intro"
                   ? "video/*"
                   : "application/pdf"
             }
@@ -1200,9 +1202,9 @@ export default function Home() {
                               .split(",")
                               .map((a) => a.trim())
                               .filter(Boolean);
-                          else if (["salary", "maximum", "hours", "start"].includes(key))
+                          else if (["salary", "maximum", "hours", "start", "years", "distance"].includes(key))
                             preferences[key] = d[k] || null;
-                          else if (d[k]) preferences[key] = d[k];
+                          else preferences[key] = d[k];
                           delete d[k];
                         }
                       run(async () => {
@@ -1279,6 +1281,7 @@ export default function Home() {
                     </button>
                   </form>
                   {upload("photo")}
+                  {upload("intro")}
                   {upload("cv")}
                   {upload("certificate")}
                   <button

@@ -85,6 +85,16 @@ class MediaAccess(TestCase):
         self.assertEqual(self.employer.get(self.url).status_code, 404)
         self.assertFalse(source.exists() or preview.exists())
 
+    def test_certificate_explicit_recipient_and_revocation(self):
+        self.asset.kind = "certificate"
+        self.asset.save(update_fields=["kind"])
+        self.assertEqual(self.employer.get(self.url).status_code, 403)
+        app = self.submit()
+        self.assertEqual(self.employer.get(self.url).status_code, 200)
+        self.assertEqual(self.other.get(self.url).status_code, 403)
+        self.assertEqual(self.candidate.post(f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)}).status_code, 204)
+        self.assertEqual(self.employer.get(self.url).status_code, 403)
+
     def test_detach_is_application_specific(self):
         a, b = self.submit(), self.submit()
         endpoint = f"/api/applications/{a.pk}/revoke/"

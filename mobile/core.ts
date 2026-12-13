@@ -48,6 +48,22 @@ export function workPreferencePatch(p: WorkPreferences) {
     throw new Error("Invalid salary range");
   return { ...p, salary, maximum, hours, start: p.start.trim() || null };
 }
+export const extraProfileKeys = ["first_name", "last_name", "phone", "current", "education", "training", "licence", "portfolio", "years", "distance", "cities", "interests"] as const;
+export type ExtraProfileKey = typeof extraProfileKeys[number];
+export function extraProfile(p: Profile["preferences"]): Record<ExtraProfileKey, string> {
+  return Object.fromEntries(extraProfileKeys.map(key => [
+    key, Array.isArray(p[key]) ? (p[key] as string[]).join(", ") : String(p[key] ?? "")
+  ])) as Record<ExtraProfileKey, string>;
+}
+export function extraProfilePatch(p: Record<ExtraProfileKey, string>) {
+  const numeric = (value: string, limit: number) => {
+    if (!value.trim()) return null;
+    if (!/^\d+$/.test(value.trim()) || Number(value) > limit) throw Error("Invalid number");
+    return Number(value);
+  };
+  return {...p, years: numeric(p.years, 100), distance: numeric(p.distance, 20000),
+    cities: tags(p.cities), interests: tags(p.interests)};
+}
 export type Company = {
   id: number;
   name: string;

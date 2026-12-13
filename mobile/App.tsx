@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { useVideoPlayer, VideoView } from "expo-video";
 import * as SecureStore from "expo-secure-store";
+import * as DocumentPicker from "expo-document-picker";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import {
@@ -50,6 +51,9 @@ import {
   meetingProposal,
   workPreferences,
   workPreferencePatch,
+  extraProfile,
+  extraProfilePatch,
+  ExtraProfileKey,
   CompanyOverview,
   Role,
 } from "./core";
@@ -158,6 +162,7 @@ function Button({ label, action }: { label: string; action: () => void }) {
 type SupportTicket = { id: number; subject: string; body: string; response: string; resolved: boolean };
 type Screen =
   | "support"
+  | "documents"
   | "resumes"
   | "privacy"
   | "calendar"
@@ -208,6 +213,10 @@ function Workspace() {
     [languages, setLanguages] = useState(""),
     [availability, setAvailability] = useState("active"),
     [workPrefs, setWorkPrefs] = useState(() => workPreferences({})),
+    [extraPrefs, setExtraPrefs] = useState(() => extraProfile({})),
+    [employment, setEmployment] = useState(""),
+    [ownAssets, setOwnAssets] = useState<Asset[]>([]),
+    [assetPreview, setAssetPreview] = useState(""),
     [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
     [tickets, setTickets] = useState<SupportTicket[]>([]),
     [ticketSubject, setTicketSubject] = useState(""),
@@ -261,6 +270,9 @@ function Workspace() {
     setFolder("");
     setLanguages("");
     setAvailability("active");
+    setExtraPrefs(extraProfile({})); setWorkPrefs(workPreferences({})); setEmployment("");
+    setOwnAssets([]); setAssetPreview(""); setCompanyOverview(undefined);
+    setTickets([]); setTicketSubject(""); setTicketBody("");
     setPrivacy(undefined);
     setUpdates(undefined);
     identify(undefined);
@@ -718,6 +730,26 @@ function Workspace() {
     if (data) identify(await api<Profile>("me/"));
     go("resumes");
   }
+  async function ownDocuments() {
+    setOwnAssets(await api<Asset[]>("assets/"));
+    go("documents");
+  }
+  async function pickDocument(kind: string) {
+    if (sandbox || !profile?.adult) return;
+    const type = kind === "photo" ? ["image/jpeg", "image/png"] : kind === "intro" ? ["video/*"] : ["application/pdf"];
+    const picked = await DocumentPicker.getDocumentAsync({type, multiple: false, copyToCacheDirectory: true});
+    if (picked.canceled) return;
+    const item = picked.assets[0];
+    const max = (kind === "photo" ? 4 : kind === "intro" ? 100 : 10) * 1024 * 1024;
+    if (item.size !== undefined && (item.size <= 0 || item.size > max)) {
+      Alert.alert(t("Dateigröße prüfen", "Check file size")); return;
+    }
+    const form = new FormData();
+    form.append("kind", kind);
+    form.append("file", {uri: item.uri, name: item.name, type: item.mimeType || "application/octet-stream"} as unknown as Blob);
+    await api("assets/", form);
+    await ownDocuments();
+  }
   function picture(id: string, label: string) {
     return (
       <Image
@@ -912,6 +944,35 @@ function Workspace() {
             </>
           )
         );
+      case "documents":
+        return <>
+          {txt(t("Meine Dateien", "My documents"), true)}
+          {sandbox && txt(t("Uploads sind in der Demo deaktiviert.", "Uploads are disabled in the demo."))}
+          {!sandbox && profile.adult && row(...[
+            ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
+            ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
+          ].map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
+          {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
+          {ownAssets.filter(a => ["photo", "cv", "certificate", "intro"].includes(a.kind)).map(a => <View key={a.id} style={{gap: 8}}>
+            {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video")})[a.kind] + " · " + a.id.slice(0, 6), true)}
+            {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
+            {a.state === "ready" && a.kind === "photo" && picture(a.id, t("Profilfoto", "Profile photo"))}
+            {a.state === "ready" && a.kind === "intro" && button(t("Vorschau", "Preview"), () => setAssetPreview(assetPreview === a.id ? "" : a.id))}
+            {a.state === "ready" && a.kind === "intro" && assetPreview === a.id && <View style={{height: 280}}><VideoPreview id={a.id} token={token}/></View>}
+            {a.state === "ready" && a.kind === "cv" && button(t("PDF-Text als privaten Entwurf öffnen", "Open PDF text as a private draft"), () =>
+              confirm(t("Text lesen", "Read text"), t("Nur für deinen privaten Entwurf. Keine automatische Veröffentlichung.", "For your private draft only. Nothing is published automatically."), async () => {
+                const data = await api<{text:string}>("assets/" + a.id + "/extract/", {consent:true});
+                setText(data.text.slice(0,5000)); setTitle(t("PDF-Entwurf", "PDF draft")); await resumeView();
+              }))}
+            {a.state === "ready" && button(a.approved ? t("Freigabe widerrufen", "Revoke approval") : t("Freigeben", "Approve"), () =>
+              confirm(a.approved ? t("Widerrufen", "Revoke") : t("Freigeben", "Approve"), t("Dateifreigabe ändern?", "Change file approval?"), async () => {
+                await api("assets/" + a.id + "/approve/", {consent: !a.approved}); await ownDocuments();
+              }))}
+            {button(t("Löschen", "Delete"), () => confirm(t("Löschen", "Delete"), t("Datei endgültig löschen?", "Delete file permanently?"), async () => {
+              await api("assets/" + a.id + "/approve/", undefined, "DELETE"); setAssetPreview(""); await ownDocuments();
+            }))}
+          </View>)}
+        </>;
       case "resumes":
         return (
           <>
@@ -1139,6 +1200,17 @@ function Workspace() {
             {txt(profile.email, true)}
             {field(t("Beruf", "Profession"), profession, work)}
             {field(t("Ort", "City"), city, locate)}
+            {txt(t("Arbeitsmodell", "Employment type"))}
+            {row(...[["",t("Nicht angegeben","Not specified")],["full",t("Vollzeit","Full time")],["part",t("Teilzeit","Part time")],["mini","Minijob"],["apprenticeship",t("Ausbildung","Apprenticeship")],["internship",t("Praktikum","Internship")],["temporary",t("Befristet","Temporary")]].map(([value,label]) =>
+              button((employment===value?"✓ ":"")+label,()=>setEmployment(value))))}
+            {([
+              ["first_name",t("Vorname","First name"),80],["last_name",t("Nachname","Last name"),80],
+              ["phone",t("Telefon","Phone"),32],["current",t("Aktueller Beruf","Current role"),120],
+              ["education",t("Ausbildung und Studium","Education"),500],["training",t("Berufsausbildung","Vocational training"),500],
+              ["licence",t("Führerschein","Driving licence"),80],["portfolio","Portfolio URL",500],
+              ["years",t("Berufsjahre","Years worked"),3],["distance",t("Entfernung in km","Distance in km"),5],
+              ["cities",t("Weitere Arbeitsorte","Additional cities"),1000],["interests",t("Weitere Wunschberufe","Additional interests"),800]
+            ] as [ExtraProfileKey,string,number][]).map(([key,label,max]) => <View key={key}>{field(label,extraPrefs[key],value=>setExtraPrefs({...extraPrefs,[key]:value}),max)}</View>)}
             {field(
               t("Kenntnisse, kommagetrennt", "Skills, comma separated"),
               skills,
@@ -1222,10 +1294,12 @@ function Workspace() {
                   {
                     profession,
                     city,
+                    employment,
                     visibility,
                     availability,
                     preferences: {
                       ...workPreferencePatch(workPrefs),
+                      ...extraProfilePatch(extraPrefs),
                       languages: tags(languages),
                       skills: tags(skills),
                       instant: visibility === "visible" && instant,
@@ -1749,6 +1823,7 @@ function Workspace() {
                   );
                   setAvailability(profile.availability);
                   setWorkPrefs(workPreferences(profile.preferences));
+                  setExtraPrefs(extraProfile(profile.preferences)); setEmployment(profile.employment);
                   show(profile.visibility);
                   enableInstant(profile.preferences.instant === true);
                   go("profile");
@@ -1756,6 +1831,8 @@ function Workspace() {
               {candidate &&
                 profile.adult &&
                 button(t("Lebensläufe", "CVs"), () => run(() => resumeView()))}
+              {candidate && profile.adult &&
+                button(t("Dateien", "Documents"), () => run(ownDocuments))}
               {candidate &&
                 button(t("Datenschutz", "Privacy"), () =>
                   run(() => privacyView()),

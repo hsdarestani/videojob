@@ -10,6 +10,8 @@ import {
   tags,
   workPreferences,
   workPreferencePatch,
+  extraProfile,
+  extraProfilePatch,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
 test("DACH clock changes and impossible dates cannot silently shift an interview", () => {
@@ -60,6 +62,15 @@ test("work preferences preserve date, currency and zero and can be cleared", () 
   assert.equal(workPreferencePatch({ ...p, hours: "" }).hours, null);
   assert.throws(() => workPreferencePatch({ ...p, hours: "0" }));
   assert.throws(() => workPreferencePatch({ ...p, salary: "50000" }));
+});
+test("extended profile fields round trip without dropping explicit clears", () => {
+  const p = extraProfile({first_name:"Ana", years:0, cities:["Berlin","Bonn"], interests:["QA"], distance:12});
+  const result = extraProfilePatch(p);
+  assert.equal(result.first_name,"Ana");
+  assert.equal(result.years,0);
+  assert.deepEqual(result.cities,["Berlin","Bonn"]);
+  assert.equal(extraProfilePatch({...p,first_name:"",distance:""}).distance,null);
+  assert.throws(()=>extraProfilePatch({...p,years:"101"}));
 });
 test("query encoding, tags and immutable toggles", () => {
   assert.equal(

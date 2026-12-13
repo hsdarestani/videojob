@@ -13,16 +13,16 @@ class Credentials(s.Serializer):
 
 class Preferences(s.Serializer):
     cities = s.ListField(child=s.CharField(max_length=100), max_length=10, required=False)
-    first_name = s.CharField(required=False, max_length=80)
-    last_name = s.CharField(required=False, max_length=80)
-    phone = s.CharField(required=False, max_length=32)
-    current = s.CharField(required=False, max_length=120)
-    years = s.IntegerField(required=False, min_value=0, max_value=100)
-    education = s.CharField(required=False, max_length=500)
-    training = s.CharField(required=False, max_length=500)
-    licence = s.CharField(required=False, max_length=80)
-    portfolio = s.URLField(required=False, max_length=500)
-    distance = s.IntegerField(required=False, min_value=0, max_value=20000)
+    first_name = s.CharField(required=False, allow_blank=True, max_length=80)
+    last_name = s.CharField(required=False, allow_blank=True, max_length=80)
+    phone = s.CharField(required=False, allow_blank=True, max_length=32)
+    current = s.CharField(required=False, allow_blank=True, max_length=120)
+    years = s.IntegerField(required=False, allow_null=True, min_value=0, max_value=100)
+    education = s.CharField(required=False, allow_blank=True, max_length=500)
+    training = s.CharField(required=False, allow_blank=True, max_length=500)
+    licence = s.CharField(required=False, allow_blank=True, max_length=80)
+    portfolio = s.URLField(required=False, allow_blank=True, max_length=500)
+    distance = s.IntegerField(required=False, allow_null=True, min_value=0, max_value=20000)
     relocate = s.BooleanField(required=False)
     permits = s.ListField(
         child=s.ChoiceField(choices=["DE", "AT", "CH"]), max_length=3, required=False

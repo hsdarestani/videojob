@@ -363,6 +363,24 @@ class Workflows(TestCase):
                          {"currency": "CHF", "period": "year", "permits": [], "relocate": False})
         self.assertEqual(self.c.patch(path, {"preferences": {"hours": 0}}, format="json").status_code, 400)
 
+    def test_extended_profile_fields_round_trip(self):
+        path = "/api/me/"
+        fields = dict(first_name="Ana", last_name="Example", phone="+491234567",
+                      current="QA", education="University", training="IT", licence="B",
+                      portfolio="https://example.org/", years=0, distance=12,
+                      cities=["Berlin", "Bonn"], interests=["QA"])
+        data = {"employment": "internship", "preferences": fields}
+        self.assertEqual(self.c.patch(path, data, format="json").status_code, 200)
+        result = self.c.get(path).data
+        self.assertEqual(result["employment"], "internship")
+        self.assertEqual(result["preferences"], fields)
+        self.assertEqual(self.c.patch(path, {"preferences":{"phone":"", "portfolio":"", "years":None, "cities":[]}}, format="json").status_code, 200)
+        result = self.c.get(path).data["preferences"]
+        self.assertEqual(result["phone"], "")
+        self.assertEqual(result["portfolio"], "")
+        self.assertNotIn("years", result)
+        self.assertEqual(result["cities"], [])
+
     def test_profile(self):
         self.users[0].refresh_from_db()
         result = self.c.patch(

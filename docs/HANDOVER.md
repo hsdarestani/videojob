@@ -41,3 +41,7 @@ Fixed optional profile representation regression found in CI 49117841216 (mobile
 ## Closure batch 1 of 10 · application and support
 
 Instant apply now has an explicit server-side flag with a fresh locked profile check, and only visible opted-in candidates without questions may use it. Application after an eligible employer invitation records a single match and consumes the invitation. Existing invite acceptance shares the same lock order, preserves the candidate snapshot and hides stale terminal invitations. Added existing support tickets to both client interfaces, with validation, refresh and staff response/status display. F-003/004/040/045/046/138 progressed; no status promotion pending CI and relevant acceptance. No migrations or provider changes.
+
+## Closure batch 2 of 10 · candidate profile and media
+
+Exact-head CI 49118617366 and 49118612126 passed at fb01434. Promoted F-004/034/035/038/040/086/113/114/138 to built (development path, not cross-platform release acceptance). Native extended profile and document picker, private asset list, approval/revocation/delete, introduction preview and consent-based PDF-to-draft added; web intro upload and clearable profile fields added. Kept uploads disabled in public sandbox. F-026/027/028/029/032 remain partial pending new CI and real client acceptance; intro sharing beyond owner remains unimplemented. AI CV and external identity remain separate batches. No migrations or provider changes.
