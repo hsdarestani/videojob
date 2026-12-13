@@ -1,0 +1,26 @@
+# Release evidence · 13 December 2026
+
+This log distinguishes actual execution from the intended launch scope.
+
+| Evidence | Observation |
+|---|---|
+| [Read-only inventory](https://github.com/hsdarestani/beonmeet/actions/runs/49085218326) | Seven cores, 3.4% sampled CPU, 24,032 MiB RAM, 14,836 MiB available, 1,004 of 2,047 MiB swap free, 81 GiB available on 117 GiB root. Ten-second sample about 25 KiB/s each direction, 0/130 KiB/s disk read/write, zero measured I/O wait. No kernel OOM kill reported for preceding 24 hours. |
+| [Historical check](https://github.com/hsdarestani/beonmeet/actions/runs/49085337890) | 48 same-day sar samples, 93.33–94.11% CPU idle and at least 15,413,448 KiB available RAM. Host uses Docker Compose, cgroup v2 and nginx. No matching DNS record or route existed at preflight. Backup timer and age binary were absent. |
+| [Initial staging CI](https://github.com/hsdarestani/videojob/actions/runs/49087014774) | Both verification jobs passed on ba46b6a. |
+| [Initial deployment](https://github.com/hsdarestani/beonmeet/actions/runs/49087345256) | Corrected tmpfs options after the initial Compose mount error. Five isolated services running with only loopback bindings. |
+| [HTTPS](https://github.com/hsdarestani/beonmeet/actions/runs/49087685009) | Dedicated DNS record, webroot certificate, reverse proxy, session cleanup. |
+| [Post-HTTPS inventory](https://github.com/hsdarestani/beonmeet/actions/runs/49087799384) | 14,735 MiB available RAM, 79 GiB free disk. API 85.28, DB 29.04, Redis 3.59, web 44.09, worker 76.07 MiB. BeOnMeet controller healthy, five healthy workers, no pending deliveries. Running containers by project remained 12/3/8/1/1/1 for BeOnMeet, Rishe, CamCam, OrdersVesta, OrdersCutella and BebinKarato. No unhealthy flags in those groups. Research systemd service active. External research root returned 403 during a prior check. No functional certification of unrelated products. |
+| [External acceptance](https://github.com/hsdarestani/videojob/actions/runs/49087761161) | HTTPS readiness, timed HLS playback, synthetic application, role change and recruiter match. |
+| [Recovery verification](https://github.com/hsdarestani/beonmeet/actions/runs/49088244717) | Authenticated encryption round trip and isolated PostgreSQL restore with three original job rows and three ready media references. Temporary networkless restore instance removed by the workflow. No external delivery. |
+| [Recovery CLI CI](https://github.com/hsdarestani/Smarbiz-Backup/actions/runs/49087160595) | Existing isolated recovery test suite succeeded on the branch that adds the VideoJob staging target. |
+| [Blocked intermediate release](https://github.com/hsdarestani/videojob/actions/runs/49088286381) | Duplicate OpenAPI country enum naming failed strict schema validation. CI gate prevented promotion. Corrected in ab1eb2d. |
+
+## QA boundaries
+
+The automated path covers real persistence in PostgreSQL, separate sessions, responsive Chromium, a targeted axe scan, fixed query count, device token revocation, per-company access, candidate privacy, search exclusions, withdrawal, interview acceptance, synthetic encoding, worker quarantine, candidate requests and shift boundaries. Successful native JavaScript export and gesture unit tests do not establish device performance, transport behavior or store readiness.
+
+Remaining tests include actual mobile hardware and assistive technology, live scanner and malicious payload quarantine, native permission flow, real simultaneous booking stress, full DACH timezone matrix, websocket delivery and revocation under load, full media restoration and approval of every launch criterion. All 128 IDs remain in scope.
+
+## Second staging deployment
+
+[Verification on ab1eb2d](https://github.com/hsdarestani/videojob/actions/runs/49088514153) passed backend, web and mobile jobs including strict OpenAPI generation. [Rollout 49088533132](https://github.com/hsdarestani/beonmeet/actions/runs/49088533132) applied jobs.0003 successfully. Initial memory snapshot across five containers was about 233 MiB. The branch also contains an external staging scenario that checks inter-session isolation, redacted requests and ATS access. Check the latest staging-health workflow for its result. No production or app store release.

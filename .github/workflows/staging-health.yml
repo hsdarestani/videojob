@@ -2,7 +2,7 @@ name: VideoJob staging health
 on:
   workflow_dispatch:
   push:
-    paths: [.github/workflows/staging-health.yml]
+    paths: [.github/workflows/staging-health.yml, web/tests/staging.spec.ts]
   schedule:
     - cron: '21 */2 * * *'
 permissions: {contents: read}

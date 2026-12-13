@@ -23,3 +23,78 @@ test("isolated staging playback and paired session", async ({ page }) => {
   await page.getByText("Match", { exact: true }).click();
   await expect(page.getByText(/Kern Studio \/ Match/i)).toBeVisible();
 });
+
+test("staging privacy, requests, ATS exports and role switching", async ({
+  page,
+  browser,
+}) => {
+  test.skip(!process.env.VJ_LIVE_CHECK, "Requires public staging");
+  const origin = "https://videojob.smarbiz.sbs";
+  await page.goto(origin);
+  await page.getByText("Ich suche Arbeit").click();
+  await page.getByText("Bewerben", { exact: true }).waitFor();
+  const candidate = page.request;
+  const token = async () =>
+    (await (await candidate.get(origin + "/api/csrf/")).json()).csrf;
+  const post = async (path: string, data: object) =>
+    candidate.post(origin + "/api/" + path + "/", {
+      data,
+      headers: { "X-CSRFToken": await token(), Origin: origin },
+    });
+  const jobs = await (await candidate.get(origin + "/api/jobs/")).json();
+  const job = jobs[0];
+  await page.getByText("Profil", { exact: true }).click();
+  await page.getByLabel("Sichtbarkeit").selectOption("anonymous");
+  await page.getByText("Speichern", { exact: true }).click();
+  await expect(page.getByText("Gespeichert")).toBeVisible();
+  await page.getByText("Zur Firmenansicht").click();
+  await page.getByText("Deine Stellen").waitFor();
+  const path = "jobs/" + job.id + "/candidates";
+  const cards = await (
+    await candidate.get(origin + "/api/" + path + "/")
+  ).json();
+  expect(cards.length).toBe(1);
+  expect(cards[0].profession).toBeNull();
+  expect((await post(path, { alias: cards[0].alias })).status()).toBe(201);
+  expect((await post("demo", { role: "candidate" })).status()).toBe(200);
+  const requests = await (
+    await candidate.get(origin + "/api/requests/")
+  ).json();
+  const accepted = await post("requests/" + requests[0].id + "/accept", {
+    consent: true,
+  });
+  expect(accepted.status()).toBe(200);
+  const id = (await accepted.json()).id;
+  await post("demo", { role: "employer" });
+  const data = await (
+    await candidate.get(origin + "/api/applications/")
+  ).json();
+  expect(data[0].profile).toEqual({});
+  expect(
+    (
+      await candidate.get(origin + "/api/applications/" + id + "/export/")
+    ).status(),
+  ).toBe(404);
+  const other = await browser.newContext();
+  const csrf = (await (await other.request.get(origin + "/api/csrf/")).json())
+    .csrf;
+  const second = await other.request.post(origin + "/api/demo/", {
+    headers: { "X-CSRFToken": csrf, Origin: origin },
+    data: { role: "employer" },
+  });
+  expect(second.status()).toBe(200);
+  expect(
+    (
+      await other.request.get(
+        origin + "/api/companies/" + job.company + "/analytics/",
+      )
+    ).status(),
+  ).toBe(404);
+  await other.close();
+  const analytics = await (
+    await candidate.get(
+      origin + "/api/companies/" + job.company + "/analytics/",
+    )
+  ).json();
+  expect(analytics[0].applications).toBe(1);
+});
