@@ -1,58 +1,200 @@
 import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, Play, Pause } from "lucide-react";
-export function Clip({ id, en }: { id: string; en: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  const [muted, setMuted] = useState(true),
-    [playing, setPlaying] = useState(false);
+import { Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
+import type Hls from "hls.js";
+
+type MediaProps = {
+  id: string;
+  active: boolean;
+  en: boolean;
+  muted: boolean;
+  toggle: () => void;
+  covered: boolean;
+};
+function Stream({ id, active, en, muted, toggle, covered }: MediaProps) {
+  const ref = useRef<HTMLVideoElement>(null),
+    engine = useRef<Hls | null>(null);
+  const [failed, fail] = useState(false),
+    [retry, reload] = useState(0),
+    [waiting, buffer] = useState(true),
+    [playing, play] = useState(false),
+    [manual, pause] = useState(false);
+  const progress = useRef<HTMLDivElement>(null);
+  const visible = useRef(active);
+  visible.current = active;
   useEffect(() => {
-    const v = ref.current!,
+    const video = ref.current!,
       url = "/api/assets/" + id + "/index.m3u8";
-    let done = false,
-      cleanup = () => {};
-    if (v.canPlayType("application/vnd.apple.mpegurl")) v.src = url;
-    else
-      import("hls.js").then(({ default: Hls }) => {
-        if (done || !Hls.isSupported()) return;
-        const h = new Hls({ maxBufferLength: 12 });
-        h.loadSource(url);
-        h.attachMedia(v);
-        cleanup = () => h.destroy();
-      });
-    const pause = () => {
-      if (document.hidden) v.pause();
+    let done = false;
+    const error = () => {
+      if (!done) fail(true);
     };
-    document.addEventListener("visibilitychange", pause);
+    fail(false);
+    buffer(true);
+    if (video.canPlayType("application/vnd.apple.mpegurl")) video.src = url;
+    else
+      import("hls.js")
+        .then(({ default: Hls }) => {
+          if (done) return;
+          if (!Hls.isSupported()) return error();
+          const h = new Hls({
+            maxBufferLength: visible.current ? 12 : 2,
+            maxMaxBufferLength: visible.current ? 16 : 4,
+            backBufferLength: 4,
+            capLevelToPlayerSize: true,
+          });
+          engine.current = h;
+          h.on(Hls.Events.ERROR, (_, data) => {
+            if (data.fatal) error();
+          });
+          h.on(Hls.Events.FRAG_BUFFERED, () => {
+            if (!visible.current) h.stopLoad();
+          });
+          h.loadSource(url);
+          h.attachMedia(video);
+        })
+        .catch(error);
     return () => {
       done = true;
-      cleanup();
-      document.removeEventListener("visibilitychange", pause);
+      engine.current?.destroy();
+      engine.current = null;
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
     };
-  }, [id]);
+  }, [id, retry]);
+  useEffect(() => {
+    const v = ref.current!,
+      h = engine.current;
+    if (active && h) {
+      h.config.maxBufferLength = 12;
+      h.config.maxMaxBufferLength = 16;
+      h.startLoad(v.currentTime);
+    }
+    if (!active) pause(false);
+  }, [active]);
+  useEffect(() => {
+    const v = ref.current!;
+    function sync() {
+      if (!active || covered || document.hidden || manual || failed) v.pause();
+      else v.play().catch(() => {});
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      v.pause();
+    };
+  }, [active, covered, manual, failed, retry]);
   return (
     <>
       <video
         ref={ref}
-        autoPlay
+        hidden={!active}
         playsInline
         loop
-        muted={muted}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        muted={!active || muted}
+        preload={active ? "auto" : "metadata"}
+        aria-label={en ? "Job video" : "Jobvideo"}
+        onPlaying={() => {
+          buffer(false);
+          play(true);
+        }}
+        onCanPlay={() => buffer(false)}
+        onWaiting={() => buffer(true)}
+        onPause={() => play(false)}
+        onError={() => fail(true)}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (progress.current && v.duration)
+            progress.current.style.transform =
+              "scaleX(" + v.currentTime / v.duration + ")";
+        }}
       />
-      <div className="sound">
-        <button
-          aria-label={en ? "Playback" : "Wiedergabe"}
-          onClick={() => (playing ? ref.current?.pause() : ref.current?.play())}
-        >
-          {playing ? <Pause /> : <Play />}
-        </button>
-        <button
-          aria-label={en ? "Sound" : "Ton"}
-          onClick={() => setMuted(!muted)}
-        >
-          {muted ? <VolumeX /> : <Volume2 />}
-        </button>
-      </div>
+      {active && (
+        <>
+          <div className="progress" aria-hidden>
+            <div ref={progress} />
+          </div>
+          <div className="sound">
+            {failed ? (
+              <button onClick={() => reload((v) => v + 1)}>
+                <RotateCcw />
+                {en ? "Retry" : "Erneut versuchen"}
+              </button>
+            ) : (
+              <>
+                {waiting && (
+                  <span className="buffer" role="status">
+                    {en ? "Loading…" : "Lädt…"}
+                  </span>
+                )}
+                <button
+                  aria-label={playing ? "Pause" : en ? "Play" : "Abspielen"}
+                  onClick={() => {
+                    pause(playing);
+                    if (!playing) ref.current?.play().catch(() => {});
+                  }}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </button>
+                <button
+                  aria-label={en ? "Sound" : "Ton"}
+                  aria-pressed={!muted}
+                  onClick={toggle}
+                >
+                  {muted ? <VolumeX /> : <Volume2 />}
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
+export function Clip({
+  id,
+  next,
+  en,
+  covered,
+}: {
+  id: string;
+  next?: string;
+  en: boolean;
+  covered: boolean;
+}) {
+  const [muted, mute] = useState(true),
+    [preload, allow] = useState(false);
+  useEffect(() => {
+    const connection = (
+      navigator as Navigator & {
+        connection?: { saveData: boolean; effectiveType: string };
+      }
+    ).connection;
+    const check = () =>
+      allow(
+        !document.hidden &&
+          !connection?.saveData &&
+          !connection?.effectiveType?.includes("2g"),
+      );
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, []);
+  return (
+    <>
+      {[id, ...(preload && next && next !== id ? [next] : [])].map((key) => (
+        <Stream
+          key={key}
+          id={key}
+          en={en}
+          active={key === id}
+          muted={muted}
+          toggle={() => mute(!muted)}
+          covered={covered}
+        />
+      ))}
     </>
   );
 }

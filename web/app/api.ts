@@ -34,6 +34,8 @@ export type Job = {
   videos: string[];
   liked: boolean;
   saved: boolean;
+  folder: string;
+  benefits: string[];
   salary?: number;
   currency: string;
   period: string;

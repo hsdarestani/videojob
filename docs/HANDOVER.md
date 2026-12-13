@@ -27,3 +27,7 @@ Next implement feed selection stability across refresh, touch and keyboard parit
 ## Continuation 2 · discovery APIs and PostgreSQL test isolation
 
 e35406e passed mobile but failed the PostgreSQL socket test. Channels closes old connections outside requests, so the socket test now uses committed fixtures via TransactionTestCase. A two-thread PostgreSQL reservation race checks slot capacity. Confirm both in CI before deployment. No schema changes. The jobs endpoint now supports job and saved folder parameters under existing eligibility checks. Next wire candidate share, folders, scroll and next-clip controls in the web client. Counts are 25 built, 52 partial, 51 open, zero launch accepted.
+
+## Continuation 3 · web discovery
+
+Previous commit 9851f2e cleared PostgreSQL and mobile CI. New web work preserves selection by ID, limits warm playback to one following clip, adds save folders, deep links, keyboard controls, pointer cancellation, confirmation focus and responsive UI. 27 built, 50 partial, 51 open, zero fully accepted. Only the exact CI-passing SHA may be staged after fresh checks. Next verify timed playback, blocked registration and paired matching on that deployment. Then implement verified identity and recovery in a gated environment, plus candidate discovery controls in the recruiter dashboard.

@@ -14,6 +14,8 @@ import {
   Sun,
   UserRound,
   LogOut,
+  Share2,
+  FolderPlus,
   Verified,
   Send,
   Plus,
@@ -22,6 +24,7 @@ import {
 import { api, Job, Profile, Company, Asset } from "./api";
 import { SearchFields, ProfileFields, Pipeline } from "./controls";
 import { Inbox, localInstant } from "./inbox";
+import { Reel } from "./reel";
 import { Clip } from "./video";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -51,7 +54,30 @@ export default function Home() {
   const t = (de: string, eng: string) => (en ? eng : de),
     employer = me?.role === "employer",
     job = jobs[index],
-    touch = useRef([0, 0]);
+    selection = useRef<number | undefined>(undefined),
+    revision = useRef(0);
+  const [loading, setLoading] = useState(true),
+    [folders, setFolders] = useState<string[]>([]),
+    [clipIndex, chooseClip] = useState(0);
+  const [started, ready] = useState(false);
+  const loadKey = JSON.stringify([
+    mode,
+    query,
+    me?.city,
+    me?.profession,
+    me?.employment,
+  ]);
+  const lastKey = useRef("");
+  const focusIndex = useRef(0);
+  selection.current = job?.id;
+  focusIndex.current = index;
+  useEffect(() => {
+    chooseClip(0);
+  }, [job?.id]);
+  function clearLink() {
+    if (location.hash.startsWith("#job="))
+      history.replaceState(null, "", location.pathname);
+  }
   const kinds: Record<string, string> = {
     full: t("Vollzeit", "Full time"),
     part: t("Teilzeit", "Part time"),
@@ -78,32 +104,72 @@ export default function Home() {
     }
   }
   const refresh = async () => identify(await api<Profile>("me/"));
-  const load = async () =>
-    setJobs(await api<Job[]>("jobs/?mode=" + mode + "&" + query));
+  async function load() {
+    const request = ++revision.current;
+    const reset = lastKey.current !== loadKey;
+    if (reset) setLoading(true);
+    try {
+      const rows = await api<Job[]>("jobs/?mode=" + mode + "&" + query);
+      if (request !== revision.current) return;
+      const pos = rows.findIndex((j) => j.id === selection.current);
+      const target = reset
+        ? 0
+        : pos >= 0
+          ? pos
+          : Math.max(0, Math.min(focusIndex.current, rows.length - 1));
+      if (selection.current !== rows[target]?.id) {
+        show(query.startsWith("job="));
+        confirm(false);
+      }
+      setJobs(rows);
+      move(target);
+      lastKey.current = loadKey;
+      if (mode === "saved") {
+        const names = await api<string[]>("folders/");
+        if (request === revision.current) setFolders(names);
+      }
+    } catch (error) {
+      if (request === revision.current) {
+        setJobs([]);
+        tell(t("Laden fehlgeschlagen", "Unable to load jobs"));
+      }
+    } finally {
+      if (request === revision.current) setLoading(false);
+    }
+  }
   const files = async () => setAssets(await api<Asset[]>("assets/"));
   useEffect(() => {
     language(localStorage.lang === "en");
     theme(localStorage.theme === "light");
-    refresh().catch(() => {});
+    const followLink = () => {
+      const match = location.hash.match(/^#job=([1-9]\d{0,15})$/);
+      if (match) {
+        search("job=" + match[1]);
+        filter("for-you");
+        go("feed");
+        confirm(false);
+      }
+    };
+    followLink();
+    window.addEventListener("hashchange", followLink);
+    refresh()
+      .catch(() => {})
+      .finally(() => ready(true));
+    return () => window.removeEventListener("hashchange", followLink);
   }, []);
   useEffect(() => {
     document.documentElement.lang = en ? "en" : "de";
   }, [en]);
   useEffect(() => {
     if (!me) return;
-    let active = true;
-    api<Job[]>("jobs/?mode=" + mode + "&" + query)
-      .then((v) => {
-        if (active) {
-          setJobs(v);
-          move(0);
-        }
-      })
-      .catch((e) => tell(e.message));
-    if (employer) api<Company[]>("companies/").then(setCompanies);
-    files();
+    load();
+    if (employer)
+      api<Company[]>("companies/")
+        .then(setCompanies)
+        .catch(() => setCompanies([]));
+    files().catch(() => setAssets([]));
     return () => {
-      active = false;
+      revision.current++;
     };
   }, [me, mode, query]);
   useEffect(() => {
@@ -114,19 +180,17 @@ export default function Home() {
   useEffect(() => {
     if (job && page === "feed" && !employer) {
       api("jobs/" + job.id + "/view/", {}).catch(() => {});
-      const id = jobs[index + 1]?.videos[0];
-      if (id) fetch("/api/assets/" + id + "/index.m3u8").catch(() => {});
     }
   }, [job?.id, page]);
   function next(n: number) {
-    move(Math.max(0, Math.min(jobs.length - 1, index + n)));
+    if (busy || apply || loading) return;
+    move((i) => Math.max(0, Math.min(jobs.length - 1, i + n)));
     show(false);
   }
-  function signal(action: string, enabled = true) {
+  function signal(action: string, enabled = true, folder?: string) {
     run(async () => {
-      await api("jobs/" + job.id + "/" + action + "/", { enabled });
+      await api("jobs/" + job.id + "/" + action + "/", { enabled, folder });
       if (action === "skip") {
-        move(0);
         show(false);
       }
       await load();
@@ -144,12 +208,12 @@ export default function Home() {
       });
       confirm(false);
       show(false);
-      move(0);
       await load();
       tell(t("Bewerbung gesendet", "Application sent"));
     });
   }
   function request() {
+    if (busy || loading || apply) return;
     if (!me?.profession || !me.city) {
       go("profile");
       tell(t("Beruf und Ort ergänzen", "Add profession and city"));
@@ -275,7 +339,11 @@ export default function Home() {
   return (
     <main className={light ? "light" : ""}>
       {notice && <output role="status">{notice}</output>}
-      {!me ? (
+      {!started ? (
+        <div className="splash" role="status">
+          {brand}
+        </div>
+      ) : !me ? (
         <div className="gate">
           {logo}
           <section className="intro">
@@ -297,8 +365,8 @@ export default function Home() {
                 <h2>{t("Teste VideoJob", "Try VideoJob")}</h2>
                 <p>
                   {t(
-                    "Privater Testbereich für drei Stunden. Bitte nur erfundene Angaben machen. Du kannst im Profil die Rolle wechseln.",
-                    "Private three-hour sandbox. Use fictional details only. Switch roles in your profile.",
+                    "Privater Testbereich. Bitte nur erfundene Angaben machen. Du kannst im Profil die Rolle wechseln.",
+                    "Private sandbox. Use fictional details only. Switch roles in your profile.",
                   )}
                 </p>
                 <div className="stack">
@@ -458,6 +526,7 @@ export default function Home() {
                     key={v}
                     aria-pressed={mode === v}
                     onClick={() => {
+                      clearLink();
                       search("");
                       filter(v);
                       show(false);
@@ -467,33 +536,61 @@ export default function Home() {
                   </button>
                 ))}
               </div>
-              {job ? (
-                <article
-                  className={"reel tone" + (job.id % 3)}
-                  key={job.id}
-                  onTouchStart={(e) =>
-                    (touch.current = [
-                      e.touches[0].clientX,
-                      e.touches[0].clientY,
-                    ])
-                  }
-                  onTouchEnd={(e) => {
-                    if (details) return;
-                    let x = e.changedTouches[0].clientX - touch.current[0],
-                      y = e.changedTouches[0].clientY - touch.current[1];
-                    if (Math.max(Math.abs(x), Math.abs(y)) < 65) return;
-                    if (Math.abs(x) > Math.abs(y))
-                      x > 0 ? request() : signal("skip");
-                    else next(y < 0 ? 1 : -1);
-                  }}
+              {mode === "saved" &&
+                (folders.length > 0 || query.startsWith("folder=")) && (
+                  <select
+                    className="folders"
+                    aria-label={t("Ordner", "Folder")}
+                    value={new URLSearchParams(query).get("folder") || ""}
+                    onChange={(e) =>
+                      search(
+                        e.target.value
+                          ? "folder=" + encodeURIComponent(e.target.value)
+                          : "",
+                      )
+                    }
+                  >
+                    <option value="">{t("Alle Ordner", "All folders")}</option>
+                    {folders.map((f) => (
+                      <option key={f}>{f}</option>
+                    ))}
+                  </select>
+                )}
+              {loading ? (
+                <section className="empty" role="status">
+                  {t("Stellen werden geladen…", "Loading jobs…")}
+                </section>
+              ) : job ? (
+                <Reel
+                  en={en}
+                  id={job.id}
+                  disabled={busy || apply}
+                  details={details}
+                  next={next}
+                  close={() => show(false)}
+                  apply={request}
+                  skip={() => signal("skip")}
                 >
                   {job.videos.length ? (
-                    <Clip id={job.videos[0]} en={en} />
+                    <Clip
+                      id={job.videos[clipIndex] || job.videos[0]}
+                      next={jobs[index + 1]?.videos[0]}
+                      en={en}
+                      covered={apply}
+                    />
                   ) : (
                     <div className="art" aria-hidden>
                       {job.organization.name.slice(0, 2)}
                     </div>
                   )}
+                  <div
+                    className="position"
+                    aria-live="polite"
+                    aria-atomic="true"
+                  >
+                    <span>{String(index + 1).padStart(2, "0")}</span> /{" "}
+                    {String(jobs.length).padStart(2, "0")}
+                  </div>
                   <div className="rail">
                     {[
                       [
@@ -531,13 +628,37 @@ export default function Home() {
                         <Icon />
                       </button>
                     ))}
+                    <button
+                      aria-label={t("Stelle teilen", "Share job")}
+                      onClick={() =>
+                        run(async () => {
+                          const url = location.origin + "/#job=" + job.id;
+                          if (navigator.share) {
+                            try {
+                              await navigator.share({ title: job.title, url });
+                            } catch (err) {
+                              if ((err as Error).name !== "AbortError")
+                                throw err;
+                            }
+                          } else {
+                            await navigator.clipboard.writeText(url);
+                            tell(t("Link kopiert", "Link copied"));
+                          }
+                        })
+                      }
+                    >
+                      <Share2 />
+                    </button>
                   </div>
-                  <div className="info">
+                  <div className="info" key={job.id}>
                     <span className="eyebrow">
                       {job.organization.name} <Verified size={17} />
                     </span>
-                    <h2>
-                      <button onClick={() => show(!details)}>
+                    <h2 aria-live="polite">
+                      <button
+                        aria-expanded={details}
+                        onClick={() => show(!details)}
+                      >
                         {job.title}
                       </button>
                     </h2>
@@ -545,7 +666,7 @@ export default function Home() {
                       <MapPin size={16} />
                       {job.city}, {job.country} · {kinds[job.employment]}
                     </div>
-                    {job.salary && (
+                    {job.salary != null && (
                       <b>
                         {job.salary.toLocaleString(en ? "en" : "de")}{" "}
                         {job.currency} /{" "}
@@ -562,7 +683,46 @@ export default function Home() {
                     )}
                     {details && (
                       <div className="description">
+                        {job.videos.length > 1 && (
+                          <div className="row">
+                            {job.videos.map((id, i) => (
+                              <button
+                                key={id}
+                                aria-pressed={i === clipIndex}
+                                onClick={() => chooseClip(i)}
+                              >
+                                Clip {i + 1}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                         <p>{job.description}</p>
+                        {job.benefits.length > 0 && (
+                          <p>{job.benefits.join(" · ")}</p>
+                        )}
+                        <form
+                          className="folderEdit"
+                          onSubmit={(e) => {
+                            const folder = fields(e).folder;
+                            signal("save", true, folder);
+                          }}
+                        >
+                          <input
+                            aria-label={t(
+                              "In Ordner speichern",
+                              "Save to folder",
+                            )}
+                            name="folder"
+                            maxLength={60}
+                            placeholder={t("Ordnername", "Folder name")}
+                            defaultValue={job.folder}
+                          />
+                          <button
+                            aria-label={t("Ordner speichern", "Save folder")}
+                          >
+                            <FolderPlus />
+                          </button>
+                        </form>
                         <p>{job.organization.description}</p>
                         <button
                           onClick={() => {
@@ -607,19 +767,36 @@ export default function Home() {
                         {t("Bewerben", "Apply")}
                         <ArrowUpRight />
                       </button>
-                      <button onClick={() => show(!details)}>Details</button>
+                      <button
+                        aria-expanded={details}
+                        onClick={() => show(!details)}
+                      >
+                        {details ? t("Schließen", "Close") : "Details"}
+                      </button>
                     </div>
                   </div>
-                </article>
+                </Reel>
               ) : (
                 <section className="empty">
                   <Clapperboard />
-                  <h2>{t("Keine weiteren Treffer", "No more results")}</h2>
+                  <h2>
+                    {query.startsWith("job=")
+                      ? t("Stelle nicht verfügbar", "Job unavailable")
+                      : mode === "saved"
+                        ? t("Keine gespeicherten Stellen", "No saved jobs")
+                        : mode === "following"
+                          ? t(
+                              "Keine Stellen von gefolgten Firmen",
+                              "No jobs from companies you follow",
+                            )
+                          : t("Keine weiteren Treffer", "No more results")}
+                  </h2>
                   <button
                     onClick={() => {
+                      clearLink();
                       search("");
                       filter("for-you");
-                      load();
+                      if (!query && mode === "for-you") load();
                     }}
                   >
                     {t("Aktualisieren", "Refresh")}
@@ -628,15 +805,15 @@ export default function Home() {
               )}
               <div className="step">
                 <button
-                  aria-label="Previous"
+                  aria-label={t("Vorherige Stelle", "Previous job")}
                   disabled={!index}
                   onClick={() => next(-1)}
                 >
                   <ChevronUp />
                 </button>
-                {jobs.length ? index + 1 : 0} / {jobs.length}
+
                 <button
-                  aria-label="Next"
+                  aria-label={t("Nächste Stelle", "Next job")}
                   disabled={index >= jobs.length - 1}
                   onClick={() => next(1)}
                 >
@@ -733,6 +910,7 @@ export default function Home() {
                 className="grid"
                 onSubmit={(e) => {
                   let d = fields(e);
+                  clearLink();
                   filter("for-you");
                   search(new URLSearchParams(d).toString());
                 }}
@@ -740,10 +918,13 @@ export default function Home() {
                 <input aria-label="Job" placeholder="Job" name="q" />
                 <input
                   name="city"
-                  aria-label="City"
+                  aria-label={t("Ort", "City")}
                   placeholder={t("Ort", "City")}
                 />
-                <select name="employment" aria-label="Type">
+                <select
+                  name="employment"
+                  aria-label={t("Arbeitsmodell", "Type")}
+                >
                   <option value="">{t("Alle", "All")}</option>
                   {options}
                 </select>
@@ -754,6 +935,14 @@ export default function Home() {
                 <SearchFields en={en} />
                 <button className="primary">{t("Suchen", "Search")}</button>
               </form>
+              {!loading && !jobs.length && (
+                <p role="status">
+                  {t(
+                    "Keine Treffer. Passe die Filter an.",
+                    "No matches. Try changing the filters.",
+                  )}
+                </p>
+              )}
               {jobs.map((j, i) => (
                 <button
                   className="tile"
@@ -764,7 +953,11 @@ export default function Home() {
                     show(true);
                   }}
                 >
-                  {j.title} · {j.city} · {j.organization.name}
+                  <span>
+                    <strong>{j.title}</strong>
+                    <br />
+                    {j.organization.name} · {j.city} · {kinds[j.employment]}
+                  </span>
                   <ArrowUpRight />
                 </button>
               ))}

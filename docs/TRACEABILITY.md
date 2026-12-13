@@ -11,9 +11,9 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | open | — | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
 | F-006 | Like jobs | Jobs, signals, playback | Toggle persists across devices and respects public count choice | built | signals | Exclude blocked, applied, expired. Limit tracking |
 | F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | partial | signals, saved_folders | Exclude blocked, applied, expired. Limit tracking |
-| F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | partial | discovery_links | Exclude blocked, applied, expired. Limit tracking |
+| F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | built | discovery_links | Exclude blocked, applied, expired. Limit tracking |
 | F-010 | Follow companies | Jobs, signals, playback | Follow and unfollow update Following and company totals | built | signals | Exclude blocked, applied, expired. Limit tracking |
-| F-011 | Conventional job listing view | Jobs, signals, playback | List mirrors feed eligibility and opens the same detail | partial | — | Exclude blocked, applied, expired. Limit tracking |
+| F-011 | Conventional job listing view | Jobs, signals, playback | List mirrors feed eligibility and opens the same detail | built | discovery_links | Exclude blocked, applied, expired. Limit tracking |
 | F-012 | Interactive job map | Jobs, signals, playback | Switch location, pay and profession layers with manual or consented GPS input | open | — | Exclude blocked, applied, expired. Limit tracking |
 | F-013 | Job title search | Eligible job query, index | Partial title match excludes unrelated vacancies | built | filters | Minimize location, require GPS permission |
 | F-014 | Location and radius | Eligible job query, index | Radius boundary and multiple saved locations work without GPS | partial | filters | Minimize location, require GPS permission |
@@ -132,3 +132,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-138 | Integrated support system | RBAC, audit, clients | Support tickets isolate users and retain conversation status | partial | templates | Least privilege, data minimization, access logs |
 | F-139 | Multilingual support | RBAC, audit, clients | German and English cover all surfaces with persistent selection | partial | — | Least privilege, data minimization, access logs |
 | F-140 | Web version alongside iOS and Android | RBAC, audit, clients | Web and both native clients pass shared scenarios | partial | — | Least privilege, data minimization, access logs |
+
+### Additional automated evidence · continuation
+
+- F-001–004, F-007, F-008, F-011, F-047, F-139 and F-140 have browser evidence in web/tests/discover.spec.ts and flow.spec.ts. The former exercises a selected result after following, keyboard and pointer navigation, diagonal suppression, anonymous confirmation and Escape, a persisted folder, exact deep link, narrow viewport and axe. The shared link requires login and the same eligible audience. Sandbox pairs intentionally cannot follow each other's links.
+- F-003 and F-047 also have mobile/gestures.test.mjs. F-054/055 have web/tests/time.spec.ts. JS and Chromium tests do not establish device acceptance. Folder reminders, caption workflows and full translation remain open.

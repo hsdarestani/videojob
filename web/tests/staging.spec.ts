@@ -21,7 +21,7 @@ test("isolated staging playback and paired session", async ({ page }) => {
     .poll(
       () =>
         page
-          .locator("video")
+          .locator("video:visible")
           .evaluate((v) => (v as HTMLVideoElement).currentTime),
       { timeout: 18000 },
     )
