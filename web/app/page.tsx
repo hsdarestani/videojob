@@ -1099,20 +1099,23 @@ export default function Home() {
                   aria-label={t("Ort", "City")}
                   placeholder={t("Ort", "City")}
                 />
+                <SearchFields en={en} query={query} order={mode}>
                 <select
-                  name="employment"
+                  name="employment" defaultValue={new URLSearchParams(query).get("employment")||""}
                   aria-label={t("Arbeitsmodell", "Type")}
                 >
                   <option value="">{t("Alle Arbeitsmodelle", "All job types")}</option>
                   {options}
                 </select>
                 <label>
-                  <input type="checkbox" name="remote" value="true" />
+                  <input type="checkbox" name="remote" defaultChecked={new URLSearchParams(query).get("remote")==="true"} value="true" />
                   Remote
                 </label>
-                <SearchFields en={en} />
-                <button type="button" onClick={e=>{clearLink();search("");filter("for-you");clearSearch(n=>n+1);remember([])}}>{t("Suche zurücksetzen","Clear search")}</button>
+                </SearchFields>
+                <div className="searchActions">
+                <button type="button" onClick={e=>{clearLink();search("");filter("for-you");clearSearch(n=>n+1);remember([])}}>{t("Zurücksetzen","Reset")}</button>
                 <button className="primary"><Search aria-hidden />{t("Suchen", "Search")}</button>
+                </div>
               </form>
               {!loading&&jobs.length>0&&<p role="status">{t("Angezeigte Stellen","Jobs shown")} · {jobs.length}</p>}
               {loading && <Skeleton label={t("Suche läuft", "Searching")} />}

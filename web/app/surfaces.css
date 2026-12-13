@@ -211,3 +211,15 @@ body:has(dialog[open]) { overflow:hidden }
   position: static;
   margin-block: 0.5rem;
 }
+
+.searchPage .searchActions {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  grid-column:1/-1;
+}
+.searchPage .searchActions button {min-width:0;padding-inline:6px}
+@media(min-width:800px){
+  .searchPage .searchActions {justify-self:end;width:320px}
+  .searchPage form.grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

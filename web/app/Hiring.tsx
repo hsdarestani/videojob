@@ -12,6 +12,7 @@ type Result = {
   external: boolean;
   feedback: boolean;
   agreement?: {
+    created: string;
     reference: string;
     terms: string;
     digest: string;
@@ -103,11 +104,19 @@ export function Hiring({
   const t = (de: string, eng: string) => (en ? eng : de);
   const base = "hiring/" + a.id + "/",
     doc = state?.agreement;
+  const prompts: Record<string,string>={
+    draft:t("Entwurf zur Prüfung speichern? Er wird noch nicht zugestellt.","Save a draft for review? It will stay private until delivery."),
+    deliver:t("Diese Version jetzt zustellen? Die andere Person kann den Vertrag dann herunterladen.","Deliver this version now? The applicant will be able to download it."),
+    void:t("Diese Vertragsversion zurückziehen? Sie kann danach nicht mehr unterzeichnet werden.","Withdraw this agreement version? It will no longer be available for signing."),
+    acknowledge:t("Nur den Empfang bestätigen? Dabei wird der Vertrag nicht unterschrieben.","Confirm receipt only? This does not sign the agreement."),
+    authorize:t("Die externe Unterzeichnung dieser Vertragsversion erlauben?","Allow external signing of this agreement version?"),
+    link:t("Den Signaturvorgang mit dieser Version verknüpfen?","Link the signing request to this version?")
+  };
   function submit(action?: string, data: object = {}) {
     if (
       action &&
       !window.confirm(
-        t("Diese Aktion verbindlich bestätigen?", "Confirm this action?"),
+        prompts[action]+"\n"+a.job+" · "+a.company,
       )
     )
       return;
@@ -172,12 +181,18 @@ export function Hiring({
       )}
       {doc && (
         <>
-          <pre>{doc.terms}</pre>
-          <small>SHA-256 · {doc.digest}</small>
+          <article className="agreementPreview">
+            <h3>{a.job}</h3>
+            <span>{a.company} · {new Date(doc.created).toLocaleString(en?"en-GB":"de-DE",{dateStyle:"medium",timeStyle:"short"})}</span>
+            <div className="agreementTerms">{doc.terms}</div>
+          </article>
           <a href={"/api/" + base + "agreements/" + doc.reference + ".pdf"}>
             {t("Vertragskopie herunterladen", "Download agreement copy")} · PDF
           </a>
-          <a href={"/api/"+base+"copy/"}>{t("Vertragstext und Nachweis herunterladen","Download terms and evidence")} · JSON</a>
+          <details>
+          <summary>{t("Versionsnachweis","Version evidence")}</summary>
+          <p>SHA-256 · {doc.digest}</p>
+          <a href={"/api/"+base+"copy/"}>{t("Vertragstext und Nachweis herunterladen","Download terms and evidence")} · JSON</a></details>
           <p>
             {doc.signed
               ? t("Unterzeichnet", "Signed")

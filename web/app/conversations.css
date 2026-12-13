@@ -339,3 +339,38 @@ dialog.thread[open] {
     flex-basis: 100%;
   }
 }
+.shiftWindow {
+  margin-block: 14px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.shiftWindow progress {
+  display:block;
+  width:100%;
+  height:8px;
+  margin-bottom:8px;
+  accent-color:var(--pop);
+}
+.shiftWindow a { display:inline-block; padding-block:12px }
+.agreementPreview {
+  margin-block: 16px;
+  padding: clamp(14px, 3vw, 26px);
+  background: var(--field);
+  border-radius: 16px;
+}
+.agreementPreview h3 { margin: 0 0 6px }
+.agreementPreview span { color:var(--soft);font-size:14px }
+.agreementTerms {
+  max-width: 70ch;
+  margin-top: 20px;
+  font-size:16px;
+  line-height:1.65;
+  white-space: pre-wrap;
+  overflow-wrap:anywhere;
+}
+.agreementPreview + a {
+  display:flex;
+  align-items:center;
+  min-height:48px;
+  font-weight:600;
+}

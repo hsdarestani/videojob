@@ -488,6 +488,13 @@ def permitted(user):
         OpenApiParameter("limit", int),
         OpenApiParameter("before", int),
         OpenApiParameter("skill", str),
+        OpenApiParameter("search", str),
+        OpenApiParameter("stage", str),
+        OpenApiParameter("sort", str),
+        OpenApiParameter("application", int),
+        OpenApiParameter("after", int),
+        OpenApiParameter("activity", int),
+        OpenApiParameter("unread", int),
     ],
 )
 @api_view(["GET"])
@@ -533,17 +540,24 @@ def applications(r):
     limit = IntegerField(min_value=1, max_value=100).run_validation(
         r.query_params.get("limit", 100)
     )
+    sort = r.query_params.get("sort")
+    ordering = ("pk",) if sort == "oldest" else ("-pk",)
+    if sort == "activity":
+        q = q.annotate(activity=Coalesce("latest", Value(0), output_field=BigIntegerField()))
+        ordering = ("-activity", "-pk")
     if "before" in r.query_params:
-        before = IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
-            r.query_params["before"]
-        )
-        q = q.filter(pk__lt=before)
+        before = number.run_validation(r.query_params["before"])
+        if sort == "activity":
+            cursor = IntegerField(min_value=0, max_value=2**63-1).run_validation(r.query_params.get("activity"))
+            q = q.filter(Q(activity__lt=cursor) | Q(activity=cursor, pk__lt=before))
+        else:
+            q = q.filter(pk__lt=before)
     # Fetch only IDs and skill snapshots while filtering. Never prefetch
     # documents or history for non-matches.
     if skill:
         matches = []
         for pk, snapshot in (
-            q.order_by("-pk").values_list("pk", "snapshot").iterator(chunk_size=100)
+            q.order_by(*ordering).values_list("pk", "snapshot").iterator(chunk_size=100)
         ):
             if any(
                 skill == v.casefold()
@@ -553,7 +567,7 @@ def applications(r):
                 if len(matches) == limit:
                     break
         q = q.filter(pk__in=matches)
-    rows = list(q.order_by("pk" if r.query_params.get("sort") == "oldest" else "-pk")[:limit])
+    rows = list(q.order_by(*ordering)[:limit])
     previews = Communication.objects.in_bulk([a.latest for a in rows if a.latest])
     for a in rows:
         last = previews.get(a.latest)
@@ -570,7 +584,7 @@ def applications(r):
                 city=a.job.city,
                 logo=a.job.company.logo_id,
                 unread=a.unread or 0,
-                preview=dict(text=last.text[:160], at=last.created, mine=last.author_id == r.user.id) if last else None,
+                preview=dict(id=last.pk, text=last.text[:160], at=last.created, mine=last.author_id == r.user.id) if last else None,
                 job_id=a.job_id,
                 company=a.job.company.name,
                 company_id=a.job.company_id,

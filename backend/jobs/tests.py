@@ -373,6 +373,20 @@ class Workflows(TestCase):
             self.assertEqual(self.c.post(url, payload).status_code, 200)
         self.assertFalse(self.c.get(url).data[0]["unread"])
 
+    def test_recent_conversations_do_not_sort_by_private_notes(self):
+        path = self.submit() + "messages/"
+        newer = Job.objects.create(**{**self.data, "company": self.org, "title":"Later"})
+        second = Application.objects.create(job=newer, candidate=self.users[0], anonymous=False, snapshot={})
+        self.e.post(path, {"kind":"chat","text":"Follow up"})
+        self.e.post(f"/api/applications/{second.pk}/messages/", {"kind":"note","text":"Private"})
+        url = "/api/applications/?sort=activity&limit=1"
+        first = self.c.get(url).data[0]
+        self.assertEqual(first["job"],self.j.title)
+        rest = self.c.get(url + f"&before={first['id']}&activity={first['preview']['id']}").data
+        self.assertEqual(rest[0]["id"],second.pk)
+        self.assertIsNone(rest[0]["preview"])
+        self.assertEqual(self.c.get(url+f"&before={second.pk}&activity=0").data,[])
+
     def test_inbox_privacy_cursors_and_retries(self):
         path = self.submit() + "messages/"
         payload = dict(kind="chat", text="Hello", request_id="3a5a7018-048f-41a5-9480-61027a7bd443")
@@ -678,6 +692,9 @@ class Workflows(TestCase):
             self.assertEqual(client.post(reserve,{"consent":True},format="json").status_code,201)
         rows=self.e.get(requests).data
         self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["profession"], "Barista")
+        self.assertIsNone(rows[1]["profession"])
+        self.assertNotIn("email",rows[0])
         self.assertEqual(self.c.get(requests).status_code,403)
         self.assertEqual(self.e.post(requests,{"reservation":rows[0]["id"],"action":"confirm","consent":True},format="json").status_code,200)
         self.assertEqual(self.e.post(requests,{"reservation":rows[1]["id"],"action":"confirm","consent":True},format="json").status_code,409)

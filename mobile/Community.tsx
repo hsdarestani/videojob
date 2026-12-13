@@ -1,3 +1,4 @@
+import {InterviewTime} from "./InterviewTime";
 import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Linking,Share,Text,View} from "react-native";
@@ -6,7 +7,7 @@ type Programme={id:number;kind:string;title:string;description:string;organizati
 type Question={id:number;body:string;answer:string};
 type Network={companies:{id:number;name:string}[];pool:{company_id:number;company__name:string}[]};
 type Card={card:string;profession:string;city:string};
-type Row={id:number;confirmed:boolean;application:number|null};
+type Row={profession?:string;created:string;id:number;confirmed:boolean;application:number|null};
 function useControls(en:boolean,color:string){
  const t=(de:string,eng:string)=>en?eng:de;
  const [busy,wait]=useState(false),[notice,tell]=useState("");
@@ -93,14 +94,14 @@ export function ShiftPanel({api,job,candidate,en,color,applicationEligible=false
  const [starts,start]=useState(""),[ends,end]=useState(""),[capacity,cap]=useState("1"),[direct,mode]=useState(true);
  const load=async()=>set(await api<Shift[]>("jobs/"+job+"/shifts/"));
  return <View style={{gap:8}}>{btn(t("Schichten laden","Load shifts"),()=>run(load))}
- {rows&&!candidate&&<>{field(t("Schichtbeginn","Shift start"),starts,start,16)}{field(t("Schichtende","Shift end"),ends,end,16)}{field(t("Kapazität","Capacity"),capacity,cap,3)}
+ {rows&&!candidate&&<>{txt(t("Schichtbeginn","Shift start"))}<InterviewTime en={en} when={starts} date={start}/>{txt(t("Schichtende","Shift end"))}<InterviewTime en={en} when={ends} date={end}/>{field(t("Kapazität","Capacity"),capacity,cap,3)}
  {btn((direct?"✓ ":"")+t("Direkte Buchung","Direct booking"),()=>mode(!direct))}
  {btn(t("Schicht erstellen","Create shift"),()=>run(async()=>{const a=instant(starts),b=instant(ends),n=Number(capacity);if(!a||!b||Date.parse(a)>=Date.parse(b)||!Number.isInteger(n)||n<1||n>500)throw Error();await api("jobs/"+job+"/shifts/",{starts:a,ends:b,capacity:n,direct});await load();}))}</>}
- {rows?.map(s=><View key={s.id} style={{gap:6}}>{txt(new Date(s.starts).toLocaleString()+" – "+new Date(s.ends).toLocaleString()+" · "+(s.occupied??0)+"/"+s.capacity)}{txt(s.direct?t("Direkt","Direct"):t("Mit Bewerbung","With application"))}
+ {rows?.map(s=><View key={s.id} style={{gap:6}}>{txt(new Date(s.starts).toLocaleString(en?"en-GB":"de-DE")+" – "+new Date(s.ends).toLocaleString(en?"en-GB":"de-DE")+" · "+Intl.DateTimeFormat().resolvedOptions().timeZone+" · "+(s.occupied??0)+"/"+s.capacity)}{txt(s.direct?t("Direkt","Direct"):t("Mit Bewerbung","With application"))}
  {!candidate?btn(t("Anfragen anzeigen","View requests"),()=>run(async()=>{read([]);read(await api<Row[]>("shifts/"+s.id+"/requests/"));select(s.id); })):
  !s.direct&&!s.reserved&&!applicationEligible?txt(t("Mit einer aktiven, nicht anonymen Bewerbung kannst du diese Schicht anfragen.","An active application with your identity shared is required to request this shift.")):
  btn(s.reserved?t("Buchung stornieren","Cancel reservation"):s.direct?t("Buchen","Book"):t("Anfragen","Request"),()=>confirm(s.reserved?t("Stornieren","Cancel"):s.direct?t("Schicht buchen","Book shift"):t("Schicht anfragen","Request shift"),async()=>{await api("shifts/"+s.id+"/reserve/",s.reserved?undefined:{consent:true},s.reserved?"DELETE":"POST");await load();}),s.direct&&!s.reserved&&(s.occupied??0)>=s.capacity)}
  {candidate&&s.reserved&&txt(s.confirmed?t("Bestätigt","Confirmed"):t("Ausstehend","Pending"))}
- {active===s.id&&requests.map(r=><View key={r.id}>{txt("#"+r.id+" · "+(r.application?t("Bewerbung","Application")+" #"+r.application:"")+" · "+(r.confirmed?t("Bestätigt","Confirmed"):t("Ausstehend","Pending")))}{!r.confirmed&&["confirm","decline"].map(action=><View key={action}>{btn(action==="confirm"?t("Bestätigen","Confirm"):t("Ablehnen","Decline"),()=>confirm(t("Entscheidung bestätigen","Confirm decision"),async()=>{read(await api<Row[]>("shifts/"+s.id+"/requests/",{action,reservation:r.id,consent:true}));await load();}))}</View>)}</View>)}
+ {active===s.id&&requests.map((r,i)=><View key={r.id}>{txt((r.profession||t("Anfrage","Request")+" "+(i+1))+" · "+new Date(r.created).toLocaleString(en?"en-GB":"de-DE")+" · "+(r.confirmed?t("Bestätigt","Confirmed"):t("Ausstehend","Pending")))}{!r.confirmed&&["confirm","decline"].map(action=><View key={action}>{btn(action==="confirm"?t("Bestätigen","Confirm"):t("Ablehnen","Decline"),()=>confirm(t("Entscheidung bestätigen","Confirm decision"),async()=>{read(await api<Row[]>("shifts/"+s.id+"/requests/",{action,reservation:r.id,consent:true}));await load();}))}</View>)}</View>)}
  </View>)}{rows?.length===0&&txt(t("Keine Schichten","No shifts"))}{!!notice&&txt(notice)}</View>;
 }

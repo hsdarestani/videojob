@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   instant,
+  mergePage,
   submission,
   normalizeRoot,
   query,
@@ -400,4 +401,13 @@ test("HTML at the CSRF endpoint blocks the write without exposing markup", async
   await assert.rejects(api("demo/", {device:true}), {status:502});
   assert.deepEqual(calls, ["https://example.test/api/csrf/"]);
   await assert.rejects(api("me/"), {status:502});
+});
+test("chat refresh keeps paged history, updates responses and resets on gaps", () => {
+  const previous = Array.from({length:80}, (_,id)=>({id}));
+  const fresh = Array.from({length:40}, (_,i)=>({id:i+41,accepted:true}));
+  const {items} = mergePage(previous,fresh);
+  assert.deepEqual(items.map(m=>m.id),Array.from({length:81},(_,i)=>i));
+  assert.equal(items[41].accepted,true);
+  assert.equal(mergePage(previous,fresh.map(m=>({id:m.id+100}))).overlap,false);
+  assert.deepEqual(mergePage(previous,[]).items,[]);
 });

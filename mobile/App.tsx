@@ -40,6 +40,7 @@ import type { AlertFeed } from "./core";
 import {
   client,
   freshThread,
+  mergePage,
   calendar,
   Invitation,
   Card,
@@ -251,7 +252,14 @@ function Workspace() {
   const [chatting,showChat]=useState(false),[chatText,compose]=useState(""),[inboxSearch,setSearch]=useState(""),[unreadOnly,onlyUnread]=useState(false),[visiblePassword,revealPassword]=useState(false)
   const chatKey=useRef(""),chatLog=useRef<ScrollView>(null),pinned=useRef(true),seenMessage=useRef(0)
   const [loadedFilter,setLoadedFilter]=useState("")
-  const [history,prepend]=useState<Message[]>([]),[end,setEnd]=useState(false)
+  const [end,setEnd]=useState(false)
+  const latestPage = useRef<Message[]>([])
+  function read(rows: Message[]) { latestPage.current = rows; setMessages(rows) }
+  function syncPage(rows: Message[], reset: boolean) {
+    const page = mergePage(reset ? [] : latestPage.current, rows)
+    if (!page.overlap) setEnd(rows.length < 40)
+    read(page.items)
+  }
   const [token, auth] = useState(""),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -304,7 +312,7 @@ function Workspace() {
     [message, write] = useState(""),
     [apps, inbox] = useState<Application[]>([]),
     [thread, open] = useState<Application>(),
-    [messages, read] = useState<Message[]>([]),
+    [messages, setMessages] = useState<Message[]>([]),
     [when, date] = useState(""),
     [minutes, duration] = useState("30"),
     [meeting, type] = useState("video"),
@@ -323,7 +331,7 @@ function Workspace() {
     if (page !== "erase") setErasurePassword("");
   }, [page]);
   function clear() {
-    showChat(false);compose("");prepend([]);setSearch("");onlyUnread(false);revealPassword(false)
+    showChat(false);compose("");setSearch("");onlyUnread(false);revealPassword(false)
     clearAgreementCopies();
     setEmployerName("");
     setEmployers(undefined);
@@ -637,8 +645,8 @@ function Workspace() {
     const filterKey=JSON.stringify([search,unread])
     older=older&&filterKey===loadedFilter
     const rows = await api<Application[]>(
-      "applications/?limit=25&search="+encodeURIComponent(search)+"&unread="+Number(unread) +
-        (older ? "&before=" + apps[apps.length - 1].id : ""),
+      "applications/?limit=25&sort=activity&search="+encodeURIComponent(search)+"&unread="+Number(unread) +
+        (older ? "&before=" + apps[apps.length - 1].id+"&activity="+(apps[apps.length-1].preview?.id||0) : ""),
     );
     if (candidate && !older) setInvites(await api<Invitation[]>("requests/"));
     setLoadedFilter(filterKey);inbox(older ? [...apps, ...rows] : rows);
@@ -657,10 +665,10 @@ function Workspace() {
   async function view(a: Pick<Application, "id">, reset = true) {
     try {
       const current = await freshThread(api, a.id);
-      read(current.messages);
+      syncPage(current.messages, reset || (!candidate && current.application.status === "withdrawn"));
       open(current.application);
       if (reset) {
-        prepend([]);setEnd(false);compose("");chatKey.current="";seenMessage.current=0;pinned.current=true
+        compose("");chatKey.current="";seenMessage.current=0;pinned.current=true
         write("");
         date("");
       }
@@ -677,7 +685,6 @@ function Workspace() {
   }
   useEffect(() => {
     if (!token || page !== "thread" || !thread) return;
-    if(thread.status==="withdrawn"&&!candidate)prepend([])
     let disposed = false,
       pending = false;
     const poll = async () => {
@@ -699,8 +706,7 @@ function Workspace() {
         const current = await freshThread(request, thread.id);
         if (valid()) {
           open(current.application);
-          if(current.application.status==="withdrawn"&&!candidate)prepend([])
-          read(current.messages);
+          syncPage(current.messages, !candidate && current.application.status === "withdrawn");
         }
       } catch (err) {
         if (
@@ -1837,14 +1843,14 @@ function Workspace() {
               <ScrollView ref={chatLog} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:14,gap:8}} maintainVisibleContentPosition={{minIndexForVisible:0}}
               onScroll={({nativeEvent:e})=>{pinned.current=e.contentSize.height-e.contentOffset.y-e.layoutMeasurement.height<80}} scrollEventThrottle={100}
               onContentSizeChange={()=>{if(pinned.current)chatLog.current?.scrollToEnd({animated:false})}}>
-              {!end&&messages.length===40&&button(t("Ältere Nachrichten","Older messages"),()=>run(async()=>{
-                const before=history[0]?.id||messages[0].id
+              {!end&&messages.length>=40&&button(t("Ältere Nachrichten","Older messages"),()=>run(async()=>{
+                const before=messages[0].id
                 const rows=await api<Message[]>("applications/"+thread.id+"/messages/?limit=40&before="+before)
-                pinned.current=false;prepend([...rows,...history]);setEnd(rows.length<40)
+                pinned.current=false;read([...rows,...messages]);setEnd(rows.length<40)
               }))}
-              {!history.length&&messages.length<40&&thread.history.map((h,i)=><Text key={"h"+i} style={{textAlign:"center",fontSize:13,color:colors.muted}}>{status(h.status)} · {stamp(h.at)}</Text>)}
+              {end&&thread.history.map((h,i)=><Text key={"h"+i} style={{textAlign:"center",fontSize:13,color:colors.muted}}>{status(h.status)} · {stamp(h.at)}</Text>)}
               {!messages.length&&txt(t("Noch keine Nachrichten","No messages yet"))}
-              {[...history,...messages].map((m,index,items) => (
+              {messages.map((m,index,items) => (
                 <React.Fragment key={m.id}>
                 {(!index||new Date(items[index-1].created).toDateString()!==new Date(m.created).toDateString())&&<Text style={{color:colors.muted,textAlign:"center"}}>{new Date(m.created).toLocaleDateString(en?"en-GB":"de-DE",{dateStyle:"medium"})}</Text>}
                 <View

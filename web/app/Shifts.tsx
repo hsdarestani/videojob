@@ -11,7 +11,13 @@ type Shift = {
   confirmed?: boolean;
   occupied?: number;
 };
-type Row = { id: number; confirmed: boolean; application: number | null };
+type Row = {
+  profession?: string;
+  created: string;
+  id: number;
+  confirmed: boolean;
+  application: number | null;
+};
 export function Shifts({
   job,
   en,
@@ -24,6 +30,13 @@ export function Shifts({
   applicationEligible?: boolean;
 }) {
   const t = (de: string, eng: string) => (en ? eng : de);
+  const locale = en ? "en-GB" : "de-DE";
+  const stamp = (date: string) =>
+    new Date(date).toLocaleString(locale, {
+      dateStyle: "medium",
+      timeStyle: "short",
+    });
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [rows, set] = useState<Shift[]>(),
     [requests, read] = useState<Row[]>([]),
     [active, select] = useState(0),
@@ -60,6 +73,9 @@ export function Shifts({
     >
       <summary>{t("Schichten", "Shifts")}</summary>
       <fieldset disabled={busy}>
+        <p>
+          {t("Zeitzone", "Time zone")} · {zone}
+        </p>
         {employer && (
           <form
             onSubmit={(e) => {
@@ -68,7 +84,20 @@ export function Shifts({
               void run(async () => {
                 const starts = localInstant(String(d.get("starts"))),
                   ends = localInstant(String(d.get("ends")));
-                if (!starts || !ends) throw Error();
+                if (
+                  !starts ||
+                  !ends ||
+                  Date.parse(starts) <= Date.now() ||
+                  Date.parse(ends) <= Date.parse(starts)
+                ) {
+                  tell(
+                    t(
+                      "Wähle einen zukünftigen Beginn und ein späteres Ende. Prüfe die Zeitumstellung.",
+                      "Choose a future start and a later end. Check for clock changes.",
+                    ),
+                  );
+                  return;
+                }
                 await api("jobs/" + job + "/shifts/", {
                   starts,
                   ends,
@@ -109,10 +138,21 @@ export function Shifts({
           {t("Schichten aktualisieren", "Refresh shifts")}
         </button>
         {rows?.map((s) => (
-          <section key={s.id}>
+          <section key={s.id} className="shiftWindow">
+            <progress
+              aria-label={t("Belegte Plätze", "Filled places")}
+              value={s.occupied ?? 0}
+              max={s.capacity}
+            />
+            <strong>
+              {(s.occupied ?? 0) >= s.capacity
+                ? t("Ausgebucht", "Full")
+                : t("Freie Plätze", "Places left") +
+                  " · " +
+                  (s.capacity - (s.occupied ?? 0))}
+            </strong>
             <p>
-              {new Date(s.starts).toLocaleString()} –{" "}
-              {new Date(s.ends).toLocaleString()} · {s.occupied ?? 0}/
+              {stamp(s.starts)} – {stamp(s.ends)} · {s.occupied ?? 0}/
               {s.capacity} ·{" "}
               {s.direct
                 ? t("Direkt", "Direct")
@@ -143,7 +183,19 @@ export function Shifts({
                 }
                 onClick={() => {
                   if (
-                    window.confirm(t("Aktion bestätigen?", "Confirm action?"))
+                    window.confirm(
+                      (s.reserved
+                        ? t("Buchung stornieren?", "Cancel reservation?")
+                        : s.direct
+                          ? t("Schicht buchen?", "Book shift?")
+                          : t("Schicht anfragen?", "Request shift?")) +
+                        " " +
+                        stamp(s.starts) +
+                        " – " +
+                        stamp(s.ends) +
+                        " · " +
+                        zone,
+                    )
                   )
                     void run(async () => {
                       await api(
@@ -170,9 +222,15 @@ export function Shifts({
               </p>
             )}
             {active === s.id &&
-              requests.map((r) => (
+              requests.map((r, i) => (
                 <p key={r.id}>
-                  #{r.id} · {r.application ? "#" + r.application : ""} ·{" "}
+                  {r.profession || t("Anfrage", "Request") + " " + (i + 1)} ·{" "}
+                  {stamp(r.created)} ·{" "}
+                  {r.application && (
+                    <a href={"#chat=" + r.application}>
+                      {t("Chat öffnen", "Open conversation")}
+                    </a>
+                  )}{" "}
                   {r.confirmed
                     ? t("Bestätigt", "Confirmed")
                     : t("Ausstehend", "Pending")}
@@ -207,6 +265,9 @@ export function Shifts({
                     ))}
                 </p>
               ))}
+            {active === s.id && !requests.length && (
+              <p>{t("Noch keine Anfragen", "No requests yet")}</p>
+            )}
           </section>
         ))}
         {rows?.length === 0 && <p>{t("Keine Schichten", "No shifts")}</p>}

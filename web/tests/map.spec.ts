@@ -59,4 +59,12 @@ test("nearby cities, salary and occupation map layers open the selected vacancy"
   expect(
     (await (await filtered).json()).map((j: { title: string }) => j.title),
   ).toEqual(["Product Designer"]);
+  await click("Profil");
+  await click("Suche");
+  await page.getByText("Weitere Filter").click();
+  await expect(page.getByLabel("Brutto ab")).toHaveValue("91000");
+  await expect(page.getByLabel("Währung")).toHaveValue("CHF");
+  await click("Zurücksetzen");
+  await page.getByText("Weitere Filter").click();
+  await expect(page.getByLabel("Brutto ab")).toHaveValue("");
 });

@@ -4,9 +4,12 @@ type Props = { en: boolean };
 export function SearchFields({
   en,
   publish = false,
-}: Props & { publish?: boolean }) {
+  children, query = "", order = "for-you",
+}: Props & { publish?: boolean; children?: React.ReactNode; query?: string; order?: string }) {
   const t = (de: string, eng: string) => (en ? eng : de);
-  const [salary, setSalary] = useState(false);
+  const values = new URLSearchParams(query);
+  const applied = Array.from(values).filter(([k,v])=>v && !["q","city"].includes(k)).length;
+  const [salary, setSalary] = useState(!!values.get("salary"));
   const [locating, locate] = useState(false);
   const [message, notify] = useState("");
   function position(form: HTMLFormElement) {
@@ -49,13 +52,15 @@ export function SearchFields({
           publish ? "Weitere Angaben" : "Weitere Filter",
           publish ? "More details" : "More filters",
         )}
+        {applied > 0 && <span> · {applied}</span>}
       </summary>
       <div className="grid">
+        {children}
         {!publish && (
           <>
             <label>
               {t("Sortierung", "Order")}
-              <select name="sort">
+              <select name="sort" defaultValue={order}>
                 <option value="for-you">
                   {t("Profilabgleich", "Profile fit")}
                 </option>
@@ -77,7 +82,7 @@ export function SearchFields({
             </label>
             <label>
               {t("Land", "Country")}
-              <select name="country">
+              <select name="country" defaultValue={values.get("country") ?? undefined}>
                 <option value="">DACH</option>
                 <option>DE</option>
                 <option>AT</option>
@@ -89,13 +94,13 @@ export function SearchFields({
               <input
                 type="number"
                 min={0}
-                name="salary"
+                name="salary" defaultValue={values.get("salary") ?? undefined}
                 onChange={(e) => setSalary(!!e.target.value)}
               />
             </label>
             <label>
               {t("Währung", "Currency")}
-              <select name="currency" required={salary}>
+              <select name="currency" defaultValue={values.get("currency") ?? undefined} required={salary}>
                 <option value="">EUR / CHF</option>
                 <option>EUR</option>
                 <option>CHF</option>
@@ -105,7 +110,7 @@ export function SearchFields({
         )}
         <label>
           {t("Zeitraum", "Pay period")}
-          <select name="period" required={salary}>
+          <select name="period" defaultValue={values.get("period") ?? undefined} required={salary}>
             {!publish && <option value="">—</option>}
             <option value="year">{t("Jahr", "Year")}</option>
             <option value="month">{t("Monat", "Month")}</option>
@@ -114,13 +119,13 @@ export function SearchFields({
         </label>
         <label>
           {t("Branche", "Industry")}
-          <input name="industry" />
+          <input name="industry" defaultValue={values.get("industry") ?? undefined} />
         </label>
         <label>
           {t("Berufserfahrung in Jahren", "Experience in years")}
           <input
             type="number"
-            name="experience"
+            name="experience" defaultValue={values.get("experience") ?? undefined}
             min="0"
             max="90"
             placeholder={t("0 für Berufseinstieg", "0 for entry level")}
@@ -128,11 +133,11 @@ export function SearchFields({
         </label>
         <label>
           {t("Wochenstunden", "Weekly hours")}
-          <input name="hours" type="number" min="1" max="168" />
+          <input name="hours" defaultValue={values.get("hours") ?? undefined} type="number" min="1" max="168" />
         </label>
         <label>
           Benefits
-          <input name="benefit" />
+          <input name="benefit" defaultValue={values.get("benefit") ?? undefined} />
         </label>
         {[
           ["shifts", t("Schichtarbeit", "Shift work")],
@@ -145,7 +150,7 @@ export function SearchFields({
             : []),
         ].map(([key, title]) => (
           <label key={key}>
-            <input name={key} type="checkbox" value="true" />
+            <input name={key} defaultChecked={values.get(key)==="true"} type="checkbox" value="true" />
             {title}
           </label>
         ))}
@@ -189,16 +194,16 @@ export function SearchFields({
         )}
         <label>
           {t("Breitengrad", "Latitude")}
-          <input name="lat" type="number" step="any" min="-90" max="90" />
+          <input name="lat" defaultValue={values.get("lat") ?? undefined} type="number" step="any" min="-90" max="90" />
         </label>
         <label>
           {t("Längengrad", "Longitude")}
-          <input name="lon" type="number" step="any" min="-180" max="180" />
+          <input name="lon" defaultValue={values.get("lon") ?? undefined} type="number" step="any" min="-180" max="180" />
         </label>
         {!publish && (
           <label>
             {t("Umkreis (km)", "Radius (km)")}
-            <input name="radius" type="number" min="1" max="2000" />
+            <input name="radius" defaultValue={values.get("radius") ?? undefined} type="number" min="1" max="2000" />
           </label>
         )}
       </div>

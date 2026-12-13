@@ -51,6 +51,7 @@ const status: Record<string, string> = {
   closed: "Geschlossen",
 };
 
+type Cursor={id:number;activity:number};
 export function Inbox({
   companies,
   en,
@@ -75,7 +76,7 @@ export function Inbox({
     [stage, filter] = useState(""),
     [sort, order] = useState(""),
     [target, focusApplication] = useState<number>(),
-    [pages, setPages] = useState<number[]>([]),
+    [pages, setPages] = useState<Cursor[]>([]),
     [more, setMore] = useState(false),
     [error, setError] = useState(false);
   const serial = useRef(0);
@@ -99,7 +100,7 @@ export function Inbox({
     open(undefined);
   }
   const before = pages.at(-1);
-  function navigate(next: number[]) {
+  function navigate(next: Cursor[]) {
     serial.current++;
     open(undefined);
 
@@ -117,12 +118,13 @@ export function Inbox({
         skill: chat ? "" : skill,
         search,
         stage,
-        sort,
+        sort:chat?"activity":sort,
       });
       if (chat && unread) params.set("unread", "1");
       if (target) params.set("application", String(target));
       if (before)
-        params.set(sort === "oldest" ? "after" : "before", String(before));
+        params.set(!chat&&sort === "oldest" ? "after" : "before", String(before.id));
+      if(before&&chat)params.set("activity",String(before.activity));
       const rows = await api<Application[]>("applications/?" + params);
       if (id !== serial.current) return;
       const visible = rows.slice(0, 25);
@@ -157,7 +159,11 @@ export function Inbox({
         delay = 1000;
         void inbox();
       };
-      socket.onmessage = inbox;
+      socket.onmessage = () => {
+        if (document.hidden) return;
+        if (thread) window.dispatchEvent(new Event("videojob:conversation"));
+        else void inbox();
+      };
       socket.onclose = (event) => {
         if (!active) return;
         if (event.code === 4401) {
@@ -257,7 +263,7 @@ export function Inbox({
               </option>
             ))}
           </select>
-          <select
+          {!chat&&<select
             aria-label={t("Sortierung", "Sort")}
             value={sort}
             onChange={(e) => {
@@ -269,7 +275,7 @@ export function Inbox({
             <option value="oldest">
               {t("Älteste zuerst", "Oldest first")}
             </option>
-          </select>
+          </select>}
           {chat && (
             <button
               type="button"
@@ -409,9 +415,9 @@ export function Inbox({
               </span>
               <span>
                 {a.preview &&
-                  new Date(a.preview.at).toLocaleDateString(
+                  new Date(a.preview.at).toLocaleString(
                     en ? "en-GB" : "de-DE",
-                    { day: "numeric", month: "short" },
+                    new Date(a.preview.at).toDateString()===new Date().toDateString()?{timeStyle:"short"}:{ day: "numeric", month: "short" },
                   )}
                 {a.unread > 0 && <b>{a.unread}</b>}
               </span>
@@ -708,9 +714,9 @@ export function Inbox({
         )}
         {more && (
           <button
-            onClick={() => navigate([...pages, apps[apps.length - 1].id])}
+            onClick={() => navigate([...pages, {id:apps[apps.length-1].id, activity:apps[apps.length-1].preview?.id||0}])}
           >
-            {t("Weitere Bewerbungen", "More applications")}
+            {chat?t("Weitere Chats","More conversations"):t("Weitere Bewerbungen", "More applications")}
           </button>
         )}
       </div>

@@ -169,13 +169,24 @@ export function Thread({
         void sync.current();
     };
     void sync.current();
+    // A browser can emit online before the transport is ready. Reconcile
+    // again after that transition, even if a stale initial GET succeeded.
+    let recovery: ReturnType<typeof setTimeout>;
+    const reconnect = () => {
+      clearTimeout(recovery);
+      resume();
+      recovery = setTimeout(resume, 1200);
+    };
     const timer = setInterval(resume, 8000);
-    window.addEventListener("online", resume);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("videojob:conversation", resume);
     document.addEventListener("visibilitychange", resume);
     return () => {
       ++seq.current;
       clearInterval(timer);
-      window.removeEventListener("online", resume);
+      clearTimeout(recovery);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("videojob:conversation", resume);
       document.removeEventListener("visibilitychange", resume);
       viewport?.removeEventListener("resize", size);
       el.close();

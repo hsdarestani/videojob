@@ -53,7 +53,7 @@ export type Application = {
   city: string;
   logo?: string;
   unread: number;
-  preview?: {text:string;at:string;mine:boolean};
+  preview?: {id:number;text:string;at:string;mine:boolean};
   id: number;
   job: string;
   job_id: number;

@@ -115,7 +115,7 @@ export type Asset = {
 export type Application = {
   city?:string;
   unread?:number;
-  preview?:{text:string;at:string;mine:boolean};
+  preview?:{id:number;text:string;at:string;mine:boolean};
   id: number;
   job: string;
   job_id: number;
@@ -582,4 +582,13 @@ export function salaryComparisonPath(job:Pick<Job,"title"|"currency"|"period"|"e
   if(!job.title.trim()||!["EUR","CHF"].includes(job.currency)||!["hour","month","year"].includes(job.period)||
      !["full","part","mini","apprenticeship","internship","temporary"].includes(job.employment))return null;
   return "salary-comparison/?"+query({title:job.title,currency:job.currency,period:job.period,employment:job.employment});
+}
+
+// Keep older pages only when the server still returns a continuous window.
+export function mergePage(previous: Message[], recent: Message[]) {
+  const offset = recent.length === 40 ? previous.findIndex(m => m.id === recent[0].id) : -1;
+  return {
+    overlap: offset >= 0,
+    items: offset > 0 ? [...previous.slice(0, offset), ...recent] : recent,
+  };
 }

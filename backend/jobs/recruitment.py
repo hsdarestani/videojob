@@ -278,10 +278,23 @@ def shift_requests(r, pk):
         audit(r.user, "shift." + data["action"], pk)
     rows = list(eligible(slot.reservation_set).order_by("pk")[:500])
     from .hiring import private
-    return private([{"id": row.pk, "confirmed": row.confirmed,
-                     "application": Application.objects.filter(candidate=row.candidate, job=slot.job,
-                         anonymous=False).exclude(status__in=["rejected","withdrawn","closed"]).values_list("pk",flat=True).first()}
-                    for row in rows])
+    # Resolve all grants in one query. A direct booking alone never
+    # authorizes sharing the applicant's profile or contact details.
+    shared = {
+        candidate_id: (pk, profession)
+        for candidate_id, pk, profession in Application.objects.filter(
+            candidate_id__in=[row.candidate_id for row in rows],
+            job_id=slot.job_id, anonymous=False,
+        ).exclude(status__in=["rejected", "withdrawn", "closed"]).values_list(
+            "candidate_id", "pk", "snapshot__profession"
+        )
+    }
+    return private([
+        {"id": row.pk, "confirmed": row.confirmed, "created": row.created,
+         "application": shared.get(row.candidate_id, (None, None))[0],
+         "profession": shared.get(row.candidate_id, (None, None))[1]}
+        for row in rows
+    ])
 
 
 class TemplateForm(s.ModelSerializer):

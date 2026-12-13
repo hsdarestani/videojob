@@ -7,6 +7,7 @@ export function Hiring({api,id,candidate,en,color,reload,shareCopy}:Props){
   const t=(de:string,eng:string)=>en?eng:de;
   const [state,set]=useState<HiringState>(),[terms,edit]=useState(""),[envelope,setEnvelope]=useState("");
   const [score,setScore]=useState("5"),[comment,setComment]=useState(""),[availability,setAvailability]=useState("unavailable");
+  const [evidence,toggleEvidence]=useState(false);
   const [notice,tell]=useState(""),[busy,wait]=useState(false);
   const lock=useRef(false),live=useRef(true);
   const base="hiring/"+id+"/",doc=state?.agreement;
@@ -17,6 +18,7 @@ export function Hiring({api,id,candidate,en,color,reload,shareCopy}:Props){
   }
   useEffect(()=>{
     live.current=true;
+    void run(refresh);
     return()=>{live.current=false;};
   },[]);
   const refresh=async()=>{const result=await api<HiringState>(base);if(live.current)set(result);};
@@ -46,7 +48,10 @@ export function Hiring({api,id,candidate,en,color,reload,shareCopy}:Props){
     </>}
     {state&&!doc&&candidate&&txt(t("Noch kein Vertrag zugestellt.","No agreement delivered yet."))}
     {doc&&<>
-      {txt(doc.terms)}{txt("SHA-256 · "+doc.digest)}
+      {txt(t("Vertragsversion","Agreement version")+" · "+new Date(doc.created).toLocaleString(en?"en-GB":"de-DE"),true)}
+      <Text selectable style={{color,fontSize:16,lineHeight:24}}>{doc.terms}</Text>
+      {btn(evidence?t("Nachweis ausblenden","Hide evidence"):t("Versionsnachweis","Version evidence"),()=>toggleEvidence(!evidence))}
+      {evidence&&<Text selectable style={{color}}>SHA-256 · {doc.digest}</Text>}
       {txt(doc.signed?t("Unterzeichnet","Signed"):doc.envelope?t("Unterschrift ausstehend","Awaiting signature"):doc.consented?t("Signaturfreigabe erteilt","Signing authorized"):doc.acknowledged?t("Empfang bestätigt","Receipt acknowledged"):doc.delivered?t("Zugestellt","Delivered"):t("Entwurf","Draft"),true)}
       {!state?.external&&txt(t("Externe Signatur nicht aktiviert.","External signing is not enabled."))}
       {btn(t("Vertragskopie als PDF teilen","Share agreement copy as PDF"),
