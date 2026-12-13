@@ -1,3 +1,27 @@
 from django.contrib import admin
+from .models import Company, Membership, Job, Report, Audit
 
-# Register your models here.
+admin.site.site_header = "VideoJob · Operations"
+
+
+@admin.register(Company)
+class Companies(admin.ModelAdmin):
+    list_display = ["name", "approved", "created"]
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        Audit.objects.create(
+            actor=request.user,
+            action="company.approved" if obj.approved else "company.pending",
+            reference=str(obj.pk),
+        )
+
+
+@admin.register(Job)
+class Jobs(admin.ModelAdmin):
+    list_display = ["title", "company", "suspended", "expires"]
+    fields = ["title", "company", "description", "suspended"]
+    readonly_fields = ["title", "company", "description"]
+
+
+admin.site.register([Membership, Report])

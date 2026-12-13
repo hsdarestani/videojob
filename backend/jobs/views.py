@@ -1,3 +1,417 @@
-from django.shortcuts import render
+from secrets import token_urlsafe
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as Invalid
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.middleware.csrf import get_token
+from django.shortcuts import get_object_or_404 as one
+from django.views.decorators.csrf import csrf_protect
+from django.utils.timezone import now
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from drf_spectacular.utils import extend_schema
+from .models import (
+    User,
+    Device,
+    Membership,
+    Company,
+    Profile,
+    Audit,
+    Application,
+    Report,
+    Job,
+    Signal,
+    Asset,
+    Event,
+    Communication,
+)
+from .auth import digest
+from .serializers import (
+    Credentials,
+    Candidate,
+    Organization,
+    Submission,
+    Vacancy,
+    Discussion,
+)
+from .discovery import feed, available
+from .events import signal_update
 
-# Create your views here.
+
+def health(request):
+    from django.db import connection
+
+    with connection.cursor() as c:
+        c.execute("SELECT 1")
+    return JsonResponse({"service": "videojob", "ok": True})
+
+
+def csrf(request):
+    return JsonResponse({"csrf": get_token(request)})
+
+
+def require(condition):
+    if not condition:
+        raise PermissionDenied()
+
+
+def valid(cls, request, **kwargs):
+    obj = cls(data=request.data, **kwargs)
+    obj.is_valid(raise_exception=True)
+    return obj
+
+
+def audit(user, action, pk):
+    Audit.objects.create(actor=user, action=action, reference=str(pk))
+
+
+def role(user, expected):
+    p = one(Profile, user=user)
+    require(p.role == expected)
+    return p
+
+
+@csrf_protect
+@extend_schema(request=Credentials, responses=Candidate)
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def account(r, action):
+    d = valid(Credentials, r).validated_data
+    email = d["email"].lower()
+    password = d["password"]
+    if action == "register":
+        if not d.get("role") or not d["consent"] or not d.get("age"):
+            raise ValidationError("Consent and 16+ required")
+        try:
+            with transaction.atomic():
+                validate_password(password, User(username=email, email=email))
+                u = User.objects.create_user(
+                    username=email, email=email, password=password
+                )
+                Profile.objects.create(
+                    user=u,
+                    role=d["role"],
+                    adult=d["age"] == "adult",
+                    consent_version="sandbox-1",
+                )
+                audit(u, "registered", u.pk)
+        except (Invalid, IntegrityError):
+            raise ValidationError("Registration unavailable. Check email and password.")
+    elif action == "login":
+        u = authenticate(username=email, password=password)
+    else:
+        raise ValidationError()
+    require(u and u.is_active and hasattr(u, "profile"))
+    data = Candidate(u.profile).data
+    if d["device"]:
+        token = token_urlsafe(40)
+        Device.objects.create(user=u, digest=digest(token.encode()))
+        data["token"] = token
+    else:
+        login(r, u)
+    return Response(data)
+
+
+@extend_schema(request=Candidate, responses=Candidate)
+@api_view(["GET", "PATCH", "DELETE", "POST"])
+def me(r):
+    u = r.user
+    if r.method == "POST":
+        if r.auth:
+            r.auth.delete()
+        logout(r)
+        return Response(status=204)
+    p = one(Profile, user=u)
+    if r.method == "DELETE":
+        require(u.check_password(r.data.get("password", "")))
+        with transaction.atomic():
+            if Membership.objects.filter(user=u, owner=True).exists():
+                raise ValidationError("Transfer ownership first")
+            from .media import erase
+
+            for a in Asset.objects.filter(owner=u):
+                erase(a)
+            audit(u, "erasure", u.pk)
+            u.delete()
+        return Response(status=204)
+    if r.method == "PATCH":
+        s = valid(Candidate, r, instance=p, partial=True)
+        if not p.adult:
+            require(s.validated_data.get("visibility", "private") == "private")
+        s.save()
+        audit(u, "preferences", u.pk)
+    return Response({**Candidate(p).data, "email": u.email, "adult": p.adult})
+
+
+@api_view(["GET"])
+def export(r):
+    u = r.user
+    audit(u, "export", u.pk)
+    return Response(
+        dict(
+            email=u.email,
+            profile=Candidate(u.profile).data,
+            applications=list(Application.objects.filter(candidate=u).values()),
+            signals=list(Signal.objects.filter(profile=u.profile).values()),
+            communications=Discussion(
+                Communication.objects.filter(author=u), many=True
+            ).data,
+            assets=list(Asset.objects.filter(owner=u).values("id", "kind", "state")),
+        )
+    )
+
+
+@extend_schema(request=Organization, responses=Organization)
+@api_view(["GET", "POST"])
+def companies(r):
+    p = role(r.user, "employer")
+    if r.method == "GET":
+        return Response(
+            Organization(
+                Company.objects.filter(membership__user=r.user), many=True
+            ).data
+        )
+    require(p.adult)
+    with transaction.atomic():
+        c = valid(Organization, r).save()
+        Membership.objects.create(user=r.user, company=c, owner=True)
+        audit(r.user, "company.request", c.pk)
+    return Response(Organization(c).data, 201)
+
+
+@api_view(["POST"])
+def company_action(r, pk, action):
+    p = role(r.user, "candidate")
+    c = one(Company, pk=pk, approved=True)
+    require(action in ("block", "follow"))
+    if action == "follow":
+        require(not p.blocked.filter(pk=pk).exists())
+    relation = p.blocked if action == "block" else p.following
+    if r.data.get("enabled") is False:
+        relation.remove(c)
+    else:
+        relation.add(c)
+        if action == "block":
+            p.following.remove(c)
+    audit(r.user, action, pk)
+    return Response(Candidate(p).data)
+
+
+@extend_schema(request=Vacancy, responses=Vacancy)
+@api_view(["GET", "POST"])
+def jobs(r):
+    if r.method == "POST":
+        role(r.user, "employer")
+        obj = valid(Vacancy, r, context={"user": r.user}).save()
+        audit(r.user, "publish", obj.pk)
+        return Response(Vacancy(obj).data, 201)
+    if r.user.profile.role == "employer":
+        return Response(
+            Vacancy(
+                Job.objects.filter(company__membership__user=r.user)
+                .select_related("company")
+                .prefetch_related("videos")
+                .order_by("-created")[:100],
+                many=True,
+            ).data
+        )
+    return Response(feed(r.user.profile, r.query_params))
+
+
+@api_view(["POST"])
+def interact(r, pk, action):
+    p = role(r.user, "candidate")
+    job = one(available(p), pk=pk)
+    if action == "report":
+        reason = r.data.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValidationError()
+        Report.objects.create(user=r.user, job=job, reason=reason[:1000])
+    else:
+        require(action in ("like", "save", "skip", "view"))
+        if r.data.get("enabled") is False:
+            Signal.objects.filter(profile=p, job=job, kind=action).delete()
+        else:
+            Signal.objects.update_or_create(
+                profile=p,
+                job=job,
+                kind=action,
+                defaults={"folder": str(r.data.get("folder", ""))[:60]},
+            )
+    return Response(status=204)
+
+
+@extend_schema(request=Submission, responses=dict)
+@api_view(["POST"])
+def apply(r, pk):
+    p = role(r.user, "candidate")
+    d = valid(Submission, r).validated_data
+    require(d["consent"] and p.adult)
+    with transaction.atomic():
+        job = one(available(p).select_for_update(of=("self",)), pk=pk)
+        if not p.profession or not p.city:
+            raise ValidationError("Complete profile")
+        if len(d["answers"]) != len(job.questions):
+            raise ValidationError("Answer all questions")
+        if Application.objects.filter(job=job, candidate=r.user).exists():
+            return Response({"detail": "Duplicate"}, 409)
+        anon = d["anonymous"]
+        if anon and (d["documents"] or d["message"] or d["answers"]):
+            raise ValidationError(
+                "Free text and files unavailable for anonymous submissions"
+            )
+        docs = Asset.objects.filter(
+            owner=r.user,
+            pk__in=d["documents"],
+            kind__in=["cv", "certificate"],
+            state="ready",
+            approved=True,
+        )
+        require(docs.count() == len(d["documents"]))
+        snap = {
+            "profession": p.profession,
+            "city": p.city,
+            "employment": p.employment,
+            "email": r.user.email,
+            "preferences": p.preferences,
+        }
+        a = Application.objects.create(
+            candidate=r.user,
+            job=job,
+            snapshot=snap,
+            message=d["message"],
+            answers=d["answers"],
+            anonymous=anon,
+        )
+        a.documents.set(docs)
+        record(a, r.user)
+    return Response({"id": a.pk, "status": a.status}, 201)
+
+
+def record(a, u):
+    Event.objects.create(application=a, status=a.status)
+    audit(u, "application." + a.status, a.pk)
+    signal_update(a)
+
+
+def permitted(user):
+    q = Application.objects.select_related(
+        "job__company", "candidate__profile"
+    ).prefetch_related("event_set", "documents")
+    if user.profile.role == "candidate":
+        return q.filter(candidate=user)
+    from django.db.models import Exists, OuterRef
+
+    blocked = Profile.objects.filter(
+        user_id=OuterRef("candidate_id"), blocked=OuterRef("job__company_id")
+    )
+    return q.filter(
+        job__company__membership__user=user, job__company__approved=True
+    ).filter(~Exists(blocked))
+
+
+@api_view(["GET"])
+def applications(r):
+    result = []
+    for a in permitted(r.user).order_by("-created")[:100]:
+        hide = r.user != a.candidate and (a.anonymous or a.status == "withdrawn")
+        result.append(
+            dict(
+                id=a.pk,
+                job=a.job.title,
+                company=a.job.company.name,
+                status=a.status,
+                anonymous=a.anonymous,
+                profile={} if hide else a.snapshot,
+                message="" if hide else a.message,
+                answers=[] if hide else a.answers,
+                documents=[] if hide else [d.pk for d in a.documents.all()],
+                history=[
+                    dict(status=e.status, at=e.created) for e in a.event_set.all()
+                ],
+            )
+        )
+    return Response(result)
+
+
+@api_view(["POST"])
+@transaction.atomic
+def transition(r, pk, action):
+    a = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
+    require(a.status not in ["withdrawn", "hired", "closed", "rejected"])
+    if a.candidate == r.user:
+        if action == "reveal":
+            require(a.anonymous and r.data.get("consent") is True)
+            a.anonymous = False
+            a.save()
+            audit(r.user, "disclosure", pk)
+            signal_update(a)
+            return Response(status=204)
+        require(action == "withdrawn")
+    else:
+        require(
+            action
+            in [
+                "viewed",
+                "review",
+                "shortlist",
+                "match",
+                "interview_requested",
+                "interview_completed",
+                "trial",
+                "offer",
+                "negotiation",
+                "contract_received",
+                "hired",
+                "rejected",
+            ]
+        )
+        if action == "hired":
+            require(a.status == "offer" and not a.anonymous)
+    a.status = action
+    a.save()
+    record(a, r.user)
+    return Response({"status": action})
+
+
+@extend_schema(request=Discussion, responses=Discussion)
+@api_view(["GET", "POST"])
+@transaction.atomic
+def conversation(r, pk):
+    a = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
+    candidate = a.candidate == r.user
+    q = a.communication_set.all().order_by("created")
+    if candidate:
+        q = q.exclude(kind="note")
+    if r.method == "GET":
+        return Response(
+            [{**Discussion(x).data, "mine": x.author_id == r.user.id} for x in q]
+        )
+    require(a.status not in ("withdrawn", "rejected", "closed"))
+    if "accept" in r.data:
+        entry = one(
+            q, pk=r.data["accept"], kind="interview", accepted=False, starts__gt=now()
+        )
+        require((entry.author_id == a.candidate_id) != candidate)
+        entry.accepted = True
+        entry.save()
+        a.status = "interview_scheduled"
+        a.save()
+        record(a, r.user)
+        return Response(Discussion(entry).data)
+    form = valid(Discussion, r)
+    kind = form.validated_data["kind"]
+    require(kind != "note" or not candidate)
+    require(not a.anonymous or kind == "note")
+    if kind == "interview":
+        require((form.validated_data.get("starts") or now()) > now())
+        a.status = "interview_requested"
+        a.save()
+        record(a, r.user)
+    obj = form.save(application=a, author=r.user)
+    if kind != "note":
+        signal_update(a)
+    return Response(Discussion(obj).data, 201)
