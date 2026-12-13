@@ -915,6 +915,68 @@ class Contention(TransactionTestCase):
         )
 
 
+
+    def test_reviewed_shift_capacity_race(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import connection, connections
+        from .models import Shift, Reservation
+
+        if connection.vendor != "postgresql":
+            self.skipTest("Row locks require PostgreSQL")
+        company = Company.objects.create(approved=True, name="Reviewed capacity")
+        job = Job.objects.create(company=company, title="Reviewed shift")
+        slot = Shift.objects.create(
+            job=job,
+            starts=now() + timedelta(days=1),
+            ends=now() + timedelta(days=2),
+            capacity=1,
+            direct=False,
+        )
+        decisions = []
+        for i in range(2):
+            employer = User.objects.create_user(username=f"reviewer-{i}")
+            Profile.objects.create(user=employer, role="employer", adult=True)
+            Membership.objects.create(user=employer, company=company)
+            candidate = User.objects.create_user(username=f"applicant-{i}")
+            Profile.objects.create(user=candidate, role="candidate", adult=True)
+            Application.objects.create(
+                job=job, candidate=candidate, anonymous=False, snapshot={}
+            )
+            client = APIClient()
+            client.force_authenticate(user=candidate)
+            response = client.post(
+                f"/api/shifts/{slot.pk}/reserve/", {"consent": True}, format="json"
+            )
+            self.assertEqual(response.status_code, 201)
+            self.assertFalse(response.data["confirmed"])
+            reservation = Reservation.objects.get(shift=slot, candidate=candidate)
+            decisions.append((employer, reservation.pk))
+
+        barrier = Barrier(2, timeout=10)
+
+        def confirm(decision):
+            employer, reservation = decision
+            try:
+                client = APIClient()
+                client.force_authenticate(user=employer)
+                barrier.wait()
+                return client.post(
+                    f"/api/shifts/{slot.pk}/requests/",
+                    {"reservation": reservation, "action": "confirm", "consent": True},
+                    format="json",
+                ).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(confirm, decisions)), [200, 409])
+        self.assertEqual(
+            list(slot.reservation_set.order_by("confirmed").values_list("confirmed", flat=True)),
+            [False, True],
+        )
+
+
 @override_settings(
     IDENTITY_ORIGIN="https://controlled.example.invalid",
     EMAIL_HOST="smtp.example.invalid",

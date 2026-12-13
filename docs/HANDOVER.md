@@ -88,3 +88,11 @@ Stage 09 markers confirmed by BeOnMeet 49137301832. Three demo POST 500s and mis
 ## Stage 11 candidate · web, operations and native polish
 
 47e30b6 passed CI 49137471088 and protected deployment 49137510510, including all three live journeys. Verified live JSON sign-in and HLS progress. Rollback 2d98c36. Next promote this UI batch from 47e30b6 with the same gates. No migration after 0024. Reviewed candidate and employer layouts at 320/360/390/1280px in DE/EN, expanded panels and an application through match, plus five permission-scoped admin pages locally. Local playback journey, two operations tests, native TypeScript, 35 tests and Expo exports passed. Android retries transient Maven errors at most twice. Use Publisher internal QA only, pinned to this commit. Debug builds need Metro. No device sign-off, complete feature acceptance, production providers, off-site backup approval, public registration or store authorization. Consult RELEASE.md and the scope matrix before public rollout.
+
+## Release continuation · reviewed shifts
+
+Verified Stage 11 deployed c6482a6162ced3369b418e51212741d0a7c4adb4 in BeOnMeet run 49138848807. Three live journeys passed and the API health endpoint responded. CI 49138750916 passed. Publisher 49138830801 produced internal Android and iOS simulator builds.
+
+F-105 now lets candidates request fully occupied reviewed shifts on web and native while keeping direct booking unavailable at capacity. The backend still requires an eligible application and grants one confirmation under PostgreSQL contention. Four focused PostgreSQL tests, web TypeScript and 35 native tests passed locally. No migration. Scope stays at 95 built and 33 partial until further acceptance. Check this commit's CI before staging promotion, then verify F-105 on web and physical devices.
+
+Play Console opens the existing VideoJob record and shows app setup and trader status outstanding. App Store Connect leads to sign-in. Production hosting, signed Publisher builds, provider acceptance and both store submissions remain open.
