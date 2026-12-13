@@ -13,6 +13,7 @@ type Privacy = {
   adult: boolean;
   daily: boolean;
   deadlines: boolean;
+  learning: boolean;
   visits: boolean;
   devices: number;
   blocked: Company[];
@@ -176,30 +177,40 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
             </p>
             {candidate &&
               privacy.adult &&
-              (["daily", "visits", "deadlines"] as const).map((action) => (
-                <label key={action}>
-                  <input
-                    type="checkbox"
-                    checked={privacy[action]}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const enabled = e.target.checked;
-                      run(() => load({ action, enabled }));
-                    }}
-                  />
-                  {action === "daily"
-                    ? t("Tägliche Empfehlungen", "Daily recommendations")
-                    : action === "deadlines"
-                      ? t(
-                          "Bewerbungsfristen in der Community anzeigen (nächste 7 Tage)",
-                          "Show saved job deadlines in Community (next 7 days)",
-                        )
-                      : t(
-                          "Profilbesuche erfassen (Ausschalten löscht den Verlauf)",
-                          "Record profile visits (turning off clears history)",
-                        )}
-                </label>
-              ))}
+              (["daily", "visits", "deadlines", "learning"] as const).map(
+                (action) => (
+                  <label key={action}>
+                    <input
+                      type="checkbox"
+                      checked={privacy[action]}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const enabled = e.target.checked;
+                        run(async () => {
+                          await load({ action, enabled });
+                          if (action === "learning") await refresh();
+                        });
+                      }}
+                    />
+                    {action === "daily"
+                      ? t("Tägliche Empfehlungen", "Daily recommendations")
+                      : action === "learning"
+                        ? t(
+                            "Für dich nach Branchen anpassen. Verwendet Likes und übersprungene Stellen der letzten 30 Tage ab Aktivierung.",
+                            "Adapt For you by industry using likes and skips from the last 30 days since activation.",
+                          )
+                        : action === "deadlines"
+                          ? t(
+                              "Bewerbungsfristen in der Community anzeigen (nächste 7 Tage)",
+                              "Show saved job deadlines in Community (next 7 days)",
+                            )
+                          : t(
+                              "Profilbesuche erfassen (Ausschalten löscht den Verlauf)",
+                              "Record profile visits (turning off clears history)",
+                            )}
+                  </label>
+                ),
+              )}
             {privacy.blocked.map((c) => (
               <button
                 key={c.id}

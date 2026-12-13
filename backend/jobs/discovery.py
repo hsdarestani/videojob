@@ -42,6 +42,42 @@ def popular_employers(p):
     )
 
 
+def industry_affinity(p):
+    """Posterior mean of a Bernoulli preference with a symmetric Beta(1,1) prior.
+
+    The update is private to one candidate. A new consent starts with a fresh
+    prior. No pre-consent or other candidates' interactions enter the model.
+    """
+    from django.db.models import FloatField, OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+    from .models import Choice
+
+    latest = Choice.objects.filter(
+        profile=p, purpose="learning", version=p.consent_version
+    ).order_by("-pk").values("pk")[:1]
+    enabled_since = Choice.objects.filter(
+        pk=Subquery(latest), enabled=True
+    ).values("created")
+    # Keep one label per job. A skip overrides an older like.
+    history = (
+        Signal.objects.filter(
+            profile=p, kind__in=("like", "skip"), job__in=available(p),
+            created__gte=Subquery(enabled_since),
+            job__industry=OuterRef("industry"),
+        )
+        .filter(created__gte=now() - timedelta(days=30))
+        .exclude(job__industry="")
+        .values("job__industry")
+        .annotate(
+            total=Count("job", distinct=True),
+            negatives=Count("job", filter=Q(kind="skip"), distinct=True),
+        )
+        .annotate(adjustment=3.0 * (F("total") - 2 * F("negatives")) / (F("total") + 2))
+        .values("adjustment")[:1]
+    )
+    return Coalesce(Subquery(history, output_field=FloatField()), Value(0.0))
+
+
 def feed(p, params, *, digest_day=None):
     q = available(p).exclude(application__candidate=p.user)
     signals = Signal.objects.filter(profile=p)
@@ -164,6 +200,8 @@ def feed(p, params, *, digest_day=None):
                           currency=pref["currency"]), 2)
     if mode == "for-you":
         score += points(Q(company__in=p.following.all()), 1)
+    if p.adult and mode == "for-you" and digest_day is None:
+        score += industry_affinity(p)
     if digest_day is not None:
         # Only explicit positive signals on still-visible listings. No inferred
         # attributes, cross-candidate activity, or additional tracking.

@@ -141,31 +141,144 @@ test("device role switch includes CSRF and existing device authorization", async
 
 import { instantApplication, appendJobs, clipQueue } from "./core.ts";
 test("instant apply requires explicit visibility, consent and completed profile", () => {
-  const p = {role:"candidate", adult:true, visibility:"visible", preferences:{instant:true}, city:"Bonn", profession:"QA"};
-  const job = {questions:[]};
-  for (const patch of [{role:"employer"},{adult:false},{visibility:"anonymous"},{visibility:"private"},{city:" "},{profession:""},{preferences:{instant:"false"}},{preferences:{}}])
-    assert.equal(instantApplication({...p, ...patch}, job), null);
-  assert.equal(instantApplication(p, {questions:["Why?"]}), null);
+  const p = {
+    role: "candidate",
+    adult: true,
+    visibility: "visible",
+    preferences: { instant: true },
+    city: "Bonn",
+    profession: "QA",
+  };
+  const job = { questions: [] };
+  for (const patch of [
+    { role: "employer" },
+    { adult: false },
+    { visibility: "anonymous" },
+    { visibility: "private" },
+    { city: " " },
+    { profession: "" },
+    { preferences: { instant: "false" } },
+    { preferences: {} },
+  ])
+    assert.equal(instantApplication({ ...p, ...patch }, job), null);
+  assert.equal(instantApplication(p, { questions: ["Why?"] }), null);
   assert.deepEqual(instantApplication(p, job), {
-    consent:true, anonymous:false, share_identity:true, answers:[], documents:[], message:""
+    consent: true,
+    anonymous: false,
+    share_identity: true,
+    answers: [],
+    documents: [],
+    message: "",
   });
 });
 test("duplicate or empty last page stays put, additional jobs advance once", () => {
-  const jobs = [{id:1},{id:2}];
-  for (const page of [[],jobs,Array(25).fill(jobs[1])])
-    assert.deepEqual(appendJobs(jobs,page,1), {items:jobs,index:1,more:false});
-  assert.deepEqual(appendJobs(jobs,[jobs[1],{id:3},{id:3}],1), {items:[...jobs,{id:3}],index:2,more:false});
+  const jobs = [{ id: 1 }, { id: 2 }];
+  for (const page of [[], jobs, Array(25).fill(jobs[1])])
+    assert.deepEqual(appendJobs(jobs, page, 1), {
+      items: jobs,
+      index: 1,
+      more: false,
+    });
+  assert.deepEqual(appendJobs(jobs, [jobs[1], { id: 3 }, { id: 3 }], 1), {
+    items: [...jobs, { id: 3 }],
+    index: 2,
+    more: false,
+  });
 });
 test("only current feed player is active and only its immediate successor warms", () => {
-  const jobs = [{id:1,videos:[]},{id:2,videos:["a","b"]},{id:3,videos:["c"]},{id:4,videos:["d"]}];
-  assert.deepEqual(clipQueue(jobs,0), [{job:2,id:"a",active:false}]);
-  assert.deepEqual(clipQueue(jobs,1), [{job:2,id:"a",active:true},{job:3,id:"c",active:false}]);
-  assert.deepEqual(clipQueue(jobs,3), [{job:4,id:"d",active:true}]);
+  const jobs = [
+    { id: 1, videos: [] },
+    { id: 2, videos: ["a", "b"] },
+    { id: 3, videos: ["c"] },
+    { id: 4, videos: ["d"] },
+  ];
+  assert.deepEqual(clipQueue(jobs, 0), [{ job: 2, id: "a", active: false }]);
+  assert.deepEqual(clipQueue(jobs, 1), [
+    { job: 2, id: "a", active: true },
+    { job: 3, id: "c", active: false },
+  ]);
+  assert.deepEqual(clipQueue(jobs, 3), [{ job: 4, id: "d", active: true }]);
 });
 test("salary only narrows results together with a currency and gross period", () => {
-  const values = { mode:"for-you", currency:"CHF", period:"hour" };
+  const values = { mode: "for-you", currency: "CHF", period: "hour" };
   assert.equal(feedPath(values), "jobs/?mode=for-you&offset=0");
-  assert.equal(feedPath({...values,salary:"20"}), "jobs/?currency=CHF&period=hour&salary=20&mode=for-you&offset=0");
-  for (const patch of [{period:""},{currency:"USD"},{salary:"NaN"}])
-    assert.equal(feedPath({...values,salary:"20",...patch}), null);
+  assert.equal(
+    feedPath({ ...values, salary: "20" }),
+    "jobs/?currency=CHF&period=hour&salary=20&mode=for-you&offset=0",
+  );
+  for (const patch of [{ period: "" }, { currency: "USD" }, { salary: "NaN" }])
+    assert.equal(feedPath({ ...values, salary: "20", ...patch }), null);
+});
+
+import { resumeAction, linkRequest } from "./core.ts";
+test("draft CVs cannot become profile snapshots without approval", () => {
+  const draft = { id: 4, title: "my title", body: "private", approved: false };
+  assert.equal(resumeAction("use", draft), null);
+  assert.deepEqual(resumeAction("approve", draft), {
+    id: 4,
+    action: "approve",
+    consent: true,
+  });
+  assert.deepEqual(resumeAction("use", { ...draft, approved: true }), {
+    id: 4,
+    action: "use",
+    consent: true,
+  });
+  assert.deepEqual(resumeAction("delete", draft), {
+    id: 4,
+    action: "delete",
+    consent: false,
+  });
+});
+test("restricted email invitations never include login credentials", () => {
+  assert.deepEqual(linkRequest(" a@example.test ", "verify", true), {
+    email: "a@example.test",
+    purpose: "verify",
+    language: "en",
+  });
+  assert.deepEqual(linkRequest("a@example.test", "reset", false), {
+    email: "a@example.test",
+    purpose: "reset",
+    language: "de",
+  });
+  assert.equal(linkRequest("", "verify", false), null);
+});
+test("folder names only leave the device in saved mode", () => {
+  assert.equal(
+    feedPath({ mode: "for-you", folder: "private" }),
+    "jobs/?mode=for-you&offset=0",
+  );
+  assert.equal(
+    feedPath({ mode: "saved", folder: " New & old " }),
+    "jobs/?folder=New%20%26%20old&mode=saved&offset=0",
+  );
+});
+import { freshThread, calendar } from "./core.ts";
+test("withdrawal re-fetches the server-redacted snapshot and revoked membership cannot fall through to another applicant", async () => {
+  const seen = [];
+  let id = 5;
+  const api = async (path) => {
+    seen.push(path);
+    if (path === "applications/?limit=1&before=6")
+      return [{ id, status: "withdrawn", profile: {} }];
+    if (path === "applications/5/messages/") return [];
+    throw Error("unexpected route");
+  };
+  assert.deepEqual(await freshThread(api, 5), {
+    application: { id: 5, status: "withdrawn", profile: {} },
+    messages: [],
+  });
+  id = 4;
+  await assert.rejects(freshThread(api, 5), { status: 404 });
+  assert.equal(seen.length, 3);
+});
+test("calendar suppresses cancelled and disabled reminders even if delivery races a refresh", async () => {
+  const api = async (path, data, method) => {
+    if (path === "calendar/") return [{ id: 1 }];
+    assert.equal(path, "hiring/reminders/");
+    assert.equal(method, data ? "PATCH" : "GET");
+    return { enabled: data?.enabled ?? true, due: [{ id: 1 }, { id: 2 }] };
+  };
+  assert.deepEqual((await calendar(api)).due, [{ id: 1 }]);
+  assert.deepEqual((await calendar(api, false)).due, []);
 });

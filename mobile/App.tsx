@@ -22,6 +22,14 @@ import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import {
   client,
+  freshThread,
+  calendar,
+  Invitation,
+  Card,
+  Resume,
+  Privacy,
+  resumeAction,
+  linkRequest,
   instantApplication,
   clipQueue,
   appendJobs,
@@ -47,7 +55,15 @@ const root = normalizeRoot(
 const sandbox =
   root === "https://videojob.smarbiz.sbs/api/" ||
   process.env.EXPO_PUBLIC_SANDBOX === "1";
-function Clip({ id, token, active }: { id: string; token: string; active: boolean }) {
+function Clip({
+  id,
+  token,
+  active,
+}: {
+  id: string;
+  token: string;
+  active: boolean;
+}) {
   const player = useVideoPlayer(
     {
       uri: root + "assets/" + id + "/index.m3u8",
@@ -60,7 +76,10 @@ function Clip({ id, token, active }: { id: string; token: string; active: boolea
     },
   );
   useEffect(() => {
-    if (!active) { player.pause(); return; }
+    if (!active) {
+      player.pause();
+      return;
+    }
     if (AppState.currentState === "active") player.play();
     let resume = AppState.currentState !== "active";
     const sub = AppState.addEventListener("change", (state) => {
@@ -92,7 +111,14 @@ function VideoPreview({ id, token }: { id: string; token: string }) {
     headers: { Authorization: "Bearer " + token },
     contentType: "hls",
   });
-  return <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="contain" nativeControls />;
+  return (
+    <VideoView
+      style={StyleSheet.absoluteFill}
+      player={player}
+      contentFit="contain"
+      nativeControls
+    />
+  );
 }
 function Button({ label, action }: { label: string; action: () => void }) {
   return (
@@ -105,10 +131,22 @@ function Button({ label, action }: { label: string; action: () => void }) {
     </Pressable>
   );
 }
-type Screen = "details" | "feed" | "search" | "apply" | "profile" | "inbox" | "thread";
+type Screen =
+  | "resumes"
+  | "privacy"
+  | "calendar"
+  | "candidates"
+  | "details"
+  | "feed"
+  | "search"
+  | "apply"
+  | "profile"
+  | "inbox"
+  | "thread";
 const initialFilters: Record<string, string> = {
   mode: "for-you",
   q: "",
+  folder: "",
   city: "",
   lat: "",
   lon: "",
@@ -132,6 +170,19 @@ function Workspace() {
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
     [items, set] = useState<Job[]>([]),
+    [emailLinks, allowLinks] = useState(false),
+    [resumes, setResumes] = useState<Resume[]>([]),
+    [cvTitle, setTitle] = useState(""),
+    [cvText, setText] = useState(""),
+    [privacy, setPrivacy] = useState<Privacy>(),
+    [folder, setFolder] = useState(""),
+    [reason, setReason] = useState(""),
+    [languages, setLanguages] = useState(""),
+    [availability, setAvailability] = useState("active"),
+    [invites, setInvites] = useState<Invitation[]>([]),
+    [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
+    [cards, setCards] = useState<Card[]>([]),
+    [offset, setOffset] = useState(0),
     [index, move] = useState(0),
     [preview, selectVideo] = useState(0),
     [busy, wait] = useState(false),
@@ -157,13 +208,26 @@ function Workspace() {
     [city, locate] = useState(""),
     [profession, work] = useState(""),
     [visibility, show] = useState("private");
-  const lock = useRef(false),
+  const serial = useRef(0),
+    lock = useRef(false),
     { width, height } = useWindowDimensions(),
     job = items[index],
     candidate = profile?.role === "candidate",
     t = (de: string, eng: string) => (en ? eng : de);
   function clear() {
     auth("");
+    setInvites([]);
+    setCards([]);
+    setOffset(0);
+    setSchedule(undefined);
+    setResumes([]);
+    setTitle("");
+    setText("");
+    setReason("");
+    setFolder("");
+    setLanguages("");
+    setAvailability("active");
+    setPrivacy(undefined);
     identify(undefined);
     set([]);
     inbox([]);
@@ -195,6 +259,7 @@ function Workspace() {
   const api = client(root, token, expired);
   async function run(fn: () => Promise<void>) {
     if (lock.current) return;
+    serial.current++;
     lock.current = true;
     wait(true);
     try {
@@ -230,6 +295,12 @@ function Workspace() {
   useEffect(() => {
     void run(async () => {
       const key = await SecureStore.getItemAsync("session");
+      if (!sandbox) {
+        const opts = await client(root)<{ email_links: boolean }>(
+          "identity/options/",
+        ).catch(() => null);
+        allowLinks(opts?.email_links === true);
+      }
       if (key) await start(key);
     });
   }, []);
@@ -435,17 +506,97 @@ function Workspace() {
       "applications/?limit=25" +
         (older ? "&before=" + apps[apps.length - 1].id : ""),
     );
+    if (candidate && !older) setInvites(await api<Invitation[]>("requests/"));
     inbox(older ? [...apps, ...rows] : rows);
     open(undefined);
     read([]);
     go("inbox");
   }
-  async function view(a: Application) {
-    read(await api<Message[]>("applications/" + a.id + "/messages/"));
-    open(a);
+  function forgetThread() {
+    inbox([]);
+    open(undefined);
+    read([]);
     write("");
     date("");
-    go("thread");
+    go("inbox");
+  }
+  async function view(a: Pick<Application, "id">, reset = true) {
+    try {
+      const current = await freshThread(api, a.id);
+      read(current.messages);
+      open(current.application);
+      if (reset) {
+        write("");
+        date("");
+      }
+      go("thread");
+    } catch (err) {
+      if (
+        err instanceof RequestFailure &&
+        [403, 404].includes(err.status) &&
+        lock.current
+      )
+        forgetThread();
+      throw err;
+    }
+  }
+  useEffect(() => {
+    if (!token || page !== "thread" || !thread) return;
+    let disposed = false,
+      pending = false;
+    const poll = async () => {
+      if (
+        disposed ||
+        pending ||
+        lock.current ||
+        AppState.currentState !== "active"
+      )
+        return;
+      pending = true;
+      const version = serial.current;
+      const valid = () =>
+        !disposed && version === serial.current && !lock.current;
+      try {
+        const request = client(root, token, () => {
+          if (valid()) expired();
+        });
+        const current = await freshThread(request, thread.id);
+        if (valid()) {
+          open(current.application);
+          read(current.messages);
+        }
+      } catch (err) {
+        if (
+          valid() &&
+          err instanceof RequestFailure &&
+          [403, 404].includes(err.status)
+        )
+          forgetThread();
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = setInterval(poll, 6000);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void poll();
+    });
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [token, page, thread?.id]);
+  async function deck(start: number) {
+    const rows = await api<Card[]>(
+      "jobs/" + job.id + "/candidates/?offset=" + start,
+    );
+    setCards(rows);
+    setOffset(start);
+    go("candidates");
+  }
+  async function bookings(enabled?: boolean) {
+    setSchedule(await calendar(api, enabled));
+    go("calendar");
   }
   async function post(data: object) {
     if (!thread) return;
@@ -477,30 +628,335 @@ function Workspace() {
     phone: t("Telefon", "Phone"),
     onsite: t("Vor Ort", "On site"),
   };
+  function requestLink(purpose: "verify" | "reset") {
+    const data = linkRequest(email, purpose, en);
+    if (!data || !emailLinks || sandbox)
+      return Alert.alert(t("E-Mail prüfen", "Check email"));
+    return run(async () => {
+      await api("identity/request/", data);
+      setPassword("");
+      Alert.alert(
+        t(
+          "Für zugelassene Adressen kommt ein Link. Im Browser abschließen und hier anmelden.",
+          "Eligible addresses receive a link. Finish in your browser and sign in here.",
+        ),
+      );
+    });
+  }
+  async function privacyView(data?: object) {
+    setPrivacy(await api<Privacy>("privacy/", data));
+    go("privacy");
+  }
+  async function block(company: number, enabled: boolean) {
+    const updated = await api<Profile>("companies/" + company + "/block/", {
+      enabled,
+    });
+    if (profile)
+      identify({
+        ...profile,
+        blocked: updated.blocked,
+        following: updated.following,
+      });
+    set([]);
+    inbox([]);
+    read([]);
+    open(undefined);
+    go("feed");
+    if (enabled) await load();
+    else await privacyView();
+  }
+  async function resumeView(data?: object) {
+    const rows = await api<Resume[]>("cvs/", data);
+    setResumes(rows);
+    if (data) identify(await api<Profile>("me/"));
+    go("resumes");
+  }
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "candidates":
+        return (
+          <>
+            {txt(job.title, true)}
+            {!cards.length &&
+              txt(t("Keine weiteren Profile", "No further profiles"))}
+            {cards.map((c, i) => (
+              <View key={c.alias} style={{ gap: 8 }}>
+                {txt(
+                  "#" +
+                    (offset + i + 1) +
+                    " · " +
+                    ([c.profession, c.city].filter(Boolean).join(" · ") ||
+                      t("Anonym", "Anonymous")),
+                )}
+                {txt(
+                  c.availability === "open"
+                    ? t("Offen", "Open to offers")
+                    : t("Aktiv", "Active"),
+                )}
+                {c.requested
+                  ? txt(t("Angefragt", "Requested"))
+                  : button(t("Einladen", "Invite"), () =>
+                      confirm(
+                        t("Einladen", "Invite"),
+                        job.title + " · #" + (offset + i + 1),
+                        async () => {
+                          await api(
+                            "jobs/" + job.id + "/candidates/?offset=" + offset,
+                            { alias: c.alias },
+                          );
+                          await deck(offset);
+                        },
+                      ),
+                    )}
+              </View>
+            ))}
+            {offset > 0 &&
+              button(t("Vorherige", "Previous"), () =>
+                run(() => deck(offset - 50)),
+              )}
+            {cards.length === 50 &&
+              button(t("Weitere", "More"), () => run(() => deck(offset + 50)))}
+          </>
+        );
+      case "calendar":
+        return (
+          schedule && (
+            <>
+              {txt(t("Kalender", "Calendar"), true)}
+              {button(
+                (schedule.enabled ? "✓ " : "") +
+                  t("Erinnerungen für 24 Stunden", "24-hour reminders"),
+                () => run(() => bookings(!schedule.enabled)),
+              )}
+              {schedule.due.map((d) => (
+                <View key={d.id}>
+                  {txt(
+                    d.application__job__title + " · " + stamp(d.starts!),
+                    true,
+                  )}
+                </View>
+              ))}
+              {!schedule.bookings.length &&
+                txt(t("Keine Termine", "No meetings"))}
+              {schedule.bookings.map((b) => (
+                <View key={b.id} style={{ gap: 6 }}>
+                  {txt(
+                    formats[b.meeting] +
+                      " · " +
+                      stamp(b.starts!) +
+                      (b.ends ? " – " + stamp(b.ends) : ""),
+                  )}
+                  {txt(b.text)}
+                  {button(
+                    t("Bewerbung", "Application") + " #" + b.application_id,
+                    () => run(() => view({ id: b.application_id })),
+                  )}
+                </View>
+              ))}
+            </>
+          )
+        );
+      case "privacy":
+        return (
+          privacy && (
+            <>
+              {txt(t("Datenschutz", "Privacy"), true)}
+              {profile.adult &&
+                row(
+                  ...(["daily", "visits"] as const).map((action) =>
+                    button(
+                      (privacy[action] ? "✓ " : "") +
+                        (action === "daily"
+                          ? t("Tägliche Vorschläge", "Daily suggestions")
+                          : t(
+                              "Profilbesuche erfassen",
+                              "Record profile visits",
+                            )),
+                      () =>
+                        confirm(
+                          t("Änderung bestätigen", "Confirm change"),
+                          privacy[action]
+                            ? t("Einwilligung widerrufen", "Revoke consent")
+                            : t("Einwilligung erteilen", "Give consent"),
+                          () =>
+                            privacyView({ action, enabled: !privacy[action] }),
+                        ),
+                    ),
+                  ),
+                )}
+              {button(
+                t("Empfehlungen zurücksetzen", "Reset recommendations"),
+                () =>
+                  confirm(
+                    t("Zurücksetzen", "Reset"),
+                    t(
+                      "Likes, Ansichten und übersprungene Stellen löschen?",
+                      "Delete likes, views and skipped job signals?",
+                    ),
+                    async () => {
+                      await api("reset/", { consent: true });
+                      await load();
+                    },
+                  ),
+              )}
+              {txt(t("Blockierte Unternehmen", "Blocked companies"), true)}
+              {privacy.blocked.map((c) => (
+                <View key={c.id}>
+                  {button(c.name + " · " + t("Freigeben", "Unblock"), () =>
+                    confirm(t("Freigeben", "Unblock"), c.name, () =>
+                      block(c.id, false),
+                    ),
+                  )}
+                </View>
+              ))}
+            </>
+          )
+        );
+      case "resumes":
+        return (
+          <>
+            {txt(t("Lebensläufe", "CVs"), true)}
+            {field(t("Titel", "Title"), cvTitle, setTitle, 80)}
+            {field(t("Entwurf", "Draft"), cvText, setText, 5000)}
+            {button(t("Neuen Entwurf speichern", "Save new draft"), () =>
+              run(async () => {
+                await resumeView({
+                  action: "create",
+                  title: cvTitle.trim(),
+                  body: cvText.trim(),
+                });
+                setText("");
+                setTitle("");
+              }),
+            )}
+            {resumes.map((cv) => (
+              <View key={cv.id} style={{ gap: 8 }}>
+                {txt(cv.title, true)}
+                {txt(cv.body)}
+                {profile.preferences.cv === cv.body &&
+                  txt(t("Im Profil aktiv", "Active in profile"))}
+                {button(t("Als Entwurf kopieren", "Copy to draft"), () => {
+                  setText(cv.body);
+                  setTitle("");
+                })}
+                {row(
+                  ...([cv.approved ? "use" : "approve", "delete"] as const).map(
+                    (action) => {
+                      const label =
+                        action === "use"
+                          ? t(
+                              "Für künftige Bewerbungen nutzen",
+                              "Use for future applications",
+                            )
+                          : action === "approve"
+                            ? t("Version genehmigen", "Approve version")
+                            : t("Löschen", "Delete");
+                      return button(label, () =>
+                        confirm(
+                          label,
+                          cv.title +
+                            "\n" +
+                            (action === "delete"
+                              ? t(
+                                  "Auch aus dem aktiven Profil entfernen. Gesendete Bewerbungen bleiben unverändert.",
+                                  "Also remove from the active profile. Submitted applications stay unchanged.",
+                                )
+                              : cv.body.slice(0, 200)),
+                          async () => {
+                            const data = resumeAction(action, cv);
+                            if (data) await resumeView(data);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                )}
+              </View>
+            ))}
+          </>
+        );
       case "details":
         return (
           <>
             {txt(job.title, true)}
-            {txt([job.organization.name, job.city, job.country, job.industry].filter(Boolean).join(" · "))}
+            {txt(
+              [job.organization.name, job.city, job.country, job.industry]
+                .filter(Boolean)
+                .join(" · "),
+            )}
             {txt(job.description)}
             {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
             {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
             {job.organization.description && txt(job.organization.description)}
             {job.videos[preview] && (
-              <View style={{ height: height * .48 }}>
-                <VideoPreview key={job.videos[preview]} id={job.videos[preview]} token={token} />
+              <View style={{ height: height * 0.48 }}>
+                <VideoPreview
+                  key={job.videos[preview]}
+                  id={job.videos[preview]}
+                  token={token}
+                />
               </View>
             )}
-            {job.videos.length > 1 && row(...job.videos.map((id,i) =>
-              button((i === preview ? "✓ " : "") + "Video " + (i+1), () => selectVideo(i))
-            ))}
-            {candidate && button(t("Bewerbung prüfen", "Review application"), () => act("apply"))}
-            {candidate && button(t("Teilen", "Share"), () => run(async () => {
-              await Share.share({ message: job.title + " " + root.replace(/api\/$/, "") + "#job=" + job.id });
-            }))}
+            {job.videos.length > 1 &&
+              row(
+                ...job.videos.map((id, i) =>
+                  button((i === preview ? "✓ " : "") + "Video " + (i + 1), () =>
+                    selectVideo(i),
+                  ),
+                ),
+              )}
+            {candidate &&
+              button(t("Bewerbung prüfen", "Review application"), () =>
+                act("apply"),
+              )}
+            {candidate && (
+              <>
+                {field(t("Ordner", "Folder"), folder, setFolder, 60)}
+                {button(t("Im Ordner speichern", "Save to folder"), () =>
+                  run(async () => {
+                    await api("jobs/" + job.id + "/save/", {
+                      enabled: true,
+                      folder: folder.trim(),
+                    });
+                    await load();
+                  }),
+                )}
+                {field(
+                  t("Meldegrund", "Report reason"),
+                  reason,
+                  setReason,
+                  1000,
+                )}
+                {button(t("Stelle melden", "Report job"), () =>
+                  confirm(t("Melden", "Report"), reason, async () => {
+                    await api("jobs/" + job.id + "/report/", {
+                      reason: reason.trim(),
+                    });
+                    setReason("");
+                    Alert.alert(t("Gemeldet", "Reported"));
+                  }),
+                )}
+                {button(t("Unternehmen blockieren", "Block company"), () =>
+                  confirm(t("Blockieren", "Block"), job.organization.name, () =>
+                    block(job.company, true),
+                  ),
+                )}
+              </>
+            )}
+            {candidate &&
+              button(t("Teilen", "Share"), () =>
+                run(async () => {
+                  await Share.share({
+                    message:
+                      job.title +
+                      " " +
+                      root.replace(/api\/$/, "") +
+                      "#job=" +
+                      job.id,
+                  });
+                }),
+              )}
           </>
         );
       case "apply":
@@ -564,6 +1020,26 @@ function Workspace() {
               train,
               2400,
             )}
+            {field(
+              t("Sprachen, kommagetrennt", "Languages, comma separated"),
+              languages,
+              setLanguages,
+              1000,
+            )}
+            {txt(t("Verfügbarkeit", "Availability"))}
+            {row(
+              ...["active", "open", "unavailable"].map((item, i) =>
+                button(
+                  (availability === item ? "✓ " : "") +
+                    [
+                      t("Aktiv", "Active"),
+                      t("Offen", "Open to offers"),
+                      t("Pausiert", "Unavailable"),
+                    ][i],
+                  () => setAvailability(item),
+                ),
+              ),
+            )}
             {txt(t("Sichtbarkeit", "Visibility"))}
             {row(
               ...(profile.adult
@@ -583,11 +1059,16 @@ function Workspace() {
             )}
             {profile.adult && visibility === "visible" && (
               <>
-                {txt(t(
-                  "Direktbewerbung teilt Profil, E-Mail und Lebenslauf beim Wischen nach rechts oder Tippen ohne Rückfrage. Für Anhänge zuerst Details öffnen.",
-                  "Instant apply shares profile, email and CV on right swipe or tap without confirmation. Open details first for attachments.",
-                ))}
-                {button((instant ? "✓ " : "") + t("Direktbewerbung", "Instant apply"), () => enableInstant(!instant))}
+                {txt(
+                  t(
+                    "Direktbewerbung teilt Profil, E-Mail und Lebenslauf beim Wischen nach rechts oder Tippen ohne Rückfrage. Für Anhänge zuerst Details öffnen.",
+                    "Instant apply shares profile, email and CV on right swipe or tap without confirmation. Open details first for attachments.",
+                  ),
+                )}
+                {button(
+                  (instant ? "✓ " : "") + t("Direktbewerbung", "Instant apply"),
+                  () => enableInstant(!instant),
+                )}
               </>
             )}
             {button(t("Speichern", "Save"), () =>
@@ -598,7 +1079,12 @@ function Workspace() {
                     profession,
                     city,
                     visibility,
-                    preferences: { skills: tags(skills), instant: visibility === "visible" && instant },
+                    availability,
+                    preferences: {
+                      languages: tags(languages),
+                      skills: tags(skills),
+                      instant: visibility === "visible" && instant,
+                    },
                   },
                   "PATCH",
                 );
@@ -628,6 +1114,9 @@ function Workspace() {
               ),
             )}
             {Object.entries({
+              ...(draft.mode === "saved"
+                ? { folder: t("Ordner", "Folder") }
+                : {}),
               q: t("Jobtitel", "Job title"),
               city: t("Ort", "City"),
               industry: t("Branche", "Industry"),
@@ -647,12 +1136,27 @@ function Workspace() {
             ))}
             {draft.salary.trim() !== "" && (
               <>
-                {row(...["EUR", "CHF"].map((currency) => button(
-                  (draft.currency === currency ? "✓ " : "") + currency, () => edit({...draft, currency})
-                )))}
-                {row(...["hour","month","year"].map((period, i) => button(
-                  (draft.period === period ? "✓ " : "") + [t("Stunde", "Hour"), t("Monat", "Month"), t("Jahr", "Year")][i], () => edit({...draft, period})
-                )))}
+                {row(
+                  ...["EUR", "CHF"].map((currency) =>
+                    button(
+                      (draft.currency === currency ? "✓ " : "") + currency,
+                      () => edit({ ...draft, currency }),
+                    ),
+                  ),
+                )}
+                {row(
+                  ...["hour", "month", "year"].map((period, i) =>
+                    button(
+                      (draft.period === period ? "✓ " : "") +
+                        [
+                          t("Stunde", "Hour"),
+                          t("Monat", "Month"),
+                          t("Jahr", "Year"),
+                        ][i],
+                      () => edit({ ...draft, period }),
+                    ),
+                  ),
+                )}
               </>
             )}
             {row(
@@ -668,6 +1172,30 @@ function Workspace() {
         return (
           <>
             {button(t("Aktualisieren", "Refresh"), () => run(() => list()))}
+            {invites.map((inv) => (
+              <View key={inv.id} style={{ gap: 8 }}>
+                {txt(inv.job__title + " · " + inv.job__company__name, true)}
+                {txt(stamp(inv.created))}
+                {button(t("Einladung annehmen", "Accept invitation"), () =>
+                  confirm(
+                    t("Match bestätigen", "Confirm match"),
+                    t(
+                      "Neue Bewerbungen bleiben bis zur Freigabe anonym. Bestehende Bewerbungen behalten ihre Sichtbarkeit.",
+                      "New applications stay anonymous until disclosure. Existing applications retain visibility.",
+                    ),
+                    async () => {
+                      const receipt = await api<{ id: number }>(
+                        "requests/" + inv.id + "/accept/",
+                        { consent: true },
+                      );
+                      setInvites(invites.filter((i) => i.id !== inv.id));
+                      set([]);
+                      await view(receipt);
+                    },
+                  ),
+                )}
+              </View>
+            ))}
             {!apps.length && txt(t("Keine Bewerbungen", "No applications"))}
             {apps.map((a) => (
               <View key={a.id}>
@@ -714,6 +1242,31 @@ function Workspace() {
                       .filter(Boolean)
                       .join(" · "),
                   )}
+              {candidate &&
+                thread.documents.map((asset) => (
+                  <View key={asset}>
+                    {button(
+                      t(
+                        "Dateifreigabe widerrufen",
+                        "Revoke attachment access",
+                      ) +
+                        " · " +
+                        asset.slice(0, 8),
+                      () =>
+                        confirm(
+                          t("Widerrufen", "Revoke"),
+                          thread.company,
+                          async () => {
+                            await api(
+                              "applications/" + thread.id + "/revoke/",
+                              { asset },
+                            );
+                            await list();
+                          },
+                        ),
+                    )}
+                  </View>
+                ))}
               {active &&
                 candidate &&
                 row(
@@ -788,13 +1341,7 @@ function Workspace() {
                 </View>
               ))}
               {button(t("Nachrichten aktualisieren", "Refresh messages"), () =>
-                run(async () =>
-                  read(
-                    await api<Message[]>(
-                      "applications/" + thread.id + "/messages/",
-                    ),
-                  ),
-                ),
+                run(() => view(thread, false)),
               )}
               {active && (!candidate || !thread.anonymous) && (
                 <>
@@ -943,6 +1490,15 @@ function Workspace() {
                   onChangeText={setPassword}
                   value={password}
                 />
+                {emailLinks &&
+                  row(
+                    button(t("Registrierungslink", "Registration link"), () =>
+                      requestLink("verify"),
+                    ),
+                    button(t("Passwort vergessen", "Forgot password"), () =>
+                      requestLink("reset"),
+                    ),
+                  )}
                 {button(t("Weiter", "Continue"), () =>
                   run(async () => {
                     const d = await api<{ token: string }>("auth/login/", {
@@ -978,10 +1534,25 @@ function Workspace() {
                       ? profile.preferences.skills.join(", ")
                       : "",
                   );
+                  setLanguages(
+                    Array.isArray(profile.preferences.languages)
+                      ? profile.preferences.languages.join(", ")
+                      : "",
+                  );
+                  setAvailability(profile.availability);
                   show(profile.visibility);
                   enableInstant(profile.preferences.instant === true);
                   go("profile");
                 })}
+              {candidate &&
+                profile.adult &&
+                button(t("Lebensläufe", "CVs"), () => run(() => resumeView()))}
+              {candidate &&
+                button(t("Datenschutz", "Privacy"), () =>
+                  run(() => privacyView()),
+                )}
+              {profile.adult &&
+                button(t("Kalender", "Calendar"), () => run(() => bookings()))}
               {button(t("Bewerbungen", "Applications"), () =>
                 run(() => list()),
               )}
@@ -1022,12 +1593,29 @@ function Workspace() {
                             job.period
                           : ""}
                       </Text>
-                      <Pressable accessibilityRole="button" onPress={() => { if (!lock.current) { selectVideo(0); go("details"); } }}>
-                        <Text numberOfLines={2} style={styles.title}>{job.title} ›</Text>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                          if (!lock.current) {
+                            selectVideo(0);
+                            setReason("");
+                            setFolder(job.folder || "");
+                            go("details");
+                          }
+                        }}
+                      >
+                        <Text numberOfLines={2} style={styles.title}>
+                          {job.title} ›
+                        </Text>
                       </Pressable>
                       <Text numberOfLines={3} style={styles.label}>
                         {job.description}
                       </Text>
+                      {!candidate &&
+                        profile.adult &&
+                        button(t("Profile suchen", "Find candidates"), () =>
+                          run(() => deck(0)),
+                        )}
                       {candidate &&
                         row(
                           button(
@@ -1036,7 +1624,12 @@ function Workspace() {
                               : t("Merken", "Save"),
                             () => act("save"),
                           ),
-                          button(instantApplication(profile, job) ? t("Direkt senden", "Apply instantly") : t("Bewerben", "Apply"), () => act("apply")),
+                          button(
+                            instantApplication(profile, job)
+                              ? t("Direkt senden", "Apply instantly")
+                              : t("Bewerben", "Apply"),
+                            () => act("apply"),
+                          ),
                           button(
                             job.liked
                               ? t("Gefällt nicht mehr", "Unlike")

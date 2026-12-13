@@ -149,3 +149,15 @@ class BillingTests(TestCase):
         self.assertEqual(connection.return_value.request.call_args.args[:2],
                          ("DELETE", "/v1/subscriptions/sub_ref"))
         self.assertFalse(Subscription.objects.get().ended)
+
+    def test_premium_refund(self):
+        from django.utils.timezone import now
+        from datetime import timedelta
+        from .serializers import Organization
+        order = Subscription.objects.create(company=self.co, price="price_employer",
+            provider_ref="sub_ref", paid_until=now()+timedelta(days=1))
+        BillingEvent.objects.create(subscription=order, invoice="in_test", event="evt_orig")
+        self.assertTrue(Organization(self.co).data["premium"])
+        for _ in range(2):
+            self.assertEqual(self.event({"invoice":"in_test", "refunded":True}, kind="charge.refunded"), 204)
+        self.assertFalse(Organization(self.co).data["premium"])

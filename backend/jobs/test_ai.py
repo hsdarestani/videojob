@@ -209,3 +209,23 @@ class AssistantTests(TestCase):
         one, two = self.post.call_args_list
         self.assertEqual(one, two)
         self.assertNotIn("secret", str(one))
+
+    @patch.dict(os.environ, VJ_TEST_PREMIUM_VARIANTS="1", VJ_BILLING_TEST="1",
+                VJ_STRIPE_KEY="sk_test_fixture", VJ_STRIPE_HOOK="whsec_fixture",
+                VJ_CHECKOUT_ORIGIN="https://example.invalid")
+    def test_variant_entitlement(self):
+        from .models import Subscription
+        from django.utils.timezone import now
+        from datetime import timedelta
+        with self.settings(DEV=True, SANDBOX=False):
+            args = dict(job=self.job.pk, purpose="variant")
+            self.assertEqual(self.draft(**args).status_code, 429)
+            order = Subscription.objects.create(candidate=self.candidate.profile, price="price_test",
+                    paid_until=now()+timedelta(days=1), provider_ref="sub_test")
+            self.assertEqual(self.draft(**args).status_code, 200)
+            self.assertEqual(self.draft(**args).status_code, 429)
+            self.assertEqual(self.post.call_count, 1)
+            order.ended = True
+            order.save()
+            with patch.dict(os.environ, VJ_TEST_PREMIUM_VARIANTS="2"):
+                self.assertEqual(self.draft(**args).status_code, 429)

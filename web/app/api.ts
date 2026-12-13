@@ -17,6 +17,7 @@ export type Profile = {
   };
 };
 export type Company = {
+  premium?: boolean;
   owner?: boolean;
   logo?: string | null;
   benefits: string[];

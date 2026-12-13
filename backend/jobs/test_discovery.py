@@ -147,3 +147,37 @@ class DiscoveryTests(TestCase):
         consent(True)
         Application.objects.create(job=self.a, candidate=self.user, anonymous=True, snapshot={})
         self.assertEqual(reminders(), [])
+
+    def test_industry_learning_opt_in_reset_and_identity_invariance(self):
+        def learning(enabled):
+            result = self.api.post("/api/privacy/", {"action":"learning","enabled":enabled}, format="json")
+            self.assertEqual(result.data["learning"], enabled)
+
+        Job.objects.filter(pk__in=[self.a.pk,self.b.pk]).update(industry="Design")
+        Job.objects.filter(pk=self.c.pk).update(industry="Engineering")
+        self.profile.city = ""
+        self.profile.save()
+        self.user.refresh_from_db()
+        baseline = ["Designer", "Developer", "Editor"]
+        old = Signal.objects.create(profile=self.profile, job=self.a, kind="like")
+        self.assertEqual(self.titles(), baseline)
+        learning(True)
+        self.assertEqual(self.titles(), baseline)
+        old.delete()
+        Signal.objects.create(profile=self.profile, job=self.a, kind="like")
+        self.assertEqual(self.titles()[0], "Developer")
+        self.assertEqual(self.titles(mode="latest"), baseline)
+        self.profile.preferences = {"first_name":"Marie","last_name":"Muster","phone":"123"}
+        self.profile.visibility = "anonymous"
+        self.profile.save()
+        self.user.refresh_from_db()
+        self.assertEqual(self.titles()[0], "Developer")
+        learning(False)
+        self.assertEqual(self.titles(), baseline)
+        learning(True)
+        self.assertEqual(self.titles(), baseline)
+        Signal.objects.create(profile=self.profile, job=self.c, kind="like")
+        Signal.objects.create(profile=self.profile, job=self.a, kind="skip")
+        self.assertEqual(self.titles(), ["Designer", "Developer"])
+        self.assertEqual(self.api.post("/api/reset/", {"consent":True}, format="json").status_code,204)
+        self.assertEqual(self.titles(), baseline)

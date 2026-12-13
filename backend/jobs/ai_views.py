@@ -50,6 +50,21 @@ def today(user, day):
     )
 
 
+def variants_left(user):
+    from os import environ
+    from .billing_models import premium
+    from .billing_gateway import enabled
+    raw = environ.get("VJ_TEST_PREMIUM_VARIANTS", "")
+    if not enabled() or not raw:
+        return None
+    if not raw.isdecimal() or len(raw) > 6 or not premium(candidate__user=user):
+        return 0
+    used = today(user, now().date()).filter(purpose="variant").exclude(
+        state__in=["invalid", "unavailable"]
+    ).count()
+    return max(0, int(raw) - used)
+
+
 def eligible(user):
     profile = Profile.objects.filter(user=user, adult=True, sandbox=None).first()
     if not profile or settings.SANDBOX:
@@ -83,6 +98,7 @@ def options(request):
             "policy": config.revision,
             "providers": [item.vendor for item in config.endpoints],
             "purposes": list(tasks),
+            "premium_variants_left": variants_left(user),
             "attempts": today(user, now().date()).count(),
             "limit": config.attempts,
             "applications_per_day": personal_cap(user, config),
@@ -159,6 +175,8 @@ def reserve(user, config, purpose, endpoint, job):
         budget.reserved_micros + endpoint.reservation > config.budget
         or attempts.count() >= config.attempts
     ):
+        raise Throttled()
+    if purpose == "variant" and variants_left(user) == 0:
         raise Throttled()
     if purpose == "application":
         proposals = attempts.filter(purpose=purpose).exclude(

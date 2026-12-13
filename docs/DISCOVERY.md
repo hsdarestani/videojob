@@ -8,3 +8,9 @@ Local SQLite development checks run with VJ_LOCAL=1 and Django test labels jobs.
 * F-110 is an opt-in in-app daily list with live eligibility and revocation. See test_daily_digest_consent_explicit_interest_and_revocation. No outbound delivery.
 
 These are development checks. Device, deployed browser and release acceptance remain separate.
+
+## Private industry learning
+
+F-005 now has a local Bayesian model for adult candidates who explicitly opt in under Privacy and sessions. The candidate's own eligible industry likes and skips update a symmetric prior for up to 30 days after each interaction. Revocation removes the ranking adjustment and a new grant starts fresh. This development weight is provisional. No external model, CV text, contact data or protected traits enter the estimator. This is partial. Watch duration, complete 18-signal evaluation, product weights and wider fairness acceptance remain open.
+
+Nine local SQLite tests passed across jobs.test_discovery and Workflows.test_filters / test_signals, including test_industry_learning_opt_in_reset_and_identity_invariance. TypeScript passed. F-002 browser coverage extends discover.spec.ts through the final card and back, pending integrated execution.

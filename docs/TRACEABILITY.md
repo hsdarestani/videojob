@@ -8,7 +8,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-002 | Swipe up to next job | Jobs, signals, playback | One forward gesture advances exactly once, including at the end | partial | — | Exclude blocked, applied, expired. Limit tracking |
 | F-003 | Swipe right to apply | Jobs, signals, playback | Right swipe honors confirmation mode and cannot submit twice | partial | — | Exclude blocked, applied, expired. Limit tracking |
 | F-004 | One-click application button | Jobs, signals, playback | Completed profile submits once and disappears from all feeds | partial | application | Exclude blocked, applied, expired. Limit tracking |
-| F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | open | — | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
+| F-005 | AI-personalized feed | Jobs, signals, playback, AI adapter | All 18 approved signals are evaluated with reset and fairness checks | partial | industry_learning_opt_in_reset_and_identity_invariance | Exclude blocked, applied, expired. Limit tracking; no autonomous rejection |
 | F-006 | Like jobs | Jobs, signals, playback | Toggle persists across devices and respects public count choice | built | signals | Exclude blocked, applied, expired. Limit tracking |
 | F-007 | Save jobs | Jobs, signals, playback | Named folders survive reload and deadline reminders respect consent | built | signals, saved_folders, deadlines_opt_in_revoke_and_application | Exclude blocked, applied, expired. Limit tracking |
 | F-008 | Share jobs | Jobs, signals, playback | Shared link opens exact permitted vacancy after login | built | discovery_links | Exclude blocked, applied, expired. Limit tracking |
@@ -114,10 +114,10 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-118 | Paid video boosts | Entitlements, provider ledger | Only paid and relevant boosts receive time-limited visibility | open | — | Signed events, no raw payment data, isolate tenants |
 | F-119 | Monthly employer subscriptions | Entitlements, provider ledger | Renewals and cancellations update access idempotently | partial | checkout, ledger | Signed events, no raw payment data, isolate tenants |
 | F-120 | Pay per job posting | Entitlements, provider ledger | A single verified payment activates one posting | partial | paid_posting | Signed events, no raw payment data, isolate tenants |
-| F-123 | Premium company profiles | Entitlements, provider ledger | Premium profile elements expire with entitlement | open | — | Signed events, no raw payment data, isolate tenants |
-| F-124 | Premium candidate subscriptions | Entitlements, provider ledger | Premium benefits follow candidate subscription lifecycle | partial | checkout, isolation | Signed events, no raw payment data, isolate tenants |
+| F-123 | Premium company profiles | Entitlements, provider ledger | Premium profile elements expire with entitlement | partial | premium_refund | Signed events, no raw payment data, isolate tenants |
+| F-124 | Premium candidate subscriptions | Entitlements, provider ledger | Premium benefits follow candidate subscription lifecycle | partial | checkout, isolation, premium_refund | Signed events, no raw payment data, isolate tenants |
 | F-125 | Sponsored feed videos | Entitlements, provider ledger | Label sponsorship and enforce relevance and frequency | open | — | Signed events, no raw payment data, isolate tenants |
-| F-126 | Paid AI features | Entitlements, provider ledger, AI adapter | AI entitlement respects metered limits and refunds | open | — | Signed events, no raw payment data, isolate tenants; no autonomous rejection |
+| F-126 | Paid AI features | Entitlements, provider ledger, AI adapter | AI entitlement respects metered limits and refunds | partial | variant_entitlement | Signed events, no raw payment data, isolate tenants; no autonomous rejection |
 | F-127 | Video production service | Entitlements, provider ledger | Production request tracks quote, consent and delivery | open | — | Signed events, no raw payment data, isolate tenants |
 | F-128 | Custom enterprise packages | Entitlements, provider ledger | Approved negotiated limits apply only to contracted tenant | partial | limit_redemption_and_rollback | Signed events, no raw payment data, isolate tenants |
 | F-129 | Central admin dashboard | RBAC, audit, clients | Staff-only dashboard exposes scoped operations and audit | partial | — | Least privilege, data minimization, access logs |
@@ -151,3 +151,5 @@ Chromium regression coverage includes account, map, community, team, and assista
 ### Post Stage 07 integration
 
 Development evidence in DISCOVERY.md, IDENTITY.md, MEDIA.md, ATS.md and BILLING.md. F-054 and F-056 exercise both proposers, all meeting modes and cancellation followed by new bookings. F-057 is a simulated device and receipt on reminder refresh only. Background transport, native registration and APNs/FCM delivery remain open. F-117 tests consumption under an explicit local allocation only. F-001–004, F-008, F-015 and F-083 have native controls with domain tests, pending device evidence. Built indicates development coverage only.
+
+Native integration extends F-007, F-024, F-026, F-033, F-037–038, F-040, F-042, F-045–047, F-050, F-054–056 and F-133. TypeScript and 25 domain tests cover the integrated app including calendar and messaging state. Enrollment finishes in the browser. Physical interaction and push transport remain unverified. F-005 tests consent and reset for industry learning, with full 18-signal assessment outstanding.

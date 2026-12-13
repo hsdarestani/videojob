@@ -815,6 +815,9 @@ export default function Home() {
                             }
                           />
                         )}
+                        {job.organization.premium && (
+                          <strong>{t("Premium-Unternehmensprofil", "Premium company profile")}</strong>
+                        )}
                         <p>{job.organization.description}</p>
                         <p>{job.organization.benefits.join(" · ")}</p>
                         <button

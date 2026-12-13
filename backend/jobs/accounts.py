@@ -120,7 +120,7 @@ def privacy(r):
             logout(r)
             return Response(status=204)
         require(
-            cmd in ["daily", "visits", "deadlines"]
+            cmd in ["daily", "visits", "deadlines", "learning"]
             and p.adult
             and p.role == "candidate"
             and type(r.data.get("enabled")) is bool
@@ -136,6 +136,7 @@ def privacy(r):
             version=p.consent_version,
             daily=current(p, "daily"),
             deadlines=current(p, "deadlines"),
+            learning=current(p, "learning"),
             visits=current(p, "visits"),
             adult=p.adult,
             devices=Device.objects.filter(

@@ -93,6 +93,23 @@ def reference(value, prefix):
 @transaction.atomic
 def apply_event(event):
     kind = event["type"]
+    if kind == "charge.refunded":
+        obj = event["data"]["object"]
+        if obj.get("invoice") and obj.get("refunded") is True:
+            invoice = reference(obj["invoice"], "in")
+            receipt = BillingEvent.objects.filter(invoice=invoice).first()
+            if receipt is None:
+                # A refund can race invoice delivery. Ask the provider to retry.
+                raise ValueError()
+            order = Subscription.objects.select_for_update().get(pk=receipt.subscription_id)
+            key = reference(event["id"], "evt")
+            _, created = BillingEvent.objects.get_or_create(event=key, subscription=order)
+            if created and not BillingEvent.objects.filter(
+                subscription=order, invoice__isnull=False, created__gt=receipt.created
+            ).exists():
+                order.paid_until = None
+                order.save(update_fields=["paid_until"])
+        return
     if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         obj = event["data"]["object"]
         if obj.get("payment_status") == "paid":

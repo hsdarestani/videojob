@@ -48,6 +48,22 @@ test("selection, gestures, keyboard, folders, privacy and bilingual themes", asy
   };
   await drag(0, -120);
   await expect(current).toHaveText("Motion Designer");
+  // Verify a complete gesture is consumed exactly once, including at the end.
+  const ordered: { title: string }[] = await (
+    await page.request.get("/api/jobs/")
+  ).json();
+  const selectedIndex = ordered.findIndex((j) => j.title === "Motion Designer");
+  expect(selectedIndex).toBeGreaterThan(0);
+  for (let i = selectedIndex + 1; i < ordered.length; i++) {
+    await drag(0, -120);
+    await expect(current).toHaveText(ordered[i].title);
+  }
+  await drag(0, -120);
+  await expect(current).toHaveText(ordered[ordered.length - 1].title);
+  for (let i = ordered.length - 2; i >= selectedIndex; i--) {
+    await drag(0, 120);
+    await expect(current).toHaveText(ordered[i].title);
+  }
   await drag(125, 115);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await drag(130, 0);

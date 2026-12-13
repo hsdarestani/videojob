@@ -268,12 +268,16 @@ export function meetingProposal(
 }
 export function feedPath(filters: Record<string, string>, offset = 0) {
   const { mode, lat, lon, radius, ...other } = filters;
+  if (mode !== "saved") delete other.folder;
   if (!other.salary?.trim()) {
     delete other.currency;
     delete other.period;
-  } else if (!/^\d+$/.test(other.salary.trim()) ||
-    !["EUR","CHF"].includes(other.currency) ||
-    !["hour","month","year"].includes(other.period)) return null;
+  } else if (
+    !/^\d+$/.test(other.salary.trim()) ||
+    !["EUR", "CHF"].includes(other.currency) ||
+    !["hour", "month", "year"].includes(other.period)
+  )
+    return null;
   const coordinates =
     mode === "nearby" ? { lat, lon, radius: radius || "30" } : {};
   if (
@@ -301,25 +305,108 @@ export function feedPath(filters: Record<string, string>, offset = 0) {
 // requires confirmation before sharing a snapshot outside its visibility.
 export function instantApplication(p: Profile, j: Job) {
   if (
-    p.role !== "candidate" || !p.adult || p.visibility !== "visible" ||
-    p.preferences.instant !== true || !p.city.trim() ||
-    !p.profession.trim() || j.questions.length
-  ) return null;
+    p.role !== "candidate" ||
+    !p.adult ||
+    p.visibility !== "visible" ||
+    p.preferences.instant !== true ||
+    !p.city.trim() ||
+    !p.profession.trim() ||
+    j.questions.length
+  )
+    return null;
   return submission(false, [], [], "", [], []);
 }
 
 export function clipQueue(items: Job[], index: number) {
-  return items.slice(index, index + 2)
+  return items
+    .slice(index, index + 2)
     .map((job, i) => ({ job: job.id, id: job.videos[0], active: i === 0 }))
     .filter((entry) => Boolean(entry.id));
 }
 
 export function appendJobs(items: Job[], rows: Job[], index: number) {
-  const seen = new Set(items.map(j => j.id));
-  const fresh = rows.filter(j => !seen.has(j.id) && seen.add(j.id));
+  const seen = new Set(items.map((j) => j.id));
+  const fresh = rows.filter((j) => !seen.has(j.id) && seen.add(j.id));
   return {
     items: [...items, ...fresh],
     index: fresh.length ? items.length : index,
     more: rows.length === 25 && fresh.length > 0,
+  };
+}
+
+export type Resume = {
+  id: number;
+  title: string;
+  body: string;
+  approved: boolean;
+};
+export type Privacy = {
+  blocked: Pick<Company, "id" | "name">[];
+  daily: boolean;
+  visits: boolean;
+};
+export function resumeAction(action: "approve" | "use" | "delete", cv: Resume) {
+  if (action === "use" && !cv.approved) return null;
+  return { action, id: cv.id, consent: action !== "delete" };
+}
+
+export function linkRequest(
+  email: string,
+  purpose: "verify" | "reset",
+  en: boolean,
+) {
+  if (!/^\S+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || email.trim().length > 150)
+    return null;
+  return { email: email.trim(), purpose, language: en ? "en" : "de" };
+}
+
+export type Invitation = {
+  id: number;
+  job__title: string;
+  job__company__name: string;
+  created: string;
+};
+export type Card = {
+  alias: string;
+  availability: string;
+  requested: boolean;
+  profession: string | null;
+  city: string | null;
+};
+export type Booking = Pick<
+  Message,
+  "id" | "starts" | "ends" | "meeting" | "text"
+> & { application_id: number };
+export type Reminders = {
+  enabled: boolean;
+  due: (Omit<Booking, "text"> & { application__job__title: string })[];
+};
+
+// The list cursor is exclusive. Never fall through to a different candidate
+// if membership changed or the requested application was hidden or removed.
+export async function freshThread(api: Api, id: number) {
+  if (!Number.isSafeInteger(id + 1) || id < 1) throw new RequestFailure(404);
+  const [a] = await api<Application[]>(
+    "applications/?limit=1&before=" + (id + 1),
+  );
+  if (a?.id !== id) throw new RequestFailure(404);
+  const messages = await api<Message[]>("applications/" + id + "/messages/");
+  return { application: a, messages };
+}
+
+export async function calendar(api: Api, enabled?: boolean) {
+  const reminders = await api<Reminders>(
+    "hiring/reminders/",
+    enabled === undefined ? undefined : { enabled },
+    enabled === undefined ? "GET" : "PATCH",
+  );
+  const bookings = await api<Booking[]>("calendar/");
+  const accepted = new Set(bookings.map((b) => b.id));
+  return {
+    bookings,
+    due: reminders.enabled
+      ? reminders.due.filter((d) => accepted.has(d.id))
+      : [],
+    enabled: reminders.enabled,
   };
 }

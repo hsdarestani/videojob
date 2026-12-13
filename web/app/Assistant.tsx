@@ -5,6 +5,7 @@ import { api, Company, Job, Profile } from "./api";
 
 type Options = {
   enabled: boolean;
+  premium_variants_left?: number | null;
   providers: string[];
   purposes: string[];
   policy: string;
@@ -189,6 +190,9 @@ function Editor({ en, me, jobs, companies }: Props) {
                   ))}
               </select>
             </label>
+            {purpose === "variant" && config.premium_variants_left != null && (
+              <p>{t("Premium-Varianten heute verfügbar", "Premium variants available today")} · {config.premium_variants_left}</p>
+            )}
             {purpose === "application" && (
               <form
                 onSubmit={(e) => {
@@ -250,6 +254,8 @@ function Editor({ en, me, jobs, companies }: Props) {
                       ?.map((f) => names[f.field] + " · " + f.quote)
                       .join("\n") ||
                     "";
+                  if (purpose === "variant" && config.premium_variants_left != null)
+                    configure({...config, premium_variants_left: Math.max(0, config.premium_variants_left - 1)});
                   setDraft(result);
                   init(value);
                   revise(value);
@@ -364,6 +370,7 @@ function Editor({ en, me, jobs, companies }: Props) {
                   busy ||
                   !consent ||
                   (staff ? !vacancy : !excerpt.trim()) ||
+                  (purpose === "variant" && config.premium_variants_left === 0) ||
                   (purpose === "application" && !config.applications_per_day)
                 }
               >

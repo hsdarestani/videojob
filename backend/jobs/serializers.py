@@ -82,6 +82,12 @@ class Candidate(s.ModelSerializer):
 
 
 class Organization(s.ModelSerializer):
+    premium = s.SerializerMethodField()
+
+    def get_premium(self, obj) -> bool:
+        from .billing_models import premium
+        return obj.approved and obj.sandbox is None and premium(company=obj)
+
     locations = s.ListField(
         child=s.CharField(max_length=100), max_length=50, required=False
     )
@@ -91,7 +97,7 @@ class Organization(s.ModelSerializer):
 
     class Meta:
         model = Company
-        fields = "id name logo description approved locations benefits".split()
+        fields = "id name logo description approved locations benefits premium".split()
         read_only_fields = ["approved", "logo"]
 
 

@@ -64,3 +64,11 @@ class PostingUse(Record):
     company = m.ForeignKey(Company, m.CASCADE)
     job = m.OneToOneField("jobs.Job", m.SET_NULL, null=True)
     source = m.CharField(max_length=20)
+
+
+def premium(**scope):
+    from django.utils.timezone import now
+    from .billing_gateway import enabled
+    return enabled() and Subscription.objects.filter(
+        **scope, ended=False, provider_ref__isnull=False, paid_until__gt=now()
+    ).exists()
