@@ -42,6 +42,7 @@ urlpatterns = (
         path("api/jobs/<int:pk>/candidates/", rec.candidates),
         path("api/jobs/<int:pk>/shifts/", rec.shifts),
         path("api/shifts/<int:pk>/reserve/", rec.reserve),
+        path("api/shifts/<int:pk>/requests/", rec.shift_requests),
         path("api/requests/", rec.requests),
         path("api/requests/<int:pk>/accept/", rec.accept),
         path("api/companies/<int:pk>/templates/", rec.templates),

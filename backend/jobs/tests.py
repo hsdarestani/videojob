@@ -558,6 +558,27 @@ class Workflows(TestCase):
             self.out.post(url, {"consent": True}, format="json").status_code, 201
         )
 
+    def test_reviewed_shift_capacity_and_scope(self):
+        path = self.base + "shifts/"
+        slot = self.e.post(path, {"starts":now()+timedelta(days=2),
+            "ends":now()+timedelta(days=2,hours=2),"capacity":1,"direct":False}, format="json").data["id"]
+        reserve = f"/api/shifts/{slot}/reserve/"
+        requests = f"/api/shifts/{slot}/requests/"
+        self.submit()
+        Profile.objects.filter(user=self.users[2]).update(role="candidate")
+        Application.objects.create(job=self.j,candidate=self.users[2],anonymous=False,snapshot={})
+        for client in (self.c,self.out):
+            self.assertEqual(client.post(reserve,{"consent":True},format="json").status_code,201)
+        rows=self.e.get(requests).data
+        self.assertEqual(len(rows),2)
+        self.assertEqual(self.c.get(requests).status_code,403)
+        self.assertEqual(self.e.post(requests,{"reservation":rows[0]["id"],"action":"confirm","consent":True},format="json").status_code,200)
+        self.assertEqual(self.e.post(requests,{"reservation":rows[1]["id"],"action":"confirm","consent":True},format="json").status_code,409)
+        self.assertTrue(self.c.get(path).data[0]["confirmed"])
+        self.assertEqual(self.c.get(path).data[0]["occupied"],1)
+        self.c.delete(reserve)
+        self.assertEqual(self.e.post(requests,{"reservation":rows[1]["id"],"action":"confirm","consent":True},format="json").status_code,200)
+
     def test_templates(self):
         path = f"/api/companies/{self.org.pk}/templates/"
         self.assertEqual(

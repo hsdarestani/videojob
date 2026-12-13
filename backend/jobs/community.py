@@ -242,10 +242,13 @@ def network(r):
 def provider_allowed(url):
     if not url or "\\" in url or any(ord(c) < 33 for c in url):
         return False
-    parts = urlsplit(url)
-    hosts = os.environ.get("VJ_COURSE_HOSTS", "").lower().split(",")
-    return bool(parts.netloc and parts.scheme == "https"
-                and parts.netloc.lower() == parts.hostname and parts.hostname in hosts)
+    try:
+        parts = urlsplit(url)
+        hosts = os.environ.get("VJ_COURSE_HOSTS", "").lower().split(",")
+        return bool(parts.netloc and parts.scheme == "https"
+                    and parts.netloc.lower() == parts.hostname and parts.hostname in hosts)
+    except ValueError:
+        return False
 
 
 class EventForm(s.ModelSerializer):
@@ -369,7 +372,7 @@ def room(r, pk):
     if event.fair_id and cmd != "close":
         require(event.fair.published and event.fair.company in visible(p))
         if not host:
-            require(Attendance.objects.filter(event=event.fair, candidate=p, banned=False).exists())
+            require(event.fair.ends > now() and Attendance.objects.filter(event=event.fair, candidate=p, banned=False).exists())
     if cmd == "register" and not host:
         require(d.get("consent") is True)
         if not seat and seats.filter(banned=False).count() >= event.capacity:

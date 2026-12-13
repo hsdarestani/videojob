@@ -170,9 +170,17 @@ def shifts(r, pk):
     p = r.user.profile
     j = one(available(p), pk=pk)
     if r.method == "GET":
-        return Response(ShiftForm(j.shift_set.filter(starts__gt=now()), many=True).data)
+        rows = list(j.shift_set.filter(starts__gt=now()).order_by("starts", "pk")[:100])
+        own = {v.shift_id: v.confirmed for v in Reservation.objects.filter(
+            shift__in=rows, candidate=r.user)}
+        from django.db.models import Count
+        counts = dict(Reservation.objects.filter(shift__in=rows, confirmed=True)
+                      .values("shift_id").annotate(n=Count("pk")).values_list("shift_id", "n"))
+        return Response([{**ShiftForm(slot).data, "reserved": slot.pk in own,
+                          "confirmed": own.get(slot.pk, False),
+                          "occupied": counts.get(slot.pk, 0)} for slot in rows])
     require(
-        p.role == "employer" and j.company.membership_set.filter(user=r.user).exists()
+        p.adult and p.role == "employer" and j.company.membership_set.filter(user=r.user).exists()
     )
     obj = valid(ShiftForm, r).save(job=j)
     audit(r.user, "shift.create", obj.pk)
@@ -213,7 +221,7 @@ def reserve(r, pk):
             return Response({"detail": "Overlap"}, 409)
     else:
         require(
-            Application.objects.filter(candidate=r.user, job=slot.job)
+            Application.objects.filter(candidate=r.user, job=slot.job, anonymous=False)
             .exclude(status__in=["rejected", "withdrawn", "closed"])
             .exists()
         )
@@ -222,6 +230,58 @@ def reserve(r, pk):
     )
     audit(r.user, "shift.reserve", pk)
     return Response({"confirmed": obj.confirmed}, 201)
+
+
+class ShiftDecision(s.Serializer):
+    reservation = s.IntegerField(min_value=1)
+    action = s.ChoiceField(choices=["confirm", "decline"])
+    consent = s.BooleanField()
+
+
+@extend_schema(request=ShiftDecision, responses=dict)
+@api_view(["GET", "POST"])
+@transaction.atomic
+def shift_requests(r, pk):
+    p = role(r.user, "employer")
+    require(p.adult)
+    scope = Shift.objects.filter(job__in=available(p), job__company__membership__user=r.user,
+                                 starts__gt=now())
+    slot = one(scope, pk=pk)
+    def eligible(query):
+        return query.filter(candidate__is_active=True, candidate__profile__adult=True,
+                            candidate__profile__sandbox=p.sandbox).exclude(
+                                candidate__profile__blocked=slot.job.company)
+    if r.method == "POST":
+        data = valid(ShiftDecision, r).validated_data
+        require(r.data.get("consent") is True)
+        row = one(eligible(slot.reservation_set), pk=data["reservation"])
+        one(Profile.objects.select_for_update(), user_id=row.candidate_id, adult=True)
+        slot = one(scope.select_for_update(of=("self",)), pk=pk)
+        from .models import Membership
+        one(Membership, user=r.user, company=slot.job.company)
+        row = one(eligible(slot.reservation_set).select_for_update(of=("self",)), pk=row.pk)
+        if data["action"] == "decline":
+            require(not row.confirmed)
+            row.delete()
+        elif not row.confirmed:
+            require(not slot.direct and Application.objects.filter(candidate=row.candidate,
+                job=slot.job, anonymous=False).exclude(status__in=["rejected","withdrawn","closed"]).exists())
+            if slot.reservation_set.filter(confirmed=True).count() >= slot.capacity:
+                return Response({"detail": "Full"}, 409)
+            from .hiring import interview_overlap
+            if interview_overlap(row.candidate_id, slot.starts, slot.ends).exists() or Reservation.objects.filter(
+                candidate=row.candidate, confirmed=True, shift__starts__lt=slot.ends,
+                shift__ends__gt=slot.starts).exists():
+                return Response({"detail":"Overlap"}, 409)
+            row.confirmed = True
+            row.save(update_fields=["confirmed"])
+        audit(r.user, "shift." + data["action"], pk)
+    rows = list(eligible(slot.reservation_set).order_by("pk")[:500])
+    from .hiring import private
+    return private([{"id": row.pk, "confirmed": row.confirmed,
+                     "application": Application.objects.filter(candidate=row.candidate, job=slot.job,
+                         anonymous=False).exclude(status__in=["rejected","withdrawn","closed"]).values_list("pk",flat=True).first()}
+                    for row in rows])
 
 
 class TemplateForm(s.ModelSerializer):

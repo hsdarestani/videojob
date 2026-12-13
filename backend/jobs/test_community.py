@@ -217,7 +217,7 @@ class Journeys(TestCase):
         Programme.objects.filter(pk=fair).update(published=False)
         self.assertEqual(self.c.get("/api/programmes/").data, [])
         with patch.dict("os.environ", VJ_COURSE_HOSTS="learn.example.com"):
-            for bad in ["http://learn.example.com", "https://learn.example.com@evil.com"]:
+            for bad in ["http://learn.example.com", "https://learn.example.com@evil.com", "https://learn.example.com:444/course"]:
                 self.post(self.e, "programmes", 400, kind="course", provider=bad, **d)
             self.post(self.e, "programmes", 201, kind="course",
                       provider="https://learn.example.com/course", **d)
