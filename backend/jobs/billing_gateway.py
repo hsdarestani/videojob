@@ -21,15 +21,15 @@ def enabled():
 
 
 class StripeTest:
-    def checkout(self, *, account, approved_price_id, idempotency_key, posting=False):
+    def checkout(self, *, account, approved_price_id, idempotency_key, posting=False, boost=False):
         if not enabled():
             raise ValueError()
         origin = environ["VJ_CHECKOUT_ORIGIN"]
         body = urlencode({
-            "mode": "payment" if posting else "subscription",
+            "mode": "payment" if posting or boost else "subscription",
             "success_url": origin + "/",
             "cancel_url": origin + "/",
-            ("metadata[posting]" if posting else "subscription_data[metadata][videojob]"): account,
+            ("metadata[boost]" if boost else "metadata[posting]" if posting else "subscription_data[metadata][videojob]"): account,
             "line_items[0][price]": approved_price_id,
             "line_items[0][quantity]": 1,
             "allow_promotion_codes": "true" if environ.get("VJ_PROMO_TEST") == "1" else "false",
@@ -38,7 +38,7 @@ class StripeTest:
         url = result["url"]
         if result["livemode"] is not False or not url.startswith("https://checkout.stripe.com/"):
             raise ValueError()
-        return url
+        return (result["id"], url) if boost else url
 
     def request(self, method, path, body=None, key=None):
         if not enabled():

@@ -1,4 +1,5 @@
 "use client";
+import { Production } from "./Production";
 import { Federation } from "./Federation";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
@@ -29,6 +30,7 @@ import { Inbox, localInstant } from "./inbox";
 import { Vacancies, CompanyEditor } from "./employer";
 import { Mailbox } from "./mailbox";
 import { Assistant } from "./Assistant";
+import { Studio } from "./Studio";
 import { Account } from "./Account";
 import { Community } from "./Community";
 import { Billing } from "./Billing";
@@ -70,6 +72,7 @@ export default function Home() {
     [folders, setFolders] = useState<string[]>([]),
     [clipIndex, chooseClip] = useState(0);
   const [started, ready] = useState(false);
+  const [storyboard, setStoryboard] = useState("");
   const loadKey = JSON.stringify([
     mode,
     query,
@@ -119,7 +122,7 @@ export default function Home() {
     const reset = lastKey.current !== loadKey;
     if (reset) setLoading(true);
     try {
-      const rows = await api<Job[]>("jobs/?mode=" + mode + "&" + query);
+      const rows = await api<Job[]>("jobs/?mode=" + mode + "&sponsor_labels=1&" + query);
       if (request !== revision.current) return;
       const pos = rows.findIndex((j) => j.id === selection.current);
       const target = reset
@@ -654,6 +657,7 @@ export default function Home() {
                 >
                   {job.videos.length ? (
                     <Clip
+                      job={job.id}
                       id={job.videos[clipIndex] || job.videos[0]}
                       next={jobs[index + 1]?.videos[0]}
                       en={en}
@@ -740,6 +744,7 @@ export default function Home() {
                         aria-expanded={details}
                         onClick={() => show(!details)}
                       >
+                        {job.sponsored && t("Anzeige · ", "Sponsored · ")}
                         {job.title}
                       </button>
                     </h2>
@@ -1088,7 +1093,7 @@ export default function Home() {
                   }}
                 >
                   <span>
-                    <strong>{j.title}</strong>
+                    <strong>{j.sponsored && t("Anzeige · ", "Sponsored · ")}{j.title}</strong>
                     <br />
                     {j.organization.name} · {j.city} · {kinds[j.employment]}
                   </span>
@@ -1104,7 +1109,13 @@ export default function Home() {
                   ? t("Organisation", "Organization")
                   : t("Mein Profil", "My profile")}
               </h1>
-              <Assistant me={me} en={en} jobs={jobs} companies={companies} />
+              <Assistant
+                onStoryboard={!sandbox && employer ? setStoryboard : undefined}
+                me={me}
+                en={en}
+                jobs={jobs}
+                companies={companies}
+              />
               <Account
                 key={"account:" + me.email + me.role}
                 me={me}
@@ -1113,6 +1124,7 @@ export default function Home() {
                 sandbox={sandbox}
                 refresh={refresh}
               />
+              {employer && companies.map(c => <Production key={"production:" + c.id} company={c} en={en} />)}
               <Billing
                 key={me.email + me.role}
                 en={en}
@@ -1161,6 +1173,9 @@ export default function Home() {
                   </form>
                   {upload("logo")}
                   {upload("job")}
+                  {!sandbox && (
+                    <Studio en={en} files={files} storyboard={storyboard} />
+                  )}
                 </>
               ) : (
                 <>

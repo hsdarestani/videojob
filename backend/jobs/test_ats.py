@@ -134,3 +134,59 @@ class TeamTests(TestCase):
             self.assertEqual(self.e.post(url, {"action": "connect"}).status_code, 403)
             self.assertFalse(self.e.get(path).data["available"])
             self.assertEqual(self.e.post(path, {"confirm": True}).status_code, 403)
+
+    def test_scoped_template_send(self):
+        from .models import Audit, Company, Template
+
+        org = Company.objects.create(approved=True)
+        Membership.objects.create(company=org, user=self.owner)
+        outside = Template.objects.create(company=org, title="Private", text="Other")
+        path = self.api() + "messages/"
+        body = {"kind": "chat", "text": "Edited", "template_id": outside.pk}
+        self.assertEqual(self.e.post(path, body).status_code, 404)
+        item = Template.objects.create(company=self.org, title="General", text="Hello")
+        body.update(template_id=item.pk)
+        self.assertEqual(self.c.post(path, body).status_code, 403)
+        self.assertEqual(self.e.post(path, body).status_code, 201)
+        self.assertEqual([x["text"] for x in self.c.get(path).data], ["Edited"])
+        self.assertEqual(Audit.objects.get(action="ats.template.used").reference, str(item.pk))
+        Membership.objects.filter(user=self.owner, company=self.org).delete()
+        self.assertEqual(self.e.post(path, body).status_code, 404)
+
+    def test_decision_receipts(self):
+        from .models import Profile
+
+        self.app.delete()
+        Profile.objects.filter(role="candidate").update(profession="Design", city="Köln")
+        path = f"/api/jobs/{self.job.pk}/apply/"
+        apply = lambda: self.c.post(path, {"consent": True}, format="json")
+        result = apply()
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(apply().status_code, 409)
+        target = f"/api/applications/{result.data['id']}/rejected/"
+        self.assertEqual(self.e.post(target).status_code, 200)
+        self.assertEqual(self.e.post(target).status_code, 403)
+        self.assertEqual(
+            [x["status"] for x in self.c.get("/api/notifications/").data],
+            ["rejected", "submitted"],
+        )
+
+    def test_video_analytics(self):
+        path = f"/api/jobs/{self.job.pk}/play/"
+        report = f"/api/companies/{self.org.pk}/analytics/"
+        video = Asset.objects.create(owner=self.owner, kind="job", state="ready", approved=True)
+        body = {"video": str(video.pk)}
+        self.assertEqual(self.c.post(path, body).status_code, 404)
+        self.job.videos.add(video)
+        self.assertEqual(self.e.post(path, body).status_code, 403)
+        self.assertEqual(self.c.post(path, body).status_code, 204)
+        self.assertEqual(self.c.post(path, body).status_code, 204)
+        self.c.post(f"/api/jobs/{self.job.pk}/view/")
+        self.application("second")
+        row = self.e.get(report).data[0]
+        self.assertEqual((row["unique_views"], row["video_viewers"], row["applications"]), (1, 1, 2))
+        video.approved = False
+        video.save()
+        self.assertEqual(self.c.post(path, body).status_code, 404)
+        self.c.post("/api/reset/", {"consent": True}, format="json")
+        self.assertEqual(self.e.get(report).data[0]["video_viewers"], 0)

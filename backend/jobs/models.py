@@ -57,6 +57,7 @@ class Membership(Record):
 
 
 class Asset(Record):
+    recipe = m.JSONField(null=True, editable=False)
     id = m.UUIDField(primary_key=True, default=uuid4, editable=False)
     owner = m.ForeignKey(User, m.CASCADE)
     kind = m.CharField(max_length=20)
@@ -232,3 +233,15 @@ class IdentityCheck(Record):
     state = m.CharField(max_length=12, default="pending")
     updated = m.DateTimeField(auto_now=True)
 from .ats_models import SandboxCandidate, SandboxConnection, SandboxSubmission  # noqa: E402,F401
+
+
+class ProductionRequest(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    owner = m.ForeignKey(User, m.CASCADE)
+    brief = m.CharField(max_length=1000)
+    quote = m.CharField(max_length=1000, blank=True)
+    quoted = m.DateTimeField(null=True)
+    accepted = m.DateTimeField(null=True)
+    cancelled = m.DateTimeField(null=True)
+    delivered = m.DateTimeField(null=True)
+    video = m.OneToOneField(Asset, m.SET_NULL, null=True)

@@ -113,6 +113,7 @@ def apply_event(event):
     if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         obj = event["data"]["object"]
         if obj.get("payment_status") == "paid":
+            boosts.settle(obj)
             paid_posting(obj)
         return
     if kind not in ("customer.subscription.deleted", "invoice.paid"):
@@ -171,9 +172,11 @@ def webhook(r):
     return Response(status=204)
 
 
+from . import boosts
 from .entitlements import plan, buy_posting, paid_posting
 
 urlpatterns = [
+    path("api/boosts/", boosts.checkout),
     path("api/plan/buy/", buy_posting),
     path("api/plan/", plan),
     path("api/billing/", billing),

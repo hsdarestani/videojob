@@ -233,6 +233,9 @@ def feed(p, params, *, digest_day=None):
         order = ["-score", rotation]
         limit = 3
     rows = list(q.order_by(*order, "-publish", "-id")[offset : offset + limit])
+    if mode == "for-you" and digest_day is None and params.get("sponsor_labels") == "1":
+        from .boosts import promote
+        promote(rows, p, offset)
     active = {
         (j, k): folder
         for j, k, folder in signals.filter(job__in=rows).values_list(
@@ -242,6 +245,7 @@ def feed(p, params, *, digest_day=None):
     return [
         {
             **Vacancy(j).data,
+            "sponsored": getattr(j, "sponsored", False),
             "liked": (j.pk, "like") in active,
             "saved": (j.pk, "save") in active,
             "folder": active.get((j.pk, "save"), ""),

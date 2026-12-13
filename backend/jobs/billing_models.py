@@ -72,3 +72,13 @@ def premium(**scope):
     return enabled() and Subscription.objects.filter(
         **scope, ended=False, provider_ref__isnull=False, paid_until__gt=now()
     ).exists()
+class VideoBoost(Record):
+    id = m.UUIDField(primary_key=True, default=uuid4, editable=False)
+    job = m.ForeignKey("jobs.Job", m.CASCADE)
+    company = m.ForeignKey(Company, m.CASCADE)
+    price = m.CharField(max_length=128)
+    hours = m.PositiveIntegerField()
+    session = m.CharField(max_length=128, unique=True, null=True)
+    payment = m.CharField(max_length=128, unique=True, null=True)
+    expires = m.DateTimeField(null=True)
+    paused = m.BooleanField(default=False)

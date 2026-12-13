@@ -192,3 +192,4 @@ SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"].update(
 
 # Local synthetic provider only. Never accept test proofs on the shared sandbox.
 IDENTITY_FIXTURE_KEY = env.get("VJ_IDENTITY_FIXTURE_KEY", "")
+PRODUCTION_FIXTURE = env.get("VJ_PRODUCTION_FIXTURE") == "1"

@@ -1,3 +1,4 @@
+from jobs import production
 from jobs import federation
 from jobs import ats_bridge
 from jobs import ats
@@ -23,6 +24,7 @@ urlpatterns = (
         path("api/companies/<int:pk>/ats/", ats_bridge.connector),
         path("api/applications/<int:pk>/collaboration/", ats.collaboration),
         path("api/jobs/<int:pk>/costs/", ats.costs),
+        path("api/production/<int:pk>/", production.requests),
         path("api/privacy/", accounts.privacy),
         path("api/cvs/", accounts.cvs),
         path("api/team/", accounts.team),

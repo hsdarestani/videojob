@@ -253,6 +253,14 @@ def jobs(r):
 def interact(r, pk, action):
     p = role(r.user, "candidate")
     job = one(available(p), pk=pk)
+    if action == "play":
+        from .ats_bridge import sandbox
+
+        require(sandbox(p))
+        video = serializers.UUIDField().run_validation(r.data.get("video"))
+        one(job.videos, pk=video, kind="job", approved=True, state="ready")
+        Signal.objects.get_or_create(profile=p, job=job, kind="play")
+        return Response(status=204)
     if action == "save":
         folder = r.data.get("folder", "")
         if not isinstance(folder, str) or len(folder.strip()) > 60:
@@ -518,6 +526,18 @@ def conversation(r, pk):
         return Response(Discussion(entry).data)
     form = valid(Discussion, r)
     kind = form.validated_data["kind"]
+    if "template_id" in r.data:
+        from .ats import grant
+
+        require(not candidate and kind == "chat" and r.user.profile.adult)
+        require(r.user.profile.sandbox == a.job.company.sandbox == a.candidate.profile.sandbox)
+        require(a.candidate.is_active and a.candidate.profile.adult)
+        grant(r.user, a.job.company)
+        key = serializers.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(
+            r.data["template_id"]
+        )
+        template = one(a.job.company.template_set.select_for_update(), pk=key)
+        audit(r.user, "ats.template.used", template.pk)
     require(kind != "note" or not candidate)
     require(not a.anonymous or kind == "note")
     if kind == "interview":

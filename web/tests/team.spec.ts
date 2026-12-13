@@ -85,4 +85,14 @@ test("recruiter saves spend, reviews privately and reuses a template", async ({
   await expect(card.getByText("Gesendet", { exact: true })).toBeVisible();
   const inbox = await request.get("/api/applications/" + id + "/messages/");
   expect(await inbox.json()).toMatchObject([{ text: "Thanks for applying" }]);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await card.getByRole("button", { name: "Abgelehnt" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await card.getByRole("button", { name: "Abgelehnt" }).click();
+  await expect(card.getByText(/Kern Studio \/ Abgelehnt/)).toBeVisible();
+  const events = await (await request.get("/api/notifications/")).json();
+  expect(events.map((e: { status: string }) => e.status)).toEqual([
+    "rejected",
+    "submitted",
+  ]);
 });

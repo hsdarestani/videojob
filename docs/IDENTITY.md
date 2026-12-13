@@ -9,3 +9,5 @@ F-024 remains the enrollment prerequisite. F-025 and F-036 are synthetic exercis
 `VJ_LOCAL=1 python manage.py test jobs.test_federation` passed three SQLite tests for both providers, session binding, replay, conflicting users, password checks, unlink, consent, anonymous cards, review, revocation, CSRF and environment gates. Web TypeScript passed. No provider or device acceptance.
 
 Real account enrollment with Apple or Google still requires the live authorization code exchange, registered redirect URLs, client credentials, issuer key validation, approved consent, recovery and account lifecycle handling. Real identity processing requires an approved verification provider, evidence and retention policy, authenticated results and revocation. Never enable the test issuer to substitute for these.
+
+Chromium mobile viewport passed web/tests/federation.spec.ts locally with synthetic Apple link, signed session login, withdrawal and unlink. Run with NEXT_PUBLIC_IDENTITY_FIXTURE=1, VJ_LOCAL=1 and the same ephemeral VJ_IDENTITY_FIXTURE_KEY in the local backend and Playwright runner. The runner needs the backend virtual environment on PATH.

@@ -30,12 +30,33 @@ class Entry(Receipt):
 
 
 class Toggle(s.Serializer):
+    video = s.UUIDField(required=False)
     enabled = s.BooleanField(default=True)
     folder = s.CharField(required=False)
     reason = s.CharField(required=False)
 
 
+class EditRecipe(s.Serializer):
+    source = s.ChoiceField(choices=["clip", "still"])
+    template = s.ChoiceField(choices=["plain", "night", "sun"])
+    caption = s.RegexField(r"^[^\x00-\x1f\x7f]+$", allow_blank=True, max_length=23)
+    start = s.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=179)
+    end = s.DecimalField(max_digits=5, decimal_places=2, min_value=1, max_value=180)
+    licensed = s.BooleanField()
+    reviewed = s.BooleanField()
+
+    def validate(self, data):
+        if not (data["licensed"] and data["reviewed"]) or data["end"] - data["start"] < 1:
+            raise s.ValidationError("Review and license at least one second")
+        if data["source"] == "still" and (data["start"] or data["end"] > 15 or not data["caption"]):
+            raise s.ValidationError("Still cards require text and 1–15 seconds")
+        for key in ["start", "end"]:
+            data[key] = float(data[key])
+        return data
+
+
 class Upload(s.Serializer):
+    recipe = s.JSONField(required=False)
     kind = s.ChoiceField(choices=["job", "intro", "cv", "certificate", "logo", "photo"])
     file = s.FileField()
 

@@ -282,3 +282,23 @@ test("calendar suppresses cancelled and disabled reminders even if delivery race
   assert.deepEqual((await calendar(api)).due, [{ id: 1 }]);
   assert.deepEqual((await calendar(api, false)).due, []);
 });
+import { chooseAsset } from "./core.ts";
+test("profile photo is optional, replaceable, approved and never sent anonymously", () => {
+  const assets = ["a", "b", "c"].map((id) => ({
+    id,
+    kind: "photo",
+    state: "ready",
+    approved: id !== "c",
+  }));
+  assert.deepEqual(chooseAsset(["cv", "a"], assets[1], assets), ["cv", "b"]);
+  assert.deepEqual(chooseAsset(["a"], assets[0], assets), []);
+  assert.equal(submission(false, [], [], "", ["a", "b"], assets), null);
+  assert.equal(submission(false, [], [], "", ["c"], assets), null);
+  assert.deepEqual(submission(false, [], [], "", ["a"], assets).documents, [
+    "a",
+  ]);
+  assert.equal(
+    submission(true, [], [], "", ["a"], assets).documents,
+    undefined,
+  );
+});

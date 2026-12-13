@@ -14,3 +14,9 @@ These are development checks. Device, deployed browser and release acceptance re
 F-005 now has a local Bayesian model for adult candidates who explicitly opt in under Privacy and sessions. The candidate's own eligible industry likes and skips update a symmetric prior for up to 30 days after each interaction. Revocation removes the ranking adjustment and a new grant starts fresh. This development weight is provisional. No external model, CV text, contact data or protected traits enter the estimator. This is partial. Watch duration, complete 18-signal evaluation, product weights and wider fairness acceptance remain open.
 
 Nine local SQLite tests passed across jobs.test_discovery and Workflows.test_filters / test_signals, including test_industry_learning_opt_in_reset_and_identity_invariance. TypeScript passed. F-002 browser coverage extends discover.spec.ts through the final card and back, pending integrated execution.
+
+## Sponsored video checks
+
+F-118 / F-125 development only. With the local Stripe test gate enabled, the operator must set VJ_BOOST_PRICE to a test price identifier, VJ_BOOST_HOURS and VJ_SPONSOR_INTERVAL to enable owner checkout. The signed paid event must match the provider session bound to the order. Staff can pause campaigns in Operations. The web client opts into sponsorship labels. For You only moves a relevant approved video up within its existing organic window, once per interval, without duplicating listings. A desired occupation and either matching city or remote work are required. No activation on shared staging or live, no inferred commercial terms.
+
+Seven tests passed across jobs.test_boosts and jobs.test_billing including test_paid_label_relevance_and_spacing with simulated checkout and signed fixture events. Web TypeScript passed. External provider and integrated device acceptance pending.

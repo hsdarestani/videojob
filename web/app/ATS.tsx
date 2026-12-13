@@ -127,6 +127,7 @@ function Templates({
   const t = (de: string, eng: string) => (en ? eng : de);
   const path = "companies/" + application.company_id + "/templates/";
   const [rows, set] = useState<Template[]>([]);
+  const [selected, select] = useState<number>();
   const [title, name] = useState("");
   const [text, edit] = useState("");
   const [status, report] = useState("");
@@ -146,12 +147,15 @@ function Templates({
         const item = await api<Template>(path, { title, text });
         set([...rows, item]);
         name("");
+        select(undefined);
       } else {
         await api("applications/" + application.id + "/messages/", {
           kind: "chat",
+          template_id: selected,
           text,
         });
         edit("");
+        select(undefined);
       }
       report(save ? "saved" : "sent");
     } catch {
@@ -167,8 +171,9 @@ function Templates({
         <label>
           {t("Vorlage auswählen", "Choose a template")}
           <select
-            value=""
+            value={selected ?? ""}
             onChange={(e) => {
+              select(Number(e.target.value));
               edit(
                 rows.find((row) => row.id === Number(e.target.value))?.text ||
                   "",

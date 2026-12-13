@@ -29,13 +29,19 @@ type Draft = {
   fields?: { field: string; quote: string; start: number }[];
   reasons?: string[];
 };
-type Props = { en: boolean; me: Profile; jobs: Job[]; companies: Company[] };
+type Props = {
+  onStoryboard?: (text: string) => void;
+  en: boolean;
+  me: Profile;
+  jobs: Job[];
+  companies: Company[];
+};
 
 export function Assistant(props: Props) {
   return <Editor key={props.me.email + props.me.role} {...props} />;
 }
 
-function Editor({ en, me, jobs, companies }: Props) {
+function Editor({ en, me, jobs, companies, onStoryboard }: Props) {
   const t = (de: string, english: string) => (en ? english : de);
   const employer = me.role === "employer";
   const labels: Record<string, string> = {
@@ -421,6 +427,21 @@ function Editor({ en, me, jobs, companies }: Props) {
                     "Copy the reviewed text. Nothing is imported automatically.",
                   )}
                 </p>
+                {purpose === "storyboard" && onStoryboard && (
+                  <button
+                    onClick={() => {
+                      onStoryboard(text);
+                      tell(
+                        t(
+                          "Im Videostudio verfügbar",
+                          "Available in video studio",
+                        ),
+                      );
+                    }}
+                  >
+                    {t("An Videostudio übergeben", "Send to video studio")}
+                  </button>
+                )}
                 {["cv", "variant", "parse"].includes(purpose) && !saved && (
                   <form
                     onSubmit={(e) => {

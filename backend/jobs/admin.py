@@ -79,3 +79,4 @@ class IdentityReview(admin.ModelAdmin):
     @admin.action(permissions=["change"], description="Revoke synthetic badges")
     def revoke(self, request, queryset):
         self.decide(request, queryset, "revoked")
+from . import production

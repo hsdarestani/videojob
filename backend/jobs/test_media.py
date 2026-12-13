@@ -158,6 +158,41 @@ class MediaAccess(TestCase):
         self.assertEqual(self.candidate.post(f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)}).status_code, 204)
         self.assertEqual(self.employer.get(url).status_code, 403)
 
+    def test_edited_video_exports(self):
+        import json
+        from .tasks import process, run
+        for source in ("still", "clip"):
+            src = self.root / ("src.png" if source == "still" else "src.mp4")
+            run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=128x192:rate=24",
+                "-threads", "1", "-frames:v", "1" if source == "still" else "48", str(src))
+            payload = src.read_bytes()
+            recipe = dict(source=source, template="sun", caption="%{pts} Office",
+                          start=0 if source == "still" else 1, end=1 if source == "still" else 2,
+                          licensed=True, reviewed=False)
+            def submit():
+                return self.employer.post("/api/assets/", {
+                    "kind": "job", "file": SimpleUploadedFile("source", payload), "recipe": json.dumps(recipe)
+                })
+            self.assertEqual(submit().status_code, 400)
+            recipe["reviewed"] = True
+            with patch("jobs.media.enqueue", side_effect=process), patch("jobs.tasks.scan"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    result = submit()
+            self.assertEqual(result.status_code, 202, result.data)
+            asset = Asset.objects.get(pk=result.data["id"])
+            self.assertEqual(asset.state, "ready", source)
+            self.assertFalse(asset.approved)
+            self.assertEqual(asset.duration, 1)
+            self.assertEqual(asset.file.read(), payload)
+            base = f"/api/assets/{asset.pk}/"
+            self.assertEqual(self.employer.get(base + "index.m3u8").status_code, 200)
+            self.assertEqual(self.candidate.get(base + "index.m3u8").status_code, 403)
+            # Verify rendered accent pixels in the actual 360p video, not just metadata.
+            segment = self.root / "hls" / str(asset.pk) / "3600.ts"
+            pixel = run("ffmpeg", "-v", "error", "-i", str(segment), "-vf", "crop=2:2:10:90",
+                        "-frames:v", "1", "-threads", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+            self.assertGreater(pixel[0], pixel[2] + 70)
+
     def test_owner_logo(self):
         logo = self.image_upload(self.employer, "logo")
         url = f"/api/assets/{logo.pk}/image.jpg"

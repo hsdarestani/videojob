@@ -18,6 +18,7 @@ export type Company = {
   locations: string[];
   benefits: string[];
   owner: boolean;
+  logo?: string | null;
   description: string;
   approved: boolean;
 };
@@ -67,6 +68,7 @@ export type Application = {
   };
   message: string;
   documents: string[];
+  photo?: string | null;
   history: { status: string; at: string }[];
 };
 export type Message = {
@@ -207,7 +209,7 @@ export function safeDocuments(assets: Asset[]) {
     (a) =>
       a.state === "ready" &&
       a.approved &&
-      ["cv", "certificate"].includes(a.kind),
+      ["cv", "certificate", "photo"].includes(a.kind),
   );
 }
 export function submission(
@@ -225,6 +227,8 @@ export function submission(
   const files = new Set(safeDocuments(assets).map((a) => a.id));
   if (
     documents.some((id) => !files.has(id)) ||
+    assets.filter((a) => a.kind === "photo" && documents.includes(a.id))
+      .length > 1 ||
     documents.length > 10 ||
     new Set(documents).size !== documents.length ||
     questions.length !== answers.length ||
@@ -343,6 +347,8 @@ export type Resume = {
 export type Privacy = {
   blocked: Pick<Company, "id" | "name">[];
   daily: boolean;
+  deadlines: boolean;
+  learning: boolean;
   visits: boolean;
 };
 export function resumeAction(action: "approve" | "use" | "delete", cv: Resume) {
@@ -409,4 +415,20 @@ export async function calendar(api: Api, enabled?: boolean) {
       : [],
     enabled: reminders.enabled,
   };
+}
+
+export type Updates = {
+  visits: { company__name: string; day: string }[];
+  deadlines: { id: number; title: string; expires: string }[];
+  daily: { id: number; title: string; city: string }[];
+};
+export function chooseAsset(current: string[], asset: Asset, all: Asset[]) {
+  const photos = new Set(
+    all.filter((a) => a.kind === "photo").map((a) => a.id),
+  );
+  const keep =
+    asset.kind === "photo" && !current.includes(asset.id)
+      ? current.filter((id) => !photos.has(id))
+      : current;
+  return selected(keep, asset.id);
 }

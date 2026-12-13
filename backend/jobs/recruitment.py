@@ -224,12 +224,20 @@ class TemplateForm(s.ModelSerializer):
 
 @extend_schema(request=TemplateForm, responses=TemplateForm)
 @api_view(["GET", "POST"])
+@transaction.atomic
 def templates(r, pk):
-    role(r.user, "employer")
-    c = one(Company, pk=pk, membership__user=r.user, approved=True)
+    from .ats import grant
+    from .hiring import private
+
+    p = role(r.user, "employer")
+    require(p.adult)
+    c = one(Company, pk=pk, membership__user=r.user, approved=True, sandbox=p.sandbox)
+    grant(r.user, c)
     if r.method == "GET":
-        return Response(TemplateForm(c.template_set.all(), many=True).data)
-    return Response(TemplateForm(valid(TemplateForm, r).save(company=c)).data, 201)
+        return private(TemplateForm(c.template_set.order_by("pk"), many=True).data)
+    row = valid(TemplateForm, r).save(company=c)
+    audit(r.user, "ats.template.created", row.pk)
+    return private(TemplateForm(row).data, 201)
 
 
 class TicketForm(s.ModelSerializer):

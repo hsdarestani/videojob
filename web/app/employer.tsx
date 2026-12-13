@@ -17,7 +17,12 @@ type Card = {
   availability: string;
   requested: boolean;
 };
-type Metrics = { id: number; unique_views: number; applications: number };
+type Metrics = {
+  id: number;
+  unique_views: number;
+  video_viewers: number;
+  applications: number;
+};
 
 function Discovery({ job, en }: { job: Job; en: boolean }) {
   const t = (de: string, eng: string) => (en ? eng : de);
@@ -268,6 +273,7 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
             {metric && (
               <p>
                 {metric.unique_views} {t("Aufrufe", "views")} ·{" "}
+                {metric.video_viewers} {t("Videozuschauer", "video viewers")} ·{" "}
                 {metric.applications} {t("Eingänge", "submissions")}
               </p>
             )}

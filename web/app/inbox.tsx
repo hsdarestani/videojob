@@ -82,16 +82,50 @@ export function Inbox({
   useEffect(() => {
     inbox();
     const interval = setInterval(inbox, 20000);
-    const socket =
-      location.protocol === "https:"
-        ? new WebSocket("wss://" + location.host + "/ws/")
-        : null;
-    if (socket) socket.onmessage = inbox;
+    let socket: WebSocket | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
+    let active = true;
+    function connect() {
+      if (!active || location.protocol !== "https:" || !navigator.onLine) return;
+      if (socket && socket.readyState <= WebSocket.OPEN) return;
+      clearTimeout(retry);
+      socket = new WebSocket("wss://" + location.host + "/ws/");
+      socket.onopen = () => {
+        delay = 1000;
+        void inbox();
+      };
+      socket.onmessage = inbox;
+      socket.onclose = (event) => {
+        if (!active) return;
+        if (event.code === 4401) {
+          read([]);
+          setApps([]);
+          setError(true);
+          return;
+        }
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 30000);
+      };
+    }
+    function resume() {
+      if (document.visibilityState === "visible") {
+        void inbox();
+        connect();
+      }
+    }
+    connect();
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
+      active = false;
       serial.current++;
       clearInterval(interval);
+      clearTimeout(retry);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
       if (socket) {
-        socket.onmessage = null;
+        socket.onopen = socket.onmessage = socket.onclose = null;
         socket.close();
       }
     };
@@ -156,6 +190,7 @@ export function Inbox({
         const owner = companies.some(
           (c) => c.id === a.company_id && c.owner && c.approved,
         );
+        const submitted = a.history.find((h) => h.status === "submitted");
         const contract = [
           "offer",
           "negotiation",
@@ -175,6 +210,24 @@ export function Inbox({
               {a.company} / {en ? a.status : status[a.status] || a.status}
             </small>
             <h2>{a.job}</h2>
+            {!employer && submitted && (
+              <p>
+                {t("Bewerbung eingegangen", "Application received")} ·{" "}
+                <time dateTime={submitted.at}>
+                  {new Date(submitted.at).toLocaleString(
+                    en ? "en-GB" : "de-DE",
+                  )}
+                </time>
+              </p>
+            )}
+            {!employer && a.status === "rejected" && (
+              <p role="status">
+                {t(
+                  "Das Unternehmen hat die Bewerbung abgelehnt.",
+                  "The company declined your application.",
+                )}
+              </p>
+            )}
             <p>
               {a.anonymous ? t("Anonym", "Anonymous") : a.profile.email} ·{" "}
               {a.profile.profession}
@@ -234,7 +287,21 @@ export function Inbox({
                         ? []
                         : ["rejected"]
                     ).map((v) => (
-                      <button key={v} onClick={() => action(v)}>
+                      <button
+                        key={v}
+                        onClick={() => {
+                          if (
+                            v !== "rejected" ||
+                            window.confirm(
+                              t(
+                                "Bewerbung endgültig ablehnen und die Person benachrichtigen?",
+                                "Decline the application and notify the applicant? This cannot be undone.",
+                              ),
+                            )
+                          )
+                            action(v);
+                        }}
+                      >
                         {en ? v : status[v]}
                       </button>
                     ))}
@@ -320,7 +387,7 @@ export function Inbox({
               <>
                 <p>
                   {a.history
-                    .map((h) => (en ? h.status : status[h.status] || h.status))
+                    .map((h) => (en ? h.status : status[h.status] || h.status) + " · " + new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE"))
                     .join(" → ")}
                 </p>
                 {messages.map((m) => (

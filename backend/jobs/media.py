@@ -62,6 +62,14 @@ def assets(r):
         raise ValidationError("One file required")
     data = valid(doc.Upload, r).validated_data
     kind, upload = data["kind"], data["file"]
+    recipe = None
+    if "recipe" in data:
+        require(kind == "job")
+        edit = doc.EditRecipe(data=data["recipe"])
+        edit.is_valid(raise_exception=True)
+        recipe = edit.validated_data
+        if recipe["source"] == "still" and upload.size > 4 * MIB:
+            raise ValidationError("Image too large")
     kinds = DOCUMENTS if kind in DOCUMENTS else IMAGES if kind in IMAGES else VIDEOS
     max_size, count = LIMITS[kinds]
     if not 0 < upload.size <= max_size:
@@ -81,7 +89,7 @@ def assets(r):
         # Include pending and quarantined uploads when reserving slots.
         if Asset.objects.filter(owner=r.user, kind__in=kinds).count() >= count:
             raise ValidationError("Storage limit reached")
-        a = Asset.objects.create(file=upload, owner=r.user, kind=kind)
+        a = Asset.objects.create(file=upload, owner=r.user, kind=kind, recipe=recipe)
         transaction.on_commit(lambda: enqueue(a.pk))
     return Response({"id": a.pk}, 202)
 

@@ -39,13 +39,14 @@ def company(r, pk):
 @extend_schema(responses=dict)
 @api_view(["GET"])
 def analytics(r, pk):
-    role(r.user, "employer")
-    c = one(Company, membership__user=r.user, approved=True, pk=pk)
+    p = role(r.user, "employer")
+    c = one(Company, membership__user=r.user, approved=True, pk=pk, sandbox=p.sandbox)
     rows = Job.objects.filter(company=c).annotate(
         unique_views=Count("signal", filter=Q(signal__kind="view"), distinct=True),
+        video_viewers=Count("signal", filter=Q(signal__kind="play"), distinct=True),
         applications=Count("application", distinct=True),
     )
-    return Response(list(rows.values("id", "title", "unique_views", "applications")))
+    return Response(list(rows.values("id", "title", "unique_views", "video_viewers", "applications")))
 
 
 @extend_schema(responses=dict)
@@ -86,7 +87,7 @@ def notifications(r):
 def reset(r):
     p = role(r.user, "candidate")
     require(r.data.get("consent") is True)
-    Signal.objects.filter(profile=p, kind__in=["skip", "view", "like"]).delete()
+    Signal.objects.filter(profile=p, kind__in=["skip", "view", "like", "play"]).delete()
     audit(r.user, "recommendations.reset", p.pk)
     return Response(status=204)
 

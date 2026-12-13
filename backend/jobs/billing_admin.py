@@ -77,3 +77,20 @@ class Packages(admin.ModelAdmin):
 @admin.register(PostingCredit, PostingUse)
 class Usage(Ledger):
     list_display = ("id", "company", "created", "job_id")
+
+
+from .billing_models import VideoBoost
+
+
+@admin.register(VideoBoost)
+class Boosts(admin.ModelAdmin):
+    list_display = ("id", "company", "job", "created", "expires", "paused")
+    readonly_fields = ("id", "created", "company", "job", "price", "hours",
+                       "payment", "session", "expires")
+    list_filter = ("paused",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

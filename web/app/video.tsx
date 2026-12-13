@@ -1,8 +1,10 @@
+import { api } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
 import type Hls from "hls.js";
 
 type MediaProps = {
+  job: number;
   id: string;
   active: boolean;
   en: boolean;
@@ -10,7 +12,7 @@ type MediaProps = {
   toggle: () => void;
   covered: boolean;
 };
-function Stream({ id, active, en, muted, toggle, covered }: MediaProps) {
+function Stream({ job, id, active, en, muted, toggle, covered }: MediaProps) {
   const ref = useRef<HTMLVideoElement>(null),
     engine = useRef<Hls | null>(null);
   const [failed, fail] = useState(false),
@@ -18,6 +20,7 @@ function Stream({ id, active, en, muted, toggle, covered }: MediaProps) {
     [waiting, buffer] = useState(true),
     [playing, play] = useState(false),
     [manual, pause] = useState(false);
+  const counted = useRef<number | null>(null);
   const progress = useRef<HTMLDivElement>(null);
   const visible = useRef(active);
   visible.current = active;
@@ -98,6 +101,15 @@ function Stream({ id, active, en, muted, toggle, covered }: MediaProps) {
         onPlaying={() => {
           buffer(false);
           play(true);
+          if (
+            active &&
+            !covered &&
+            !document.hidden &&
+            counted.current !== job
+          ) {
+            counted.current = job;
+            api("jobs/" + job + "/play/", { video: id }).catch(() => {});
+          }
         }}
         onCanPlay={() => buffer(false)}
         onWaiting={() => buffer(true)}
@@ -154,11 +166,13 @@ function Stream({ id, active, en, muted, toggle, covered }: MediaProps) {
 }
 
 export function Clip({
+  job,
   id,
   next,
   en,
   covered,
 }: {
+  job: number;
   id: string;
   next?: string;
   en: boolean;
@@ -187,6 +201,7 @@ export function Clip({
       {[id, ...(preload && next && next !== id ? [next] : [])].map((key) => (
         <Stream
           key={key}
+          job={job}
           id={key}
           en={en}
           active={key === id}

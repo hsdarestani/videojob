@@ -1,0 +1,151 @@
+import { useState } from "react";
+import { api, Company } from "./api";
+type Order = {
+  id: number;
+  brief: string;
+  quote: string;
+  accepted: string | null;
+  cancelled: string | null;
+  delivered: string | null;
+  video_id: string | null;
+};
+export function Production({ company, en }: { company: Company; en: boolean }) {
+  const [rows, set] = useState<Order[]>(),
+    [busy, wait] = useState(false),
+    [error, tell] = useState(false);
+  if (
+    !company.approved ||
+    !company.owner ||
+    process.env.NEXT_PUBLIC_PRODUCTION_FIXTURE !== "1"
+  )
+    return null;
+  const t = (de: string, eng: string) => (en ? eng : de);
+  async function run(body?: object) {
+    wait(true);
+    tell(false);
+    try {
+      set(
+        (await api<{ orders: Order[] }>("production/" + company.id + "/", body))
+          .orders,
+      );
+    } catch {
+      tell(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details
+      className="hub"
+      onToggle={(e) => {
+        if (e.currentTarget.open) run();
+      }}
+    >
+      <summary>
+        {t("Videoproduktion", "Video production")} · {company.name}
+      </summary>
+      <p>{t("Nur Testdaten. Keine Zahlung.", "Test data only. No charges.")}</p>
+      <button disabled={busy} onClick={() => run()}>
+        {t("Aufträge aktualisieren", "Refresh orders")}
+      </button>
+      {rows && !rows.some((o) => !o.cancelled && !o.delivered) && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            run({
+              action: "create",
+              brief: new FormData(e.currentTarget).get("brief"),
+            });
+          }}
+        >
+          <label>
+            {t("Projektbeschreibung", "Production brief")}
+            <textarea name="brief" required maxLength={1000} />
+          </label>
+          <button disabled={busy}>
+            {t("Angebot anfordern", "Request quote")}
+          </button>
+        </form>
+      )}
+      {rows?.map((o) => (
+        <section key={o.id}>
+          <h4>
+            #{o.id} · {o.brief}
+          </h4>
+          {o.quote && (
+            <p>
+              {t("Angebot", "Quote")} · {o.quote}
+            </p>
+          )}
+          {o.cancelled ? (
+            <p>{t("Storniert", "Cancelled")}</p>
+          ) : o.delivered ? (
+            <>
+              <p>
+                {t("Geliefert", "Delivered")} ·{" "}
+                {new Date(o.delivered).toLocaleString()}
+              </p>
+              {o.video_id ? (
+                <>
+                  <a
+                    href={"/api/assets/" + o.video_id + "/thumbnail.jpg"}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t("Vorschau", "Preview")}
+                  </a>
+                  <p>
+                    {t(
+                      "Zur Freigabe die Seite neu laden und die Medien prüfen.",
+                      "Reload and review your media before approving.",
+                    )}
+                  </p>
+                </>
+              ) : (
+                t("Video entfernt", "Video removed")
+              )}
+            </>
+          ) : o.accepted ? (
+            <p>
+              {t("Angenommen", "Accepted")} ·{" "}
+              {new Date(o.accepted).toLocaleString()}
+            </p>
+          ) : (
+            <>
+              {o.quote && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    window.confirm(o.quote) &&
+                    run({
+                      action: "accept",
+                      id: o.id,
+                      quote: o.quote,
+                      consent: true,
+                    })
+                  }
+                >
+                  {t("Testangebot annehmen", "Accept test quote")}
+                </button>
+              )}
+              <button
+                disabled={busy}
+                onClick={() => run({ action: "cancel", id: o.id })}
+              >
+                {t("Anfrage stornieren", "Cancel request")}
+              </button>
+            </>
+          )}
+        </section>
+      ))}
+      {error && (
+        <p role="alert">
+          {t(
+            "Auftrag nicht verfügbar. Bitte aktualisieren.",
+            "Order unavailable. Please refresh.",
+          )}
+        </p>
+      )}
+    </details>
+  );
+}

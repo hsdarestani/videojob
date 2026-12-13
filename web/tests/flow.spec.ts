@@ -54,6 +54,10 @@ test("employer publishes and candidate applies across separate sessions", async 
   await page.getByText("Bewerben", { exact: true }).click();
   await page.getByText("Jetzt absenden").click();
   await expect(page.getByText("Bewerbung gesendet")).toBeVisible();
+  await page.getByText("Bewerbungen", { exact: true }).click();
+  await expect(page.getByText(title)).toBeVisible();
+  await page.getByRole("button", {name:"Chat", exact:true}).click();
+  await page.context().setOffline(true);
   await employer.getByText("Bewerbungen", { exact: true }).click();
   await expect(employer.getByText(title)).toBeVisible();
   await employer
@@ -63,10 +67,21 @@ test("employer publishes and candidate applies across separate sessions", async 
   await expect(
     employer.getByText(/Kern Studio \/ Match/i).first(),
   ).toBeVisible();
-  await page.reload();
-  await page.getByText("Bewerbungen", { exact: true }).click();
-  await expect(page.getByText(title)).toBeVisible();
+  const card = employer.locator("section.card").filter({hasText:title});
+  await card.getByRole("button", {name:"Chat", exact:true}).click();
+  await card.getByLabel("Message", {exact:true}).fill("Synthetic invitation");
+  await card.getByRole("button", {name:"Senden", exact:true}).click();
+  await expect(card.getByText("Synthetic invitation", {exact:true})).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(page.getByText(/Kern Studio \/ Match/i)).toBeVisible({timeout:10000});
+  await expect(page.getByText("Synthetic invitation", {exact:true})).toBeVisible();
+  await page.getByLabel("Message", {exact:true}).fill("Synthetic response");
+  await page.getByRole("button", {name:"Senden", exact:true}).click();
+  await expect(page.getByText("Synthetic response", {exact:true})).toBeVisible();
+  await employer.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(card.getByText("Synthetic response", {exact:true})).toBeVisible();
   await page.getByText("Zurückziehen").click();
-  await expect(page.getByText(/Zurückgezogen/)).toBeVisible();
+  await expect(page.getByText("Kern Studio / Zurückgezogen", {exact:true})).toBeVisible();
+  await expect(page.getByText(/Eingegangen .*→ Match .*→ Zurückgezogen/)).toBeVisible();
   await employer.close();
 });

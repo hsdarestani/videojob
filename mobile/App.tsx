@@ -8,6 +8,7 @@ import {
   PanResponder,
   Alert,
   AppState,
+  Image,
   Share,
   ScrollView,
   KeyboardAvoidingView,
@@ -41,7 +42,8 @@ import {
   Application,
   Message,
   safeDocuments,
-  selected,
+  chooseAsset,
+  Updates,
   submission,
   feedPath,
   tags,
@@ -59,10 +61,12 @@ function Clip({
   id,
   token,
   active,
+  vacancy,
 }: {
   id: string;
   token: string;
   active: boolean;
+  vacancy?: number;
 }) {
   const player = useVideoPlayer(
     {
@@ -80,6 +84,22 @@ function Clip({
       player.pause();
       return;
     }
+    let recorded = false;
+    const played = player.addListener("playingChange", ({ isPlaying }) => {
+      if (
+        !vacancy ||
+        recorded ||
+        !isPlaying ||
+        AppState.currentState !== "active"
+      )
+        return;
+      recorded = true;
+      void client(root, token)("jobs/" + vacancy + "/play/", {
+        video: id,
+      }).catch(() => {
+        recorded = false;
+      });
+    });
     if (AppState.currentState === "active") player.play();
     let resume = AppState.currentState !== "active";
     const sub = AppState.addEventListener("change", (state) => {
@@ -93,8 +113,9 @@ function Clip({
     });
     return () => {
       sub.remove();
+      played.remove();
     };
-  }, [active, player]);
+  }, [active, player, vacancy, token, id]);
   if (!active) return null;
   return (
     <VideoView
@@ -183,6 +204,7 @@ function Workspace() {
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
     [offset, setOffset] = useState(0),
+    [updates, setUpdates] = useState<Updates>(),
     [index, move] = useState(0),
     [preview, selectVideo] = useState(0),
     [busy, wait] = useState(false),
@@ -228,6 +250,7 @@ function Workspace() {
     setLanguages("");
     setAvailability("active");
     setPrivacy(undefined);
+    setUpdates(undefined);
     identify(undefined);
     set([]);
     inbox([]);
@@ -354,6 +377,16 @@ function Workspace() {
           );
         const quick = instantApplication(profile, job);
         if (quick && page === "feed") {
+          const current = await api<Profile>("me/");
+          identify(current);
+          if (!instantApplication(current, job)) {
+            return Alert.alert(
+              t(
+                "Profil geändert. Bitte erneut prüfen.",
+                "Profile changed. Review before applying.",
+              ),
+            );
+          }
           await api("jobs/" + job.id + "/apply/", quick);
           remove();
           Alert.alert(t("Gesendet", "Sent"));
@@ -645,7 +678,9 @@ function Workspace() {
   }
   async function privacyView(data?: object) {
     setPrivacy(await api<Privacy>("privacy/", data));
+    setUpdates(undefined);
     go("privacy");
+    if (profile?.adult) setUpdates(await api<Updates>("network/"));
   }
   async function block(company: number, enabled: boolean) {
     const updated = await api<Profile>("companies/" + company + "/block/", {
@@ -670,6 +705,23 @@ function Workspace() {
     setResumes(rows);
     if (data) identify(await api<Profile>("me/"));
     go("resumes");
+  }
+  function picture(id: string, label: string) {
+    return (
+      <Image
+        accessibilityLabel={label}
+        resizeMode="contain"
+        style={{ width: 100, height: 100 }}
+        source={{
+          uri: root + "assets/" + id + "/image.jpg",
+          cache: "reload",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Cache-Control": "no-store",
+          },
+        }}
+      />
+    );
   }
   function screen() {
     if (!profile) return null;
@@ -764,15 +816,24 @@ function Workspace() {
               {txt(t("Datenschutz", "Privacy"), true)}
               {profile.adult &&
                 row(
-                  ...(["daily", "visits"] as const).map((action) =>
+                  ...(
+                    ["daily", "visits", "learning", "deadlines"] as const
+                  ).map((action) =>
                     button(
                       (privacy[action] ? "✓ " : "") +
-                        (action === "daily"
-                          ? t("Tägliche Vorschläge", "Daily suggestions")
-                          : t(
-                              "Profilbesuche erfassen",
-                              "Record profile visits",
-                            )),
+                        (action === "learning"
+                          ? t(
+                              "Aus Likes und Überspringen lernen",
+                              "Learn from likes and skipped jobs",
+                            )
+                          : action === "deadlines"
+                            ? t("Fristen gemerkter Jobs", "Saved job deadlines")
+                            : action === "daily"
+                              ? t("Tägliche Vorschläge", "Daily suggestions")
+                              : t(
+                                  "Profilbesuche erfassen",
+                                  "Record profile visits",
+                                )),
                       () =>
                         confirm(
                           t("Änderung bestätigen", "Confirm change"),
@@ -800,6 +861,32 @@ function Workspace() {
                     },
                   ),
               )}
+              {privacy.visits &&
+                updates?.visits.map((v, i) => (
+                  <View key={i}>{txt(v.day + " · " + v.company__name)}</View>
+                ))}
+              {privacy.deadlines &&
+                updates?.deadlines.map((v) => (
+                  <View key={"d" + v.id}>
+                    {button(v.title + " · " + stamp(v.expires), () =>
+                      run(() =>
+                        load({
+                          ...initialFilters,
+                          mode: "saved",
+                          job: String(v.id),
+                        }),
+                      ),
+                    )}
+                  </View>
+                ))}
+              {privacy.daily &&
+                updates?.daily.map((v) => (
+                  <View key={"j" + v.id}>
+                    {button(v.title + " · " + v.city, () =>
+                      run(() => load({ ...initialFilters, job: String(v.id) })),
+                    )}
+                  </View>
+                ))}
               {txt(t("Blockierte Unternehmen", "Blocked companies"), true)}
               {privacy.blocked.map((c) => (
                 <View key={c.id}>
@@ -888,6 +975,9 @@ function Workspace() {
             {txt(job.description)}
             {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
             {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
+            {profile.adult &&
+              job.organization.logo &&
+              picture(job.organization.logo, "Logo")}
             {job.organization.description && txt(job.organization.description)}
             {job.videos[preview] && (
               <View style={{ height: height * 0.48 }}>
@@ -983,14 +1073,18 @@ function Workspace() {
             )}
             {assets.map((a) => (
               <View key={a.id}>
+                {a.kind === "photo" &&
+                  picture(a.id, t("Profilfoto", "Profile photo"))}
                 {button(
                   (documents.includes(a.id) ? "✓ " : "") +
-                    (a.kind === "cv"
-                      ? t("Lebenslauf", "CV")
-                      : t("Zeugnis", "Certificate")) +
+                    (a.kind === "photo"
+                      ? t("Profilfoto teilen", "Share profile photo")
+                      : a.kind === "cv"
+                        ? t("Lebenslauf", "CV")
+                        : t("Zeugnis", "Certificate")) +
                     " · " +
                     a.id.slice(0, 8),
-                  () => choose(selected(documents, a.id)),
+                  () => choose(chooseAsset(documents, a, assets)),
                 )}
               </View>
             ))}
@@ -1242,8 +1336,15 @@ function Workspace() {
                       .filter(Boolean)
                       .join(" · "),
                   )}
+              {!thread.anonymous &&
+                profile.adult &&
+                thread.photo &&
+                picture(thread.photo, t("Profilfoto", "Profile photo"))}
               {candidate &&
-                thread.documents.map((asset) => (
+                (thread.photo
+                  ? [...thread.documents, thread.photo]
+                  : thread.documents
+                ).map((asset) => (
                   <View key={asset}>
                     {button(
                       t(
@@ -1522,7 +1623,8 @@ function Workspace() {
               {button("Jobs", () => run(() => load()))}
               {candidate &&
                 button(t("Suche", "Search"), () => {
-                  edit(filters);
+                  const { job: selectedJob, ...rest } = filters;
+                  edit(rest);
                   go("search");
                 })}
               {candidate &&
@@ -1579,7 +1681,13 @@ function Workspace() {
                 {job ? (
                   <View style={styles.clip} {...pan.panHandlers}>
                     {clipQueue(items, index).map(({ job, id, active }) => (
-                      <Clip key={job} id={id} token={token} active={active} />
+                      <Clip
+                        vacancy={candidate ? job : undefined}
+                        key={job}
+                        id={id}
+                        token={token}
+                        active={active}
+                      />
                     ))}
                     <View style={styles.caption}>
                       <Text style={styles.label}>

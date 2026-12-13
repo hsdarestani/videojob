@@ -61,7 +61,24 @@ def scan(path):
     run("clamdscan", "--stream", "--no-summary", str(path), timeout=45)
 
 
-def transcode(path, out, limit):
+def overlay(recipe, path, width):
+    if not recipe:
+        return ""
+    style = recipe["template"]
+    y = "h*0.12" if style == "sun" else "h*0.76"
+    color = {"sun": "0xf9cb47", "night": "0x0d2151", "plain": "black"}[style]
+    ink = "black" if style == "sun" else "white"
+    prefix = f",drawbox=x=0:y=ih*{0.12 if style == 'sun' else 0.76}:w=iw:h=ih*0.09:color={color}@0.9:t=fill"
+    if not recipe["caption"]:
+        return "" if style == "plain" else prefix
+    # Caption stays outside the filter expression and cannot expand FFmpeg directives.
+    (path.parent / "caption.txt").write_text(recipe["caption"], encoding="utf-8")
+    return prefix + (",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
+                     f"textfile={path.parent}/caption.txt:expansion=none:fontsize={width // 24}:"
+                     f"fontcolor={ink}:x=(w-tw)/2:y={y}+(h*0.09-th)/2")
+
+
+def transcode(path, out, limit, recipe=None):
     with path.open("rb") as source:
         header = source.read(12)
     if header[4:8] == b"ftyp":
@@ -153,10 +170,15 @@ def transcode(path, out, limit):
         "-map",
         "0:v:0",
     ]
+    if recipe:
+        if recipe["end"] > seconds + 0.05:
+            raise ValueError("Edit exceeds source")
+        command += ["-ss", str(recipe["start"])]
+        limit = seconds = recipe["end"] - recipe["start"]
     run(
         *command,
         "-vf",
-        "scale=360:640:force_original_aspect_ratio=decrease",
+        "scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, 360),
         "-threads",
         "1",
         "-frames:v",
@@ -176,7 +198,7 @@ def transcode(path, out, limit):
             "-map",
             "0:a:0?",
             "-vf",
-            f"fps=24,scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1",
+            f"fps=24,scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, width),
             "-pix_fmt",
             "yuv420p",
             "-c:v",
@@ -227,7 +249,8 @@ def transcode(path, out, limit):
 
 def prepare(asset, tmp):
     document = asset.kind in ("cv", "certificate")
-    image = asset.kind in ("photo", "logo")
+    still = asset.recipe and asset.recipe["source"] == "still"
+    image = asset.kind in ("photo", "logo") or still
     if not document and not image and asset.kind not in ("intro", "job"):
         raise ValueError("Unsupported upload kind")
     path = tmp / "source"
@@ -259,6 +282,13 @@ def prepare(asset, tmp):
             "scale=512:512:force_original_aspect_ratio=decrease", "-update", "1", str(target), timeout=12)
         if not target.stat().st_size:
             raise ValueError("Missing image")
+        if still:
+            movie = tmp / "still.mp4"
+            run("ffmpeg", "-v", "error", "-nostdin", "-loop", "1", "-framerate", "24",
+                "-i", str(target), "-t", str(asset.recipe["end"]), "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2",
+                "-c:v", "libx264", "-threads", "1", "-pix_fmt", "yuv420p", str(movie), timeout=30)
+            target.unlink()
+            asset.duration = transcode(movie, out, 180, asset.recipe)
     elif document:
         preview = run(
             sys.executable,
@@ -271,7 +301,7 @@ def prepare(asset, tmp):
         if asset.kind == "cv":
             (out / "preview.txt").write_bytes(preview)
     else:
-        asset.duration = transcode(path, out, 90 if asset.kind == "intro" else 180)
+        asset.duration = transcode(path, out, 90 if asset.kind == "intro" else 180, asset.recipe)
     if sum(f.stat().st_size for f in out.iterdir()) > 72 * MIB:
         raise ValueError("Renditions exceed quota")
     return out
