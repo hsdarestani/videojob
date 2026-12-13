@@ -17,6 +17,11 @@ from .models import User, Profile, Company, Membership, Subscription, BillingEve
             VJ_CANDIDATE_PRICE="price_candidate", VJ_EMPLOYER_PRICE="price_employer")
 class BillingTests(TestCase):
     def setUp(self):
+        # Django rolls back database fixtures, not the shared throttle cache.
+        # Isolate test cases without weakening the application rate limits.
+        from django.core.cache import cache
+        cache.clear()
+        self.addCleanup(cache.clear)
         self.c, self.e, self.other = [APIClient() for _ in range(3)]
         self.co = Company.objects.create(approved=True, name="Test")
         for i, client in enumerate((self.c, self.e, self.other)):
