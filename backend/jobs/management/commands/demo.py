@@ -56,7 +56,7 @@ class Command(BaseCommand):
             Membership.objects.get_or_create(
                 company=company, user=user, defaults=dict(owner=True)
             )
-            Job.objects.get_or_create(
+            vacancy, _ = Job.objects.get_or_create(
                 company=company,
                 title=title,
                 defaults=dict(
@@ -68,3 +68,10 @@ class Command(BaseCommand):
                     employment="full" if city != "Zürich" else "part",
                 ),
             )
+            if vacancy.lat is None and vacancy.lon is None:
+                vacancy.lat, vacancy.lon = {
+                    "Berlin": (52.52, 13.405),
+                    "Wien": (48.208, 16.373),
+                    "Zürich": (47.377, 8.541),
+                }[city]
+                vacancy.save(update_fields=["lat", "lon"])

@@ -121,7 +121,7 @@ function Editor({ en, me, jobs, companies }: Props) {
   }
 
   return (
-    <details>
+    <details className="hub">
       <summary>
         <Sparkles size={16} /> {t("KI-Schreibwerkstatt", "AI writing studio")}
       </summary>

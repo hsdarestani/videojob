@@ -130,6 +130,10 @@ class Journeys(TestCase):
         public = self.c.get("/api/network/").data["reviews"][0]
         self.assertNotIn("application_id", public)
         self.assertEqual(public["body"], "Quick")
+        from .models import Report
+        for _ in range(2):
+            self.post(self.c, "network", action="flag", id=public["id"])
+        self.assertEqual(Report.objects.count(), 1)
         self.post(self.c, "network", action="remove", id=Review.objects.get().pk)
         self.assertFalse(Review.objects.exists())
 
@@ -175,3 +179,27 @@ class Journeys(TestCase):
         self.post(self.c, "privacy", 204, action="signout", password="Synthetic87!")
         self.assertFalse(Device.objects.exists())
         self.assertEqual(other.get("/api/me/").status_code, 403)
+
+    def test_fair_and_provider(self):
+        from unittest.mock import patch
+
+        dt = now()
+        d = dict(company=self.cid, title="Design", description="Meet us",
+                 starts=dt + timedelta(hours=1), ends=dt + timedelta(hours=2), capacity=5)
+        fair = self.post(self.e, "programmes", 201, kind="fair", **d)["id"]
+        self.post(self.e, "programmes", 404, kind="live", fair=fair, **d)
+        Programme.objects.update(published=True)
+        booth = self.post(self.e, "programmes", 201, kind="live", fair=fair, **d)["id"]
+        Programme.objects.update(published=True)
+        self.post(self.c, f"programmes/{booth}", 403, action="register", consent=True)
+        self.post(self.c, f"programmes/{fair}", 204, action="register", consent=True)
+        self.post(self.c, f"programmes/{booth}", 204, action="register", consent=True)
+        self.post(self.c, f"programmes/{fair}", 204, action="cancel")
+        self.assertFalse(any(row["registered"] for row in self.c.get("/api/programmes/").data))
+        Programme.objects.filter(pk=fair).update(published=False)
+        self.assertEqual(self.c.get("/api/programmes/").data, [])
+        with patch.dict("os.environ", VJ_COURSE_HOSTS="learn.example.com"):
+            for bad in ["http://learn.example.com", "https://learn.example.com@evil.com"]:
+                self.post(self.e, "programmes", 400, kind="course", provider=bad, **d)
+            self.post(self.e, "programmes", 201, kind="course",
+                      provider="https://learn.example.com/course", **d)

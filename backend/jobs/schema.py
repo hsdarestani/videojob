@@ -46,3 +46,5 @@ class CandidateAlias(s.Serializer):
 
 class SandboxRole(s.Serializer):
     role = s.ChoiceField(choices=["candidate", "employer"])
+    device = s.BooleanField(required=False, write_only=True)
+    token = s.CharField(required=False, read_only=True)

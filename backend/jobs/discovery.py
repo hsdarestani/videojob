@@ -19,7 +19,7 @@ def available(p):
     )
 
 
-def feed(p, params):
+def feed(p, params, *, digest_day=None):
     q = available(p).exclude(application__candidate=p.user)
     signals = Signal.objects.filter(profile=p)
     mode = params.get("mode", "for-you")
@@ -38,6 +38,16 @@ def feed(p, params):
         q = q.exclude(id__in=signals.filter(kind="skip").values("job"))
     if mode == "following":
         q = q.filter(company__in=p.following.all())
+    radius_search = bool(params.get("radius")) or (
+        mode == "nearby" and bool(params.get("lat") or params.get("lon"))
+    )
+    locations = Q()
+    for city in [p.city, *p.preferences.get("cities", [])]:
+        if city:
+            locations |= Q(city__iexact=city)
+    if mode == "nearby" and not radius_search and not params.get("city"):
+        # Never guess the user's location or widen an empty local search.
+        q = q.filter(locations) if locations else q.none()
     for k in ["country", "period", "currency", "employment", "city", "industry"]:
         if params.get(k):
             q = q.filter(**{k + "__iexact": params[k]})
@@ -73,9 +83,9 @@ def feed(p, params):
         ]:
             if params.get(k):
                 q = q.filter(**{key: int(params[k])})
-        if params.get("radius") or mode == "nearby":
+        if radius_search:
             lat, lon, radius = map(
-                float, [params["lat"], params["lon"], params.get("radius", 30)]
+                float, [params["lat"], params["lon"], params.get("radius") or 30]
             )
             if not (-90 <= lat <= 90 and -180 <= lon <= 180 and 0 < radius <= 2000):
                 raise ValueError()
@@ -86,7 +96,7 @@ def feed(p, params):
                 Value(radians(lat))
             ) * Cos(b - Value(radians(lon)))
             q = (
-                q.exclude(lat=None)
+                q.exclude(lat=None).exclude(lon=None)
                 .annotate(
                     distance=6371 * ACos(Least(Value(1.0), Greatest(Value(-1.0), c)))
                 )
@@ -102,20 +112,53 @@ def feed(p, params):
     score = (
         points(Q(salary__isnull=False), 1)
         + points(Q(employment=p.employment), 2)
-        + points(Q(city__iexact=p.city), 3)
     )
+    if locations:
+        score += points(locations, 3)
     if p.profession:
         score += points(Q(title__icontains=p.profession), 6)
+    # Candidate-controlled, deterministic preferences. No identity fields,
+    # inferred protected attributes, employer-side rejection or filtering.
+    pref = p.preferences
+    if pref.get("interests"):
+        interests = Q()
+        for term in pref["interests"]:
+            interests |= Q(title__icontains=term) | Q(industry__iexact=term)
+        score += points(interests, 3)
+    for key, lookup in (("years", "experience__lte"), ("hours", "hours")):
+        if key in pref:
+            score += points(Q(**{lookup: pref[key]}), 2)
+    if {"salary", "period", "currency"} <= pref.keys():
+        score += points(Q(salary__gte=pref["salary"], period=pref["period"],
+                          currency=pref["currency"]), 2)
+    if mode == "for-you":
+        score += points(Q(company__in=p.following.all()), 1)
+    if digest_day is not None:
+        # Only explicit positive signals on still-visible listings. No inferred
+        # attributes, cross-candidate activity, or additional tracking.
+        positive = signals.filter(
+            kind__in=("like", "save"), job__in=available(p)
+        ).exclude(job__industry="")
+        score += points(Q(industry__in=positive.values("job__industry")), 2)
     q = (
         q.annotate(score=score, likes=Count("signal", filter=Q(signal__kind="like")))
         .select_related("company")
         .prefetch_related("videos")
     )
-    rows = list(
-        q.order_by("-likes" if mode == "trending" else "-score", "-publish", "-id")[
-            offset : offset + 25
-        ]
-    )
+    order = {"trending": ["-likes"], "latest": []}.get(mode, ["-score"])
+    if mode == "nearby" and radius_search:
+        order = ["distance", "-score"]
+    limit = 25
+    if digest_day is not None:
+        # Rotate only equally relevant jobs daily. Re-check eligibility on
+        # every request rather than retaining stale, private recommendations.
+        from django.db.models import CharField
+        from django.db.models.functions import Cast, Concat, MD5
+
+        rotation = MD5(Concat(Value(digest_day.isoformat()), Cast("pk", CharField())))
+        order = ["-score", rotation]
+        limit = 3
+    rows = list(q.order_by(*order, "-publish", "-id")[offset : offset + limit])
     active = {
         (j, k): folder
         for j, k, folder in signals.filter(job__in=rows).values_list(

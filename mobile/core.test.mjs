@@ -93,3 +93,48 @@ test("bearer sessions expire only after authentication fails, not on resource de
   await assert.rejects(api("private/"));
   assert.equal(ended, true);
 });
+
+import { feedPath, meetingProposal } from "./core.ts";
+test("coordinates only leave the device in nearby mode", () => {
+  const filters = { mode: "nearby", lat: "0", lon: "13", q: " UI " };
+  assert.equal(
+    feedPath(filters),
+    "jobs/?q=UI&mode=nearby&lat=0&lon=13&radius=30&offset=0",
+  );
+  assert.equal(feedPath({ ...filters, lon: "" }), null);
+  assert.equal(feedPath({ ...filters, radius: "-1" }), null);
+  assert.equal(
+    feedPath({ ...filters, mode: "saved" }, 25),
+    "jobs/?q=UI&mode=saved&offset=25",
+  );
+});
+test("meeting proposals validate duration and carry a UTC instant", () => {
+  assert.equal(meetingProposal("hi", "2026-03-29 02:10", "30", "phone"), null);
+  assert.equal(meetingProposal("hi", "2026-04-04 10:00", "4", "phone"), null);
+  assert.deepEqual(
+    meetingProposal(" hi ", "2026-04-04 10:00", "45", "onsite"),
+    {
+      kind: "interview",
+      meeting: "onsite",
+      text: "hi",
+      starts: "2026-04-04T08:00:00.000Z",
+      minutes: 45,
+    },
+  );
+});
+test("device role switch includes CSRF and existing device authorization", async (t) => {
+  const root = "https://example.test/api/";
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.credentials, "include");
+    if (url === root + "csrf/") return Response.json({ csrf: "csrf" });
+    assert.equal(options.headers.Authorization, "Bearer old");
+    assert.equal(options.headers["X-CSRFToken"], "csrf");
+    assert.equal(options.headers.Referer, root);
+    return Response.json({ token: "next" });
+  });
+  assert.equal(
+    (await client(root, "old")("demo/", { device: true, role: "employer" }))
+      .token,
+    "next",
+  );
+});

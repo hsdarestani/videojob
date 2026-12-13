@@ -18,6 +18,28 @@ export function SearchFields({
         {!publish && (
           <>
             <label>
+              {t("Sortierung", "Order")}
+              <select name="sort">
+                <option value="for-you">
+                  {t("Profilabgleich", "Profile fit")}
+                </option>
+                <option value="latest">
+                  {t(
+                    "Neueste ohne Personalisierung",
+                    "Newest without personalization",
+                  )}
+                </option>
+                <option value="nearby">
+                  {t(
+                    "Nähe · Profilorte oder Koordinaten",
+                    "Nearby · profile cities or coordinates",
+                  )}
+                </option>
+                <option value="trending">Trending</option>
+                <option value="following">{t("Gefolgt", "Following")}</option>
+              </select>
+            </label>
+            <label>
               {t("Land", "Country")}
               <select name="country">
                 <option value="">DACH</option>
@@ -164,6 +186,10 @@ export function ProfileFields({ me, en }: { me: Profile; en: boolean }) {
             licence: t("Führerschein", "Driving licence"),
             portfolio: "Portfolio URL",
             interests: t("Weitere Wunschberufe", "Additional interests"),
+            cities: t(
+              "Weitere Arbeitsorte (mit Komma trennen)",
+              "Additional cities (comma separated)",
+            ),
           }).map(([k, label]) => (
             <label key={k}>
               {label}

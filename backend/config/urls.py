@@ -1,3 +1,4 @@
+from jobs import ats
 from jobs import identity, accounts, community
 from jobs import insights
 from jobs import recruitment as rec
@@ -7,13 +8,17 @@ from drf_spectacular.views import SpectacularAPIView
 from jobs import views as v, media
 from jobs.sandbox import demo
 
+from jobs import billing
 from jobs import media_urls, ai_urls, hiring_urls
 
 urlpatterns = (
     media_urls.urlpatterns
     + ai_urls.urlpatterns
     + hiring_urls.urlpatterns
+    + billing.urlpatterns
     + [
+        path("api/applications/<int:pk>/collaboration/", ats.collaboration),
+        path("api/jobs/<int:pk>/costs/", ats.costs),
         path("api/privacy/", accounts.privacy),
         path("api/cvs/", accounts.cvs),
         path("api/team/", accounts.team),

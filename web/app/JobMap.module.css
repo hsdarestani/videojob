@@ -1,0 +1,77 @@
+.frame {
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 20px;
+  margin: 16px 0;
+}
+.frame summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.frame svg {
+  vertical-align: middle;
+}
+.layers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 12px 0;
+}
+.layers button {
+  padding: 8px;
+  border-radius: 12px;
+}
+.layers button[aria-pressed="true"],
+.map button[aria-pressed="true"] {
+  color: #11131a;
+  background: var(--accent);
+  z-index: 2;
+}
+.map {
+  position: relative;
+  margin: 0 auto 12px;
+  aspect-ratio: 1;
+  max-width: 370px;
+  border-radius: 16px;
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px),
+    radial-gradient(
+      circle at center,
+      color-mix(in srgb, var(--pop) 18%, var(--bg)),
+      var(--bg)
+    );
+  background-size:
+    10% 10%,
+    10% 10%,
+    100% 100%;
+}
+.map span {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 12px;
+  color: var(--soft);
+}
+.map button {
+  position: absolute;
+  translate: -50% -50%;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 0 0 4px #8883;
+  justify-content: center;
+}
+.map button:focus-visible {
+  z-index: 3;
+  outline: 3px solid var(--pop);
+}
+.frame select {
+  max-width: 100%;
+  width: 100%;
+  margin-bottom: 10px;
+}

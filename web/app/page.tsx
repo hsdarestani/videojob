@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  UsersRound,
   Heart,
   List,
   MapPin,
@@ -26,6 +27,11 @@ import { SearchFields, ProfileFields } from "./controls";
 import { Inbox, localInstant } from "./inbox";
 import { Vacancies, CompanyEditor } from "./employer";
 import { Mailbox } from "./mailbox";
+import { Assistant } from "./Assistant";
+import { Account } from "./Account";
+import { Community } from "./Community";
+import { Billing } from "./Billing";
+import JobMap from "./JobMap";
 import { Reel } from "./reel";
 import { Clip } from "./video";
 const fields = (e: FormEvent<HTMLFormElement>) => {
@@ -235,6 +241,7 @@ export default function Home() {
   }
   const change = (p: string) => {
     go(p);
+    window.scrollTo(0, 0);
     show(false);
     confirm(false);
     tell("");
@@ -493,6 +500,7 @@ export default function Home() {
                 Compass,
               ],
               ...(employer ? [] : [["list", t("Suche", "Search"), List]]),
+              ["community", "Community", UsersRound],
               ["inbox", t("Bewerbungen", "Applications"), BriefcaseBusiness],
               [
                 "profile",
@@ -530,6 +538,7 @@ export default function Home() {
                 {[
                   ["for-you", t("Für dich", "For you")],
                   ["following", t("Gefolgt", "Following")],
+                  ["nearby", t("In der Nähe", "Nearby")],
                   ["trending", "Trending"],
                   ["saved", t("Merkliste", "Saved")],
                 ].map(([v, label]) => (
@@ -915,6 +924,9 @@ export default function Home() {
               </section>
             </dialog>
           )}
+          {page === "community" && (
+            <Community en={en} me={me} jobs={jobs} companies={companies} />
+          )}
           {page === "list" && (
             <section className="workspace">
               <h1>{t("Stellen suchen", "Find roles")}</h1>
@@ -923,7 +935,8 @@ export default function Home() {
                 onSubmit={(e) => {
                   let d = fields(e);
                   clearLink();
-                  filter("for-you");
+                  filter(d.sort || "for-you");
+                  delete d.sort;
                   search(new URLSearchParams(d).toString());
                 }}
               >
@@ -955,6 +968,17 @@ export default function Home() {
                   )}
                 </p>
               )}
+              {!loading && jobs.length > 0 && (
+                <JobMap
+                  jobs={jobs}
+                  en={en}
+                  open={(i) => {
+                    go("feed");
+                    move(i);
+                    show(true);
+                  }}
+                />
+              )}
               {jobs.map((j, i) => (
                 <button
                   className="tile"
@@ -982,6 +1006,21 @@ export default function Home() {
                   ? t("Organisation", "Organization")
                   : t("Mein Profil", "My profile")}
               </h1>
+              <Assistant me={me} en={en} jobs={jobs} companies={companies} />
+              <Account
+                key={me.email + me.role}
+                me={me}
+                en={en}
+                companies={companies}
+                sandbox={sandbox}
+                refresh={refresh}
+              />
+              <Billing
+                key={me.email + me.role}
+                en={en}
+                me={me}
+                companies={companies}
+              />
               {employer ? (
                 <>
                   {companies.map((c) => (
@@ -1036,11 +1075,12 @@ export default function Home() {
                       for (const k in d)
                         if (k.startsWith("pref_") && k !== "pref_relocate") {
                           const key = k.slice(5);
-                          if (d[k])
-                            preferences[key] =
-                              key === "interests"
-                                ? d[k].split(",").map((a) => a.trim())
-                                : d[k];
+                          if (key === "cities" || key === "interests")
+                            preferences[key] = d[k]
+                              .split(",")
+                              .map((a) => a.trim())
+                              .filter(Boolean);
+                          else if (d[k]) preferences[key] = d[k];
                           delete d[k];
                         }
                       run(async () => {
@@ -1095,7 +1135,11 @@ export default function Home() {
                     ))}
                     <label>
                       CV
-                      <textarea name="cv" defaultValue={me.preferences.cv} />
+                      <textarea
+                        key={me.preferences.cv}
+                        name="cv"
+                        defaultValue={me.preferences.cv}
+                      />
                     </label>
                     <label>
                       <input
@@ -1277,7 +1321,13 @@ export default function Home() {
             </section>
           )}
           {page === "inbox" && (
-            <Inbox en={en} employer={employer} run={run} tell={tell} />
+            <Inbox
+              companies={companies}
+              en={en}
+              employer={employer}
+              run={run}
+              tell={tell}
+            />
           )}
         </>
       )}

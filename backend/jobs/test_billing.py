@@ -1,0 +1,106 @@
+import os
+import hmac
+import json
+import time
+from unittest.mock import patch
+from urllib.parse import parse_qs
+
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from .models import User, Profile, Company, Membership, Subscription, BillingEvent
+
+
+@override_settings(DEV=True, SANDBOX=False)
+@patch.dict(os.environ, VJ_BILLING_TEST="1", VJ_STRIPE_KEY="sk_test_fixture",
+            VJ_STRIPE_HOOK="whsec_fixture", VJ_CHECKOUT_ORIGIN="https://example.invalid",
+            VJ_CANDIDATE_PRICE="price_candidate", VJ_EMPLOYER_PRICE="price_employer")
+class BillingTests(TestCase):
+    def setUp(self):
+        self.c, self.e, self.other = [APIClient() for _ in range(3)]
+        self.co = Company.objects.create(approved=True, name="Test")
+        for i, client in enumerate((self.c, self.e, self.other)):
+            u = User.objects.create_user(username=str(i))
+            Profile.objects.create(user=u, role="employer" if i else "candidate", adult=True)
+            if i:
+                Membership.objects.create(company=self.co, user=u, owner=i == 1)
+            client.force_authenticate(user=u)
+        self.path = "/api/billing/?company=" + str(self.co.pk)
+
+    @override_settings(SANDBOX=True)
+    @patch("jobs.billing_gateway.HTTPSConnection")
+    def test_isolation(self, connection):
+        self.assertEqual(self.e.post(self.path, {"consent": True}, format="json").status_code, 404)
+        connection.assert_not_called()
+
+    @patch("jobs.billing_gateway.HTTPSConnection")
+    def test_checkout(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = b'{"url":"https://checkout.stripe.com/x","livemode":false}'
+        self.assertEqual(self.other.get(self.path).status_code, 404)
+        self.assertEqual(self.c.get(self.path).status_code, 403)
+        self.assertEqual(self.e.post(self.path, {}, format="json").status_code, 403)
+        for _ in range(2):
+            result = self.e.post(self.path, {"consent": True, "price": "override"}, format="json")
+            self.assertEqual(result.status_code, 200)
+        order = Subscription.objects.get()
+        for call in connection.return_value.request.call_args_list:
+            self.assertEqual(call.args[3]["Idempotency-Key"], str(order.pk))
+            self.assertEqual(parse_qs(call.args[2])["line_items[0][price]"], ["price_employer"])
+
+    def event(self, obj, key="evt_1", kind="invoice.paid", age=0, secret=b"whsec_fixture"):
+        raw = json.dumps({"id": key, "type": kind, "livemode": False,
+                          "api_version": "2024-06-20", "data": {"object": obj}}).encode()
+        timestamp = str(int(time.time()) - age)
+        digest = hmac.new(secret, timestamp.encode()+b"."+raw, "sha256").hexdigest()
+        return APIClient().post("/api/billing/webhook/", raw, content_type="application/json",
+                                HTTP_STRIPE_SIGNATURE=f"t={timestamp},v1={digest}").status_code
+
+    def test_ledger(self):
+        order = Subscription.objects.create(company=self.co, price="price_employer")
+        metadata = {"videojob": str(order.pk)}
+        line = {"price": {"id": "price_wrong"}, "quantity": 1,
+                "type": "subscription", "period": {"end": int(time.time())+600}}
+        obj = {"subscription_details": {"metadata": metadata}, "subscription": "sub_X",
+               "lines": {"has_more": False, "data": [line]}, "status": "paid",
+               "paid_out_of_band": False, "id": "in_1", "currency": "eur", "amount_paid": 123,
+               "hosted_invoice_url": "https://invoice.stripe.com/test"}
+        self.assertEqual(self.event(obj), 400)
+        line["price"]["id"] = order.price
+        self.assertEqual(self.event(obj, age=3600), 400)
+        self.assertEqual(self.event(obj, secret=b"invalid"), 400)
+        self.assertFalse(BillingEvent.objects.exists())
+        for _ in range(2):
+            self.assertEqual(self.event(obj), 204)
+        self.assertEqual(BillingEvent.objects.count(), 1)
+        self.assertTrue(self.e.get(self.path).data["until"])
+        self.assertFalse(self.c.get("/api/billing/").data["invoices"])
+        self.assertEqual(self.event({"id": "sub_X", "metadata": metadata},
+                                    "evt_2", "customer.subscription.deleted"), 204)
+        obj["id"] = "in_2"
+        self.assertEqual(self.event(obj, "evt_3"), 204)
+        self.assertFalse(self.e.get(self.path).data["until"])
+        self.assertEqual(len(self.e.get(self.path).data["invoices"]), 2)
+
+    def test_staff_scopes_and_currency_totals(self):
+        from django.contrib.auth.models import Permission
+        staff = User.objects.create_user(username="operations", is_staff=True)
+        self.client.force_login(staff)
+        path = "/admin/jobs/billingevent/"
+        self.assertEqual(self.client.get(path).status_code, 403)
+        order = Subscription.objects.create(company=self.co, price="price_employer")
+        for i, currency in enumerate(("eur", "eur", "chf")):
+            BillingEvent.objects.create(subscription=order, event=f"evt_{i}", invoice=f"in_{i}",
+                                        amount_minor=100, currency=currency,
+                                        hosted="https://invoice.stripe.com/private")
+        staff.user_permissions.add(Permission.objects.get(codename="view_billingevent"))
+        result = self.client.get(path)
+        self.assertContains(result, "EUR · 200")
+        self.assertContains(result, "CHF · 100")
+        self.assertNotContains(result, "Active accounts")
+        self.assertNotContains(self.client.get(path + str(BillingEvent.objects.first().pk)
+                                               + "/change/"), "invoice.stripe.com")
+        staff.user_permissions.add(Permission.objects.get(codename="view_profile"))
+        self.assertContains(self.client.get(path), "employer · 2")
+        self.assertEqual(self.client.post(path + "add/", {}).status_code, 403)

@@ -1,0 +1,96 @@
+from django.test import TestCase
+from django.core.cache import cache
+from rest_framework.test import APIClient
+
+from .models import User, Profile, Company, Job, Signal
+
+
+class DiscoveryTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(username="local-candidate")
+        self.profile = Profile.objects.create(
+            user=self.user, role="candidate", adult=True, city="Berlin"
+        )
+        self.api = APIClient()
+        self.api.force_authenticate(self.user)
+        self.company = Company.objects.create(name="Studio", approved=True)
+        self.a, self.b, self.c = [
+            Job.objects.create(company=self.company, employment="full",
+                               title=title, city=city, country="DE",
+                               lat=lat, lon=13.4, salary=pay, currency=currency)
+            for title, city, lat, pay, currency in [
+                ("Editor", "Berlin", 52.51, 47000, "EUR"),
+                ("Developer", "Potsdam", 52.4, 69000, "EUR"),
+                ("Designer", "Dresden", 51.05, 70000, "CHF"),
+            ]
+        ]
+
+    def titles(self, **params):
+        res = self.api.get("/api/jobs/", params)
+        self.assertEqual(res.status_code, 200, res.data)
+        return [r["title"] for r in res.data]
+
+    def test_multiple_cities_and_nearest_first(self):
+        self.assertEqual(self.titles(mode="nearby"), ["Editor"])
+        result = self.api.patch("/api/me/", {"preferences": {"cities": ["Potsdam"]}}, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.user.refresh_from_db()
+        self.assertCountEqual(self.titles(mode="nearby"), ["Editor", "Developer"])
+        self.assertEqual(self.titles(mode="nearby", lat=52.4, lon=13.4, radius=25),
+                         ["Developer", "Editor"])
+        self.assertEqual(self.api.get("/api/jobs/?mode=nearby&lat=34").status_code, 400)
+        Signal.objects.create(profile=self.profile, job=self.b, kind="skip")
+        self.assertEqual(self.titles(mode="nearby"), ["Editor"])
+        self.profile.blocked.add(self.company)
+        self.assertFalse(self.titles(mode="nearby"))
+
+    def test_profile_order_and_neutral_order(self):
+        self.profile.city = ""
+        self.profile.preferences = {"salary": 50000, "currency": "EUR", "period": "year"}
+        self.profile.save()
+        self.assertEqual(self.titles()[0], "Developer")
+        self.assertEqual(self.titles(mode="latest")[0], "Designer")
+        self.assertEqual(self.titles(mode="nearby"), [])
+        self.profile.preferences["interests"] = ["Editor"]
+        self.profile.save()
+        self.assertEqual(self.titles()[0], "Editor")
+
+    def test_daily_digest_consent_explicit_interest_and_revocation(self):
+        from datetime import date, timedelta
+        from .discovery import feed
+        from .models import Application
+
+        def digest():
+            return [j["title"] for j in self.api.get("/api/network/").data["daily"]]
+
+        def consent(enabled):
+            result = self.api.post("/api/privacy/", {"action": "daily", "enabled": enabled}, format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+
+        self.assertEqual(digest(), [])
+        self.profile.city = ""
+        self.profile.save()
+        self.user.refresh_from_db()
+        Job.objects.filter(pk__in=[self.a.pk, self.b.pk]).update(industry="Media")
+        Signal.objects.create(profile=self.profile, kind="like", job=self.a)
+        Application.objects.create(job=self.a, candidate=self.user, anonymous=True, snapshot={})
+        for i in range(10):
+            Job.objects.create(company=self.company, employment="full", salary=50000,
+                               title=f"Role {i}", city="Bonn", country="DE")
+        consent(True)
+        today = digest()
+        self.assertEqual(today, digest())
+        self.assertEqual(len(today), 3)
+        self.assertEqual(today[0], "Developer")
+        self.assertNotIn("Editor", today)
+        selections = {
+            tuple(j["id"] for j in feed(self.profile, {}, digest_day=date(2026, 1, 1) + timedelta(days=n)))
+            for n in range(4)
+        }
+        self.assertGreater(len(selections), 1)
+        consent(False)
+        self.assertFalse(digest())
+        consent(True)
+        self.profile.blocked.add(self.company)
+        self.assertFalse(digest())

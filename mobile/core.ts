@@ -77,6 +77,9 @@ export type Message = {
   kind: string;
   starts: string | null;
   accepted: boolean;
+  ends: string | null;
+  cancelled: string | null;
+  meeting: string;
 };
 export type Shift = {
   id: number;
@@ -121,7 +124,8 @@ export function client(root: string, token = "", expired?: () => void) {
         "Cache-Control": "no-store",
       };
       if (token) headers.Authorization = "Bearer " + token;
-      else if (method !== "GET") {
+      const csrfRequired = method !== "GET" && (!token || path === "demo/");
+      if (csrfRequired) {
         const csrf = await fetch(root + "csrf/", {
           credentials: "include",
           signal: controller.signal,
@@ -135,7 +139,7 @@ export function client(root: string, token = "", expired?: () => void) {
       const r = await fetch(root + path, {
         method,
         headers,
-        credentials: token ? "omit" : "include",
+        credentials: token && !csrfRequired ? "omit" : "include",
         body: form ? data : JSON.stringify(data),
         signal: controller.signal,
       });
@@ -236,4 +240,53 @@ export function submission(
     message: message.trim(),
     documents,
   };
+}
+
+export function meetingProposal(
+  text: string,
+  when: string,
+  minutes: string,
+  meeting: string,
+) {
+  const starts = instant(when);
+  if (
+    !starts ||
+    !text.trim() ||
+    !/^\d{1,3}$/.test(minutes) ||
+    Number(minutes) < 5 ||
+    Number(minutes) > 480 ||
+    !["video", "phone", "onsite"].includes(meeting)
+  )
+    return null;
+  return {
+    text: text.trim(),
+    kind: "interview",
+    starts,
+    minutes: Number(minutes),
+    meeting,
+  };
+}
+export function feedPath(filters: Record<string, string>, offset = 0) {
+  const { mode, lat, lon, radius, ...other } = filters;
+  const coordinates =
+    mode === "nearby" ? { lat, lon, radius: radius || "30" } : {};
+  if (
+    mode === "nearby" &&
+    (!lat?.trim() ||
+      !lon?.trim() ||
+      !(
+        Math.abs(+lat) <= 90 &&
+        Math.abs(+lon) <= 180 &&
+        +coordinates.radius! > 0 &&
+        +coordinates.radius! <= 2000
+      ))
+  )
+    return null;
+  return (
+    "jobs/?" +
+    query({ ...other, mode, ...coordinates, offset: String(offset) } as Record<
+      string,
+      string
+    >)
+  );
 }

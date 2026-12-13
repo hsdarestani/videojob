@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api, Application, Message } from "./api";
+import { Hiring, Reminders } from "./Hiring";
+import { ATS } from "./ATS";
+import { api, Application, Company, Message } from "./api";
 import { Requests } from "./controls";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
@@ -20,6 +22,7 @@ export function localInstant(value: string) {
 }
 
 export function Inbox({
+  companies,
   en,
   employer,
   run,
@@ -27,6 +30,7 @@ export function Inbox({
 }: {
   en: boolean;
   employer: boolean;
+  companies: Company[];
   run: (fn: () => Promise<void>) => void;
   tell: (v: string) => void;
 }) {
@@ -102,6 +106,14 @@ export function Inbox({
     interview_scheduled: "Termin bestätigt",
     viewed: "Gesehen",
     offer: "Angebot",
+    review: "In Prüfung",
+    interview_completed: "Gespräch abgeschlossen",
+    trial: "Probearbeit",
+    negotiation: "Verhandlung",
+    contract_received: "Vertrag erhalten",
+    signed: "Unterzeichnet",
+    hired: "Eingestellt",
+    closed: "Geschlossen",
   };
   return (
     <section className="workspace">
@@ -109,6 +121,7 @@ export function Inbox({
         {t("Bewerbungen", "Applications")} · {apps.length}
         {more ? "+" : ""}
       </h1>
+      <Reminders en={en} run={run} />
       <a href="/api/calendar/?download=ics">
         {t("Termine exportieren", "Export calendar")} · ICS
       </a>
@@ -140,6 +153,16 @@ export function Inbox({
         <p role="status">{t("Keine Bewerbungen", "No applications")}</p>
       )}
       {apps.map((a) => {
+        const owner = companies.some(
+          (c) => c.id === a.company_id && c.owner && c.approved,
+        );
+        const contract = [
+          "offer",
+          "negotiation",
+          "contract_received",
+          "signed",
+          "hired",
+        ].includes(a.status);
         let base = "applications/" + a.id + "/";
         const action = (path: string, data = {}) =>
           run(async () => {
@@ -164,6 +187,21 @@ export function Inbox({
                 {t("Bewerbung exportieren", "Export application")}
               </a>
             )}
+            {employer &&
+              !a.anonymous &&
+              !["withdrawn", "closed", "rejected", "hired"].includes(
+                a.status,
+              ) && <ATS en={en} application={a} />}
+            {!a.anonymous && contract && (!employer || owner) && (
+              <Hiring
+                key={a.status}
+                a={a}
+                employer={employer}
+                en={en}
+                run={run}
+                reload={inbox}
+              />
+            )}
             {a.documents.map((id) => (
               <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
                 PDF
@@ -182,11 +220,73 @@ export function Inbox({
                 a.status,
               ) &&
                 (employer ? (
-                  ["shortlist", "match", "rejected"].map((v) => (
-                    <button key={v} onClick={() => action(v)}>
-                      {en ? v : status[v]}
-                    </button>
-                  ))
+                  <>
+                    {(!contract
+                      ? ["shortlist", "match", "rejected"]
+                      : a.status === "signed"
+                        ? []
+                        : ["rejected"]
+                    ).map((v) => (
+                      <button key={v} onClick={() => action(v)}>
+                        {en ? v : status[v]}
+                      </button>
+                    ))}
+                    {a.status !== "contract_received" &&
+                      a.status !== "signed" && (
+                        <select
+                          aria-label={t("Phase ändern", "Change stage")}
+                          value=""
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (
+                              v &&
+                              window.confirm(
+                                t("Phase ändern?", "Change stage?"),
+                              )
+                            )
+                              action(v);
+                          }}
+                        >
+                          <option value="">
+                            {t("Weitere Phasen", "More stages")}
+                          </option>
+                          {[
+                            ...(!contract
+                              ? [
+                                  "viewed",
+                                  "review",
+                                  "interview_requested",
+                                  "interview_completed",
+                                  "trial",
+                                ]
+                              : []),
+                            ...(owner && !a.anonymous
+                              ? ["offer", "negotiation"]
+                              : []),
+                          ]
+                            .filter((v) => v !== a.status)
+                            .map((v) => (
+                              <option key={v} value={v}>
+                                {en ? v.replaceAll("_", " ") : status[v]}
+                              </option>
+                            ))}
+                        </select>
+                      )}
+                    {owner && ["offer", "signed"].includes(a.status) && (
+                      <button
+                        onClick={() =>
+                          window.confirm(
+                            t(
+                              "Einstellung endgültig bestätigen?",
+                              "Confirm hire permanently?",
+                            ),
+                          ) && action("hired")
+                        }
+                      >
+                        {t("Einstellung bestätigen", "Confirm hire")}
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <>
                     {a.anonymous && (
@@ -225,13 +325,52 @@ export function Inbox({
                         en ? "en-GB" : "de-DE",
                         { dateStyle: "medium", timeStyle: "long" },
                       )}{" "}
-                    {m.starts && !m.accepted && !m.mine && (
-                      <button
-                        onClick={() => action("messages", { accept: m.id })}
-                      >
-                        {t("Annehmen", "Accept")}
-                      </button>
+                    {m.ends && (
+                      <>
+                        {" "}
+                        –{" "}
+                        {new Date(m.ends).toLocaleTimeString(
+                          en ? "en-GB" : "de-DE",
+                          { timeStyle: "short" },
+                        )}{" "}
+                        ·{" "}
+                        {m.meeting === "phone"
+                          ? t("Telefon", "Phone")
+                          : m.meeting === "onsite"
+                            ? t("Vor Ort", "On site")
+                            : "Video"}
+                      </>
                     )}
+                    {m.cancelled
+                      ? t(" · Abgesagt", " · Cancelled")
+                      : m.accepted && t(" · Bestätigt", " · Confirmed")}
+                    {m.starts &&
+                      !m.cancelled &&
+                      Date.parse(m.starts) > Date.now() &&
+                      !["withdrawn", "rejected", "closed"].includes(
+                        a.status,
+                      ) && (
+                        <>
+                          <button
+                            onClick={() =>
+                              window.confirm(
+                                t("Termin absagen?", "Cancel interview?"),
+                              ) && action("messages", { cancel: m.id })
+                            }
+                          >
+                            {t("Termin absagen", "Cancel interview")}
+                          </button>
+                          {!contract && !m.accepted && !m.mine && (
+                            <button
+                              onClick={() =>
+                                action("messages", { accept: m.id })
+                              }
+                            >
+                              {t("Annehmen", "Accept")}
+                            </button>
+                          )}
+                        </>
+                      )}
                   </p>
                 ))}
                 {!["withdrawn", "closed", "rejected"].includes(a.status) &&
@@ -239,9 +378,10 @@ export function Inbox({
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        const { starts, ...d } = Object.fromEntries(
-                          new FormData(e.currentTarget),
-                        ) as Record<string, string>;
+                        const { starts, minutes, meeting, ...d } =
+                          Object.fromEntries(
+                            new FormData(e.currentTarget),
+                          ) as Record<string, string>;
                         const time =
                           d.kind === "interview" ? localInstant(starts) : null;
                         if (d.kind === "interview" && !time)
@@ -254,14 +394,20 @@ export function Inbox({
                         e.currentTarget.reset();
                         action("messages", {
                           ...d,
-                          starts: time,
+                          ...(time
+                            ? {
+                                starts: time,
+                                minutes: Number(minutes),
+                                meeting,
+                              }
+                            : {}),
                         });
                       }}
                     >
                       <input aria-label="Message" required name="text" />
                       <select name="kind" aria-label="Type">
                         {!a.anonymous && <option value="chat">Chat</option>}
-                        {!a.anonymous && (
+                        {!a.anonymous && !contract && (
                           <option value="interview">Interview</option>
                         )}
                         {employer && (
@@ -270,15 +416,44 @@ export function Inbox({
                           </option>
                         )}
                       </select>
-                      <label>
-                        {t("Termin", "Interview")} ·{" "}
-                        {Intl.DateTimeFormat().resolvedOptions().timeZone}
-                        <input
-                          name="starts"
-                          aria-label="Interview"
-                          type="datetime-local"
-                        />
-                      </label>
+                      {!a.anonymous && !contract && (
+                        <details>
+                          <summary>
+                            {t("Termindetails", "Interview details")}
+                          </summary>
+                          <label>
+                            {t("Termin", "Interview")} ·{" "}
+                            {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                            <input
+                              name="starts"
+                              aria-label="Interview"
+                              type="datetime-local"
+                            />
+                          </label>
+                          <label>
+                            {t("Dauer in Minuten", "Minutes")}
+                            <input
+                              type="number"
+                              defaultValue={30}
+                              name="minutes"
+                              min={5}
+                              max={480}
+                            />
+                          </label>
+                          <label>
+                            {t("Format", "Format")}
+                            <select name="meeting">
+                              <option value="phone">
+                                {t("Telefon", "Phone")}
+                              </option>
+                              <option value="video">Video</option>
+                              <option value="onsite">
+                                {t("Vor Ort", "On site")}
+                              </option>
+                            </select>
+                          </label>
+                        </details>
+                      )}
                       <button className="primary">{t("Senden", "Send")}</button>
                     </form>
                   )}

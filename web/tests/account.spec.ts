@@ -1,0 +1,48 @@
+import { test, expect } from "@playwright/test";
+
+test("private CV approval, profile use, privacy and revocation persist across reload", async ({
+  page,
+}) => {
+  const csrf = await (await page.request.get("/api/csrf/")).json();
+  const response = await page.request.post("/api/auth/register/", {
+    headers: { "X-CSRFToken": csrf.csrf },
+    data: {
+      email: "version-" + Date.now() + "@example.invalid",
+      password: "Fixture-Not-Real-127!",
+      role: "candidate",
+      consent: true,
+      age: "adult",
+    },
+  });
+  expect(response.ok()).toBeTruthy();
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.goto("/");
+  const profile = page.getByText("Profil", { exact: true });
+  await profile.click();
+  const versions = page.getByText("Private Lebenslaufversionen");
+  await versions.click();
+  await page.getByLabel("Versionsname").fill("Design 01");
+  await page.getByLabel("Lebenslauftext").fill("Figma • Wireframes");
+  await page.getByText("Version anlegen").click();
+  await page.getByText("Design 01").click();
+  await expect(page.getByText("Ins Profil übernehmen")).toHaveCount(0);
+  await page.getByText("Geprüfte Version freigeben").click();
+  await page.getByText("Ins Profil übernehmen").click();
+  const cv = page.locator('textarea[name="cv"]');
+  await expect(cv).toHaveValue("Figma • Wireframes");
+  const privacy = page.getByText("Datenschutz und Sitzungen");
+  await privacy.click();
+  const visits = page.getByLabel(/Profilbesuche erfassen/);
+  await visits.click();
+  await expect(visits).toBeChecked();
+  await page.reload();
+  await profile.click();
+  await expect(cv).toHaveValue("Figma • Wireframes");
+  await privacy.click();
+  await expect(visits).toBeChecked();
+  await versions.click();
+  await page.getByText("Design 01").click();
+  await page.getByText("Löschen", { exact: true }).click();
+  await expect(cv).toHaveValue("");
+  await expect(page.getByText("Design 01")).toHaveCount(0);
+});

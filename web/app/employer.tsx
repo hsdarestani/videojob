@@ -1,3 +1,4 @@
+import { Spend } from "./ATS";
 import { useEffect, useRef, useState } from "react";
 import { api, Job, Company } from "./api";
 import {
@@ -266,6 +267,7 @@ export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
                 {metric.applications} {t("Eingänge", "submissions")}
               </p>
             )}
+            <Spend job={j} en={en} />
             <Discovery job={j} en={en} />
           </section>
         );

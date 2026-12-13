@@ -46,6 +46,7 @@ export type Job = {
 export type Application = {
   id: number;
   job: string;
+  company_id: number;
   company: string;
   status: string;
   anonymous: boolean;
@@ -61,6 +62,9 @@ export type Message = {
   kind: string;
   mine: boolean;
   starts?: string;
+  ends?: string;
+  cancelled?: string;
+  meeting?: string;
   accepted: boolean;
 };
 export type Asset = {

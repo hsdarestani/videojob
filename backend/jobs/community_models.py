@@ -25,6 +25,8 @@ class Review(Record):
 
 
 class Programme(Record):
+    fair = m.ForeignKey("self", m.CASCADE, null=True, blank=True, related_name="booths")
+    provider = m.URLField(null=True, blank=True, max_length=500)
     company = m.ForeignKey(Company, m.CASCADE)
     kind = m.CharField(
         max_length=12,

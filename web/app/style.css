@@ -990,3 +990,52 @@ body {
 .talent .row button:not(.primary) {
   border: 1px solid var(--line);
 }
+
+.workspace details.hub {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 14px 18px;
+  border-radius: 20px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.hub summary {
+  font-weight: bold;
+  color: var(--pop);
+}
+.hub[open] > summary {
+  margin-bottom: 16px;
+}
+.hub pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+.hub button {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  nav > button {
+    padding: 7px 1px;
+    min-width: 0;
+    font-size: clamp(9px, 2.75vw, 12px);
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (max-width: 820px) {
+  .tabs {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .tabs button {
+    font-size: clamp(11px, 3vw, 14px);
+    padding: 8px 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}

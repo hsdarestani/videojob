@@ -199,3 +199,6 @@ from .ai_models import AIAllowance, AIAttempt, AIBudget  # noqa: E402,F401
 
 from .hiring_models import Agreement, HireFeedback, InterviewOptOut  # noqa: E402,F401
 from .community_models import Talent, Review, Programme, Attendance, Question, Referral, Attribution, Choice, RecruiterLink, CV, ProfileVisit
+
+from .ats_models import ReviewRevision, SpendRevision  # noqa: E402,F401
+from .billing_models import BillingEvent, Subscription  # noqa: E402,F401

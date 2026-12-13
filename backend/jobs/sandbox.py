@@ -3,7 +3,9 @@ from drf_spectacular.utils import extend_schema
 
 """Ephemeral pairs of synthetic identities. Disabled outside isolated staging."""
 
+from secrets import token_urlsafe
 from uuid import uuid4
+from .auth import digest
 from django.conf import settings
 from django.contrib.auth import login
 from django.db import transaction
@@ -13,7 +15,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import Throttled
-from .models import User, Company, Membership, Profile, Job
+from .models import User, Company, Membership, Profile, Job, Device
 
 
 @extend_schema(request=doc.SandboxRole, responses=doc.SandboxRole)
@@ -27,7 +29,16 @@ def demo(request):
     role = request.data.get("role")
     if role not in ["employer", "candidate"]:
         raise Http404()
+    device = request.data.get("device") is True
     key = request.session.get("pair")
+    if device:
+        # Never bind native sessions to an old browser cookie. Only an
+        # authenticated sandbox device can switch roles within its own pair.
+        key = None
+        if request.auth:
+            key = request.user.profile.sandbox
+            if not key:
+                raise Http404()
     if not key:
         if Profile.objects.filter(sandbox__isnull=False).count() >= 1000:
             raise Throttled()
@@ -60,6 +71,14 @@ def demo(request):
                     original.save()
                     original.videos.set(videos)
     u = User.objects.get(profile__sandbox=key, profile__role=role)
+    if device:
+        secret = token_urlsafe(40)
+        Device.objects.create(user=u, digest=digest(secret.encode()))
+        if request.auth:
+            request.auth.delete()
+        response = Response({"role": role, "token": secret})
+        response["Cache-Control"] = "private, no-store"
+        return response
     login(request, u)
     request.session["pair"] = key
     return Response({"role": role})

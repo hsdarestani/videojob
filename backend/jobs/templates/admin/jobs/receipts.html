@@ -1,0 +1,15 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+  <h2>Test receipts · current filters</h2>
+  <p>Gross in minor units, before refunds and fees. Excludes real revenue.</p>
+  {% for row in totals %}
+    <p>{{ row.currency|upper }} · {{ row.gross }} · {{ row.receipts }} invoice{{ row.receipts|pluralize }}</p>
+  {% empty %}
+    <p>No paid test invoices.</p>
+  {% endfor %}
+  {% if accounts %}
+    <h2>Active accounts · all non-demo profiles</h2>
+    {% for row in accounts %}<p>{{ row.role }} · {{ row.total }}</p>{% endfor %}
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

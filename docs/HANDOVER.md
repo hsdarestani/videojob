@@ -10,3 +10,6 @@ Continue through the existing BeOnMeet ops/videojob-readonly-20261213 branch onl
 
 ## Recovery · 5099397
 30 built, 69 partial, 29 open, zero cross-platform accepted. Run 49094346159 passed. Locally 57 passed and one PostgreSQL-only skip. Rehearsed the 0003 → 0006 + 0005 → 0007 → 0008 upgrade on SQLite with a legacy message, including prior app read/write on the upgraded schema. Only new tables and nullable columns. CI now repeats this in separate PostgreSQL database vj_upgrade. Next integrate the web and mobile clients and check the new branch CI before stage-07. Last verified stage remains 8fb2eb8.
+
+## Integrated clients · migrations through 0011
+31 built, 76 partial, 21 open, zero cross-platform accepted. Local production web build, isolated mailbox and CV approval browser journey passed. SQLite suite at ee40b80 had 68 passes and one skip. Four billing cases subsequently passed. Mobile TypeScript and 16 domain tests passed. Next check full CI including upgrade, browser and mobile, then stage-07 with current 8fb2eb8 and prior ead70f8. Do not enable external delivery or uploads. Publisher debug and simulator builds require separate evidence.

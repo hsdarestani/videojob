@@ -12,6 +12,7 @@ class Credentials(s.Serializer):
 
 
 class Preferences(s.Serializer):
+    cities = s.ListField(child=s.CharField(max_length=100), max_length=10, required=False)
     first_name = s.CharField(required=False, max_length=80)
     last_name = s.CharField(required=False, max_length=80)
     phone = s.CharField(required=False, max_length=32)

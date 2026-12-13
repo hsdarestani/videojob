@@ -33,3 +33,6 @@ from .models import Ticket
 class Support(admin.ModelAdmin):
     list_display = ["subject", "created", "resolved"]
     readonly_fields = ["author", "subject", "body"]
+
+from . import community_admin
+from . import billing_admin
