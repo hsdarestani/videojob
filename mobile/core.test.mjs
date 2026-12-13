@@ -66,24 +66,29 @@ test("anonymous application cannot carry text, documents or answers", () => {
   );
   assert.equal(submission(true, ["question"], [], "", [], []), null);
 });
-test("only approved ready candidate documents can accompany completed questions", () => {
+test("only approved ready candidate attachments can accompany completed questions", () => {
   const assets = [
     { kind: "cv", state: "ready", id: "a", approved: true },
     { kind: "certificate", state: "ready", id: "b", approved: false },
     { kind: "intro", state: "ready", id: "c", approved: true },
     { kind: "cv", state: "queued", id: "d", approved: true },
+    { kind: "intro", state: "ready", id: "f", approved: true },
+    { kind: "job", state: "ready", id: "g", approved: true },
+    { kind: "intro", state: "ready", id: "h", approved: false },
   ];
-  for (const id of ["b", "c", "d", "e"])
+  for (const id of ["b", "d", "e", "g", "h"])
     assert.equal(submission(false, [], [], "", [id], assets), null);
+  assert.equal(submission(false, [], [], "", ["c", "f"], assets), null);
+  assert.deepEqual(chooseAsset(["a", "c"], assets[4], assets), ["a", "f"]);
   for (const answers of [[], [" "], ["a", "b"]])
     assert.equal(submission(false, ["q"], answers, "", [], assets), null);
-  assert.deepEqual(submission(false, ["q"], [" yes "], " Hi ", ["a"], assets), {
+  assert.deepEqual(submission(false, ["q"], [" yes "], " Hi ", ["a", "c"], assets), {
     consent: true,
     anonymous: false,
     share_identity: true,
     answers: ["yes"],
     message: "Hi",
-    documents: ["a"],
+    documents: ["a", "c"],
   });
 });
 test("work preferences preserve date, currency and zero and can be cleared", () => {

@@ -150,7 +150,7 @@ def revoke(r, pk):
     require(r.user.profile.role == "candidate")
     app = one(permitted(r.user).select_for_update(of=("self",)), pk=pk)
     asset = valid(Revocation, r).validated_data["asset"]
-    a = one(app.documents.all(), pk=asset, owner=r.user, kind__in=(*DOCUMENTS, "photo"))
+    a = one(app.documents.all(), pk=asset, owner=r.user, kind__in=(*DOCUMENTS, "photo", "intro"))
     app.documents.remove(a)
     Audit.objects.create(actor=r.user, action="asset.detach", reference=f"{pk}/{a.pk}")
     signal_update(app)
@@ -167,6 +167,27 @@ def extract(r, pk):
         text = source.read(80000).decode("utf-8")
     Audit.objects.create(actor=r.user, action="asset.preview", reference=str(pk))
     return Response({"text": text}, headers={"Cache-Control": "private, no-store"})
+
+
+def application_attachment_visible(asset, user):
+    profile = user.profile
+    return (
+        asset.approved
+        and profile.adult
+        and profile.role == "employer"
+        and permitted(user)
+        .filter(
+            candidate_id=asset.owner_id,
+            candidate__is_active=True,
+            candidate__profile__adult=True,
+            candidate__profile__sandbox=profile.sandbox,
+            job__company__sandbox=profile.sandbox,
+            documents=asset,
+            anonymous=False,
+        )
+        .exclude(status__in=["withdrawn", "closed", "rejected"])
+        .exists()
+    )
 
 
 @extend_schema(operation_id="download_media", responses=bytes)
@@ -187,23 +208,7 @@ def file(r, pk, name):
     elif image or (name == "document.pdf" and a.kind in DOCUMENTS):
         require(
             (owner and (not image or r.user.profile.adult))
-            or (
-                a.approved
-                and r.user.profile.adult
-                and r.user.profile.role == "employer"
-                and permitted(r.user)
-                .filter(
-                    candidate_id=a.owner_id,
-                    candidate__is_active=True,
-                    candidate__profile__adult=True,
-                    candidate__profile__sandbox=r.user.profile.sandbox,
-                    job__company__sandbox=r.user.profile.sandbox,
-                    documents=a,
-                    anonymous=False,
-                )
-                .exclude(status__in=["withdrawn", "closed", "rejected"])
-                .exists()
-            )
+            or application_attachment_visible(a, r.user)
         )
         resp = FileResponse(
             open_private(a.file.storage, derivative(pk, name) if image else a.file.name),
@@ -219,6 +224,7 @@ def file(r, pk, name):
             raise Http404()
         require(
             owner
+            or (a.kind == "intro" and application_attachment_visible(a, r.user))
             or (
                 visible_job_clip(a, r.user.profile.sandbox)
                 and available(r.user.profile).filter(videos=a).exists()
@@ -233,6 +239,8 @@ def file(r, pk, name):
             open_private(a.file.storage, derivative(pk, name)),
             content_type=types[name.rsplit(".", 1)[-1]],
         )
+        if a.kind == "intro" and not owner and name == "index.m3u8":
+            Audit.objects.create(actor=r.user, action="asset.read", reference=str(pk))
     resp["Cache-Control"] = "private, no-store"
     resp["X-Content-Type-Options"] = "nosniff"
     resp["Content-Security-Policy"] = "default-src 'none'; sandbox"

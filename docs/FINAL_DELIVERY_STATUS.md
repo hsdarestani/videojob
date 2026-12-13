@@ -31,6 +31,7 @@
 - Android build 2 verified the signed AAB and failed on its companion APK's signer. The release script now delivers the verified AAB only and reads the release variant's package metadata from the disposable APK.
 - [Promotion 49159434225](https://github.com/hsdarestani/beonmeet/actions/runs/49159434225) advanced the live marker to `d5b749c1a26ce8d85be74c1d4008aaadfe351a83` and stopped during post-deployment checks. [Read-only recheck 49161052956](https://github.com/hsdarestani/beonmeet/actions/runs/49161052956) verified that revision, all five VideoJob containers, health, migrations and worker, plus the colocated services. The rollback marker is `7897b15ce37888e2b551e1a88efe5ead131e4485`.
 - Version 1.0 legal drafts, separate versioned acceptance records and opt-in application-update email are prepared. See [Legal and mail](LEGAL_AND_MAIL.md) for verified company sources, remaining draft determinations, sender discovery and delivery verification steps.
+- F-028 now lets an applicant explicitly attach one approved introduction video to a non-anonymous application. Employer playback rechecks the application grant on every playlist, poster and segment request. Candidates can revoke the grant from the application. The local permission test verifies a separate employer is denied and revocation also blocks an already known segment URL. Live upload and device acceptance remain open.
 
 ## Remaining acceptance
 

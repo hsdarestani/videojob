@@ -6,6 +6,7 @@ import { ATS } from "./ATS";
 import { api, Application, Company, Message } from "./api";
 import { Requests } from "./controls";
 import { Shifts } from "./Shifts";
+import { IntroductionPreview } from "./video";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
 export function localInstant(value: string) {
@@ -293,6 +294,18 @@ export function Inbox({
                 src={"/api/assets/" + a.photo + "/image.jpg"}
                 alt={t("Profilfoto", "Profile photo")}
               />
+            )}
+            {a.intro && (
+              <>
+                <IntroductionPreview key={a.intro} id={a.intro} en={en} />
+                {!employer && <button onClick={() => {
+                  if (window.confirm(t("Freigabe des Videos widerrufen?", "Revoke access to the video?")))
+                    run(async () => {
+                      await api(base + "revoke/", { asset: a.intro });
+                      await inbox();
+                    });
+                }}>{t("Videofreigabe widerrufen", "Revoke video access")}</button>}
+              </>
             )}
             {a.documents.map((id) => (
               <a key={id} href={"/api/assets/" + id + "/document.pdf"}>

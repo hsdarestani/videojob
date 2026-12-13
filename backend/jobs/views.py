@@ -409,7 +409,7 @@ def apply(r, pk):
         docs = Asset.objects.select_for_update().filter(
             owner=r.user,
             pk__in=d["documents"],
-            kind__in=["cv", "certificate", "photo"],
+            kind__in=["cv", "certificate", "photo", "intro"],
             state="ready",
             approved=True,
         )
@@ -417,6 +417,7 @@ def apply(r, pk):
         docs = list(docs.order_by("pk"))
         require(len(docs) == len(d["documents"]))
         require(sum(d.kind == "photo" for d in docs) <= 1)
+        require(sum(d.kind == "intro" for d in docs) <= 1)
         snap = {
             "profession": p.profession,
             "city": p.city,
@@ -546,6 +547,7 @@ def applications(r):
                 answers=[] if hide else a.answers,
                 documents=[d.pk for d in visible if d.kind in ("cv", "certificate")],
                 photo=next((d.pk for d in visible if d.kind == "photo"), None),
+                intro=next((d.pk for d in visible if d.kind == "intro"), None),
                 history=[
                     dict(status=e.status, at=e.created)
                     for e in sorted(a.event_set.all(), key=lambda event: event.pk)

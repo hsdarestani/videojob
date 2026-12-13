@@ -109,6 +109,29 @@ class MediaAccess(TestCase):
         self.assertEqual(self.candidate.post(f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)}).status_code, 204)
         self.assertEqual(self.employer.get(self.url).status_code, 403)
 
+    def test_application_introduction_video(self):
+        self.asset.kind = "intro"
+        self.asset.save(update_fields=["kind"])
+        folder = self.root / "hls" / str(self.asset.pk)
+        folder.mkdir(parents=True)
+        for name, data in {"index.m3u8": b"#EXTM3U\n360.m3u8", "360.m3u8": b"#EXTM3U\n3600.ts", "3600.ts": b"private"}.items():
+            (folder / name).write_bytes(data)
+        master = self.base + "index.m3u8"
+        self.assertEqual(self.employer.get(master).status_code, 403)
+        app = self.submit()
+        self.assertEqual(self.employer.get("/api/applications/").data[0]["intro"], self.asset.pk)
+        for name in ("index.m3u8", "360.m3u8", "3600.ts"):
+            response = self.employer.get(self.base + name)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response["Cache-Control"], "private, no-store")
+            response.close()
+            self.assertEqual(self.other.get(self.base + name).status_code, 403)
+        self.assertEqual(self.candidate.post(
+            f"/api/applications/{app.pk}/revoke/", {"asset": str(self.asset.pk)},
+        ).status_code, 204)
+        self.assertEqual(self.employer.get(master).status_code, 403)
+        self.assertEqual(self.employer.get(self.base + "3600.ts").status_code, 403)
+
     def test_detach_is_application_specific(self):
         a, b = self.submit(), self.submit()
         endpoint = f"/api/applications/{a.pk}/revoke/"

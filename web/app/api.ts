@@ -63,6 +63,7 @@ export type Application = {
   answers: string[];
   documents: string[];
   photo?: string | null;
+  intro?: string | null;
   history: { status: string; at: string }[];
 };
 export type Message = {

@@ -1391,7 +1391,9 @@ function Workspace() {
                       ? t("Profilfoto teilen", "Share profile photo")
                       : a.kind === "cv"
                         ? t("Lebenslauf", "CV")
-                        : t("Zeugnis", "Certificate")) +
+                        : a.kind === "intro"
+                          ? t("Vorstellungsvideo teilen", "Share introduction video")
+                          : t("Zeugnis", "Certificate")) +
                     " · " +
                     a.id.slice(0, 8),
                   () => choose(chooseAsset(documents, a, assets)),
@@ -1746,10 +1748,19 @@ function Workspace() {
                 profile.adult &&
                 thread.photo &&
                 picture(thread.photo, t("Profilfoto", "Profile photo"))}
+              {!thread.anonymous && profile.adult && thread.intro && (
+                <>
+                  {button(t("Vorstellungsvideo", "Introduction video"), () =>
+                    setAssetPreview(assetPreview === thread.intro ? "" : thread.intro || ""),
+                  )}
+                  {assetPreview === thread.intro && (
+                    <View style={{ height: 280 }}><VideoPreview id={thread.intro} token={token} /></View>
+                  )}
+                </>
+              )}
               {candidate &&
-                (thread.photo
-                  ? [...thread.documents, thread.photo]
-                  : thread.documents
+                [...thread.documents, thread.photo, thread.intro].filter(
+                  (asset): asset is string => !!asset,
                 ).map((asset) => (
                   <View key={asset}>
                     {button(

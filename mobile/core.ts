@@ -129,6 +129,7 @@ export type Application = {
   message: string;
   documents: string[];
   photo?: string | null;
+  intro?: string | null;
   history: { status: string; at: string }[];
 };
 export type Message = {
@@ -308,7 +309,7 @@ export function safeDocuments(assets: Asset[]) {
     (a) =>
       a.state === "ready" &&
       a.approved &&
-      ["cv", "certificate", "photo"].includes(a.kind),
+      ["cv", "certificate", "photo", "intro"].includes(a.kind),
   );
 }
 export function submission(
@@ -327,6 +328,8 @@ export function submission(
   if (
     documents.some((id) => !files.has(id)) ||
     assets.filter((a) => a.kind === "photo" && documents.includes(a.id))
+      .length > 1 ||
+    assets.filter((a) => a.kind === "intro" && documents.includes(a.id))
       .length > 1 ||
     documents.length > 10 ||
     new Set(documents).size !== documents.length ||
@@ -555,12 +558,9 @@ export type Updates = {
   daily: { id: number; title: string; city: string }[];
 };
 export function chooseAsset(current: string[], asset: Asset, all: Asset[]) {
-  const photos = new Set(
-    all.filter((a) => a.kind === "photo").map((a) => a.id),
-  );
   const keep =
-    asset.kind === "photo" && !current.includes(asset.id)
-      ? current.filter((id) => !photos.has(id))
+    (asset.kind === "photo" || asset.kind === "intro") && !current.includes(asset.id)
+      ? current.filter((id) => !all.some((item) => item.id === id && item.kind === asset.kind))
       : current;
   return selected(keep, asset.id);
 }

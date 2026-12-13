@@ -199,3 +199,15 @@ body:has(dialog[open]) { overflow:hidden }
  .searchPage .grid>label:has([name=remote]) { grid-column:1/-1 }
  .searchPage .grid>button.primary { justify-self:end; min-width:180px }
 }
+.application-intro video {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  background: #0c0f16;
+}
+
+.application-intro .sound,
+.application-intro .progress {
+  position: static;
+  margin-block: 0.5rem;
+}

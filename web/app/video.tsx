@@ -4,15 +4,16 @@ import { Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
 import type Hls from "hls.js";
 
 type MediaProps = {
-  job: number;
+  job?: number;
   id: string;
+  label?: string;
   active: boolean;
   en: boolean;
   muted: boolean;
   toggle: () => void;
   covered: boolean;
 };
-function Stream({ job, id, active, en, muted, toggle, covered }: MediaProps) {
+function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaProps) {
   const ref = useRef<HTMLVideoElement>(null),
     engine = useRef<Hls | null>(null);
   const [failed, fail] = useState(false),
@@ -97,13 +98,14 @@ function Stream({ job, id, active, en, muted, toggle, covered }: MediaProps) {
         loop
         muted={!active || muted}
         preload={active ? "auto" : "metadata"}
-        aria-label={en ? "Job video" : "Jobvideo"}
+        aria-label={label || (en ? "Job video" : "Jobvideo")}
         onPlaying={() => {
           buffer(false);
           play(true);
           if (
             active &&
             !covered &&
+            job !== undefined &&
             !document.hidden &&
             counted.current !== job
           ) {
@@ -162,6 +164,21 @@ function Stream({ job, id, active, en, muted, toggle, covered }: MediaProps) {
         </>
       )}
     </>
+  );
+}
+
+export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
+  const [open, show] = useState(false);
+  const [muted, mute] = useState(true);
+  const label = en ? "Introduction video" : "Vorstellungsvideo";
+  return (
+    <details onToggle={(event) => show(event.currentTarget.open)}>
+      <summary>{label}</summary>
+      {open && <div className="application-intro">
+        <Stream id={id} label={label} en={en} active muted={muted}
+          covered={false} toggle={() => mute(!muted)} />
+      </div>}
+    </details>
   );
 }
 

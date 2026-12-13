@@ -229,7 +229,7 @@ export default function Home() {
         share_identity: instant || !!d.identity,
         message: d.message || "",
         answers: job.questions.map((_, i) => d["q" + i]),
-        documents: [d.cv, d.photo, d.certificate].filter(Boolean),
+        documents: [d.cv, d.photo, d.certificate, d.intro].filter(Boolean),
       });
       confirm(false);
       setApplicationDraft(undefined);
@@ -1006,7 +1006,7 @@ export default function Home() {
                           "Message (optional)",
                         )}
                       />
-                      {["photo", "certificate"].map((kind) => {
+                      {["photo", "certificate", "intro"].map((kind) => {
                         const choices = assets.filter(
                           (a) => a.kind === kind && a.approved,
                         );
@@ -1015,7 +1015,9 @@ export default function Home() {
                           <label key={kind}>
                             {kind === "photo"
                               ? t("Profilfoto teilen", "Share profile photo")
-                              : t("Zeugnis teilen", "Share certificate")}
+                              : kind === "intro"
+                                ? t("Vorstellungsvideo teilen", "Share introduction video")
+                                : t("Zeugnis teilen", "Share certificate")}
                             <select name={kind}>
                               <option value="">
                                 {t("Nicht teilen", "Do not share")}
