@@ -15,7 +15,7 @@ test("employer publishes and candidate applies across separate sessions", async 
   await employer.getByLabel("Job", { exact: true }).fill(title);
   await employer.getByLabel("Ort", { exact: true }).fill("Berlin");
   await employer
-    .getByLabel("Beschreibung")
+    .getByLabel("Beschreibung", { exact: true })
     .fill("Prototype with the design team.");
   await employer.getByLabel("Brutto").fill("70000");
   const question = "Which design tool do you use?";
