@@ -1364,11 +1364,17 @@ function Workspace() {
                       thread.profile.profession,
                       thread.profile.city,
                       thread.message,
-                      ...thread.answers,
                     ]
                       .filter(Boolean)
                       .join(" · "),
                   )}
+              {!thread.anonymous &&
+                thread.answers.map((value, i) => (
+                  <View key={i}>
+                    {txt(thread.questions?.[i] || t("Antwort", "Answer") + " " + (i + 1), true)}
+                    {txt(value)}
+                  </View>
+                ))}
               {!thread.anonymous &&
                 profile.adult &&
                 thread.photo &&

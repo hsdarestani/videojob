@@ -55,6 +55,7 @@ export type Application = {
   anonymous: boolean;
   profile: { email?: string; profession?: string };
   message: string;
+  questions?: string[];
   answers: string[];
   documents: string[];
   photo?: string | null;

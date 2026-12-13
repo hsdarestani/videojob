@@ -157,7 +157,8 @@ def application_export(r, pk):
         dict(
             job=a.job.title,
             status=a.status,
-            profile=a.snapshot,
+            profile={k: v for k, v in a.snapshot.items() if k != "application_questions"},
+            questions=a.snapshot.get("application_questions", []),
             answers=a.answers,
             message=a.message,
         )

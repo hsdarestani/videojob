@@ -232,9 +232,17 @@ export function Inbox({
               {a.anonymous ? t("Anonym", "Anonymous") : a.profile.email} ·{" "}
               {a.profile.profession}
             </p>
-            <p>
-              {a.message} {a.answers.join(" · ")}
-            </p>
+            {a.message && <p>{a.message}</p>}
+            {a.answers.length > 0 && (
+              <dl>
+                {a.answers.map((answer, i) => (
+                  <div key={i}>
+                    <dt>{a.questions?.[i] || t("Antwort", "Answer") + " " + (i + 1)}</dt>
+                    <dd>{answer}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             {employer && !a.anonymous && a.status !== "withdrawn" && (
               <a href={"/api/" + base + "export/"}>
                 {t("Bewerbung exportieren", "Export application")}

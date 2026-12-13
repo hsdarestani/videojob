@@ -161,11 +161,11 @@ export function SearchFields({
             </label>
             <label>
               {t("Zweite Frage", "Second question")}
-              <input name="q2" />
+              <input name="q2" maxLength={200} />
             </label>
             <label>
               {t("Dritte Frage", "Third question")}
-              <input name="q3" />
+              <input name="q3" maxLength={200} />
             </label>
           </>
         )}

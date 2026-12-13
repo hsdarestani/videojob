@@ -59,6 +59,7 @@ export type Application = {
   company: string;
   status: string;
   anonymous: boolean;
+  questions?: string[];
   answers: string[];
   profile: {
     email?: string;

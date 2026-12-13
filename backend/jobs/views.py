@@ -325,6 +325,7 @@ def apply(r, pk):
             "city": p.city,
             "employment": p.employment,
             "email": r.user.email,
+            "application_questions": list(job.questions),
             "preferences": {
                 k: v
                 for k, v in p.preferences.items()
@@ -423,8 +424,11 @@ def applications(r):
                 company_id=a.job.company_id,
                 status=a.status,
                 anonymous=a.anonymous,
-                profile={} if hide else a.snapshot,
+                profile={} if hide else {
+                    k: v for k, v in a.snapshot.items() if k != "application_questions"
+                },
                 message="" if hide else a.message,
+                questions=[] if hide else a.snapshot.get("application_questions", []),
                 answers=[] if hide else a.answers,
                 documents=[d.pk for d in visible if d.kind in ("cv", "certificate")],
                 photo=next((d.pk for d in visible if d.kind == "photo"), None),

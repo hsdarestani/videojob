@@ -195,6 +195,40 @@ class Workflows(TestCase):
             )
         self.assertEqual(self.c.get("/api/jobs/?hours=31&shifts=true").data, [])
 
+    def test_custom_application_questions(self):
+        questions = ["When can you start?", "Which tools do you use?", "Preferred shift?"]
+        result = self.e.post("/api/jobs/", {**self.data, "questions": questions}, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        job = Job.objects.get(pk=result.data["id"])
+        self.assertEqual(job.questions, questions)
+        self.base = f"/api/jobs/{job.pk}/"
+        for answers in [[], ["Monday"], ["Monday", "Figma", " "], ["a", "b", "c", "d"], ["x" * 501, "b", "c"]]:
+            result = self.c.post(self.base + "apply/", {"consent": True, "answers": answers}, format="json")
+            self.assertEqual(result.status_code, 400, result.data)
+        self.assertFalse(Application.objects.filter(job=job).exists())
+        answers = ["Monday", "Figma", "Morning"]
+        result = self.c.post(self.base + "apply/", {"consent": True, "anonymous": True, "answers": answers}, format="json")
+        self.assertEqual(result.status_code, 400)
+        path = self.submit(answers=answers)
+        # Later edits must not change the meaning of submitted answers.
+        Job.objects.filter(pk=job.pk).update(questions=["Changed"])
+        for client in (self.c, self.e):
+            entry = client.get("/api/applications/").data[0]
+            self.assertEqual(entry["questions"], questions)
+            self.assertEqual(entry["answers"], answers)
+            self.assertNotIn("application_questions", entry["profile"])
+        self.assertEqual(self.out.get("/api/applications/").data, [])
+        self.assertEqual(self.out.get(path + "export/").status_code, 404)
+        exported = self.e.get(path + "export/")
+        self.assertEqual(exported.status_code, 200)
+        self.assertEqual(exported.data["questions"], questions)
+        self.assertEqual(exported.data["answers"], answers)
+        self.assertEqual(self.c.post(path + "withdrawn/").status_code, 200)
+        hidden = self.e.get("/api/applications/").data[0]
+        self.assertEqual(hidden["questions"], [])
+        self.assertEqual(hidden["answers"], [])
+        self.assertEqual(self.e.get(path + "export/").status_code, 404)
+
     def test_application(self):
         path = self.submit(message="Hi")
         self.assertEqual(

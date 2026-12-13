@@ -25,6 +25,7 @@ class Entry(Receipt):
     profile = s.DictField()
     message = s.CharField()
     documents = s.ListField(child=s.UUIDField())
+    questions = s.ListField(child=s.CharField())
     answers = s.ListField(child=s.CharField())
     history = s.ListField(child=s.DictField())
 

@@ -25,3 +25,7 @@ Live and previous markers were 13b132855fc47c4f90a08e4cbc1831978be55a1d and c909
 ## Chat continuation · mobile employment and country filters
 
 Added bilingual native search options for all employment types, including distinct apprenticeships and internships, and the DACH country selector. Native query construction rejects unsupported filter values. Added backend eligibility/filter regression coverage and native query tests. F-113 and F-114 remain partial pending exact-head CI and device acceptance (F-113 also needs work eligibility preference acceptance). No migration, deployment or provider activation. Next: verify CI, exercise filters on native device, then close F-086 custom application questions with candidate/recruiter acceptance evidence.
+
+## Chat continuation · application questions
+
+F-086 now preserves question wording at submission and renders paired questions/answers in candidate and authorized recruiter web/mobile history and exports. Legacy submissions have numbered answers without inventing question wording. Withdrawal and anonymity still redact question/answer data for recruiters. Added focused backend regression and extended the existing cross-session browser journey. Fixed F-113/F-114 evidence labels to match ops/verify_scope.py (prior mobile CI passed; backend-web had stopped at the matrix format gate). F-086, F-113 and F-114 remain partial pending exact-head CI and applicable client acceptance. No schema migration or external activation.

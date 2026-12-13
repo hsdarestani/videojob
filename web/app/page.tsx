@@ -1013,7 +1013,7 @@ export default function Home() {
                   {job.questions.map((q, i) => (
                     <label key={i}>
                       {q}
-                      <input required name={"q" + i} />
+                      <input required maxLength={500} name={"q" + i} />
                     </label>
                   ))}
                   <button className="primary" disabled={busy}>
@@ -1429,7 +1429,7 @@ export default function Home() {
                   </label>
                   <label>
                     {t("Frage (optional)", "Question (optional)")}
-                    <input name="question" />
+                    <input name="question" maxLength={200} />
                   </label>
                   <SearchFields en={en} publish />
                   <button className="primary" disabled={busy}>

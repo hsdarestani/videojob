@@ -18,6 +18,9 @@ test("employer publishes and candidate applies across separate sessions", async 
     .getByLabel("Beschreibung")
     .fill("Prototype with the design team.");
   await employer.getByLabel("Brutto").fill("70000");
+  const question = "Which design tool do you use?";
+  const answer = "Figma and Penpot";
+  await employer.getByLabel("Frage (optional)", { exact: true }).fill(question);
   await employer
     .getByRole("button", { name: "Veröffentlichen", exact: true })
     .click();
@@ -52,6 +55,7 @@ test("employer publishes and candidate applies across separate sessions", async 
     "true",
   );
   await page.getByText("Bewerben", { exact: true }).click();
+  await page.getByLabel(question, { exact: true }).fill(answer);
   await page.getByText("Jetzt absenden").click();
   await expect(page.getByText("Bewerbung gesendet")).toBeVisible();
   await page.getByText("Bewerbungen", { exact: true }).click();
@@ -60,6 +64,9 @@ test("employer publishes and candidate applies across separate sessions", async 
   await page.context().setOffline(true);
   await employer.getByText("Bewerbungen", { exact: true }).click();
   await expect(employer.getByText(title)).toBeVisible();
+  const responseCard = employer.locator("section.card").filter({ hasText: title });
+  await expect(responseCard.getByText(question, { exact: true })).toBeVisible();
+  await expect(responseCard.getByText(answer, { exact: true })).toBeVisible();
   await employer
     .getByRole("button", { name: "Match", exact: true })
     .first()
