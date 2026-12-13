@@ -1,3 +1,4 @@
+from django.conf import settings
 import subprocess, tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -652,4 +653,128 @@ class Contention(TransactionTestCase):
             self.assertEqual(sorted(pool.map(reserve, people)), [201, 409])
         self.assertEqual(
             Reservation.objects.filter(shift=slot, confirmed=True).count(), 1
+        )
+
+
+@override_settings(
+    IDENTITY_ORIGIN="https://controlled.example.invalid",
+    EMAIL_HOST="smtp.example.invalid",
+    IDENTITY_RECIPIENTS={"mail@example.invalid"},
+    EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"],
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+class Mailbox(TransactionTestCase):
+    def setUp(self):
+        cache.clear()
+        self.c = APIClient()
+        self.request = "/api/identity/request/"
+        self.complete = "/api/identity/complete/"
+        self.email = "mail@example.invalid"
+        self.data = dict(
+            purpose="verify",
+            password="Local-Synthetic-Only74!",
+            age="adult",
+            consent=True,
+            role="candidate",
+        )
+        from .tasks import deliver_link
+
+        self.eager = patch("jobs.tasks.deliver_link.delay", new=deliver_link.run)
+        self.eager.start()
+        self.addCleanup(self.eager.stop)
+
+    def send(self, purpose):
+        from django.core import mail
+
+        result = self.c.post(
+            self.request, dict(email=self.email, purpose=purpose), format="json"
+        )
+        self.assertEqual(result.status_code, 202)
+        self.assertEqual(mail.outbox[-1].to, [self.email])
+        return (
+            mail.outbox[-1]
+            .body.split(settings.IDENTITY_ORIGIN + "/#" + purpose + "=")[1]
+            .split()[0]
+        )
+
+    def test_mailbox(self):
+        from .models import Device
+        from django.core import mail
+
+        self.assertEqual(
+            APIClient(enforce_csrf_checks=True).post(self.request, {}).status_code, 403
+        )
+        self.assertEqual(
+            self.c.post(
+                "/api/auth/register/", dict(self.data, email=self.email), format="json"
+            ).status_code,
+            403,
+        )
+        token = self.send("verify")
+        self.send("verify")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertFalse(User.objects.filter(username=self.email).exists())
+        form = dict(self.data, token=token)
+        for override in [
+            dict(token="bad"),
+            dict(consent=False),
+            dict(password="1234"),
+            dict(purpose="reset"),
+        ]:
+            self.assertEqual(
+                self.c.post(
+                    self.complete, {**form, **override}, format="json"
+                ).status_code,
+                400,
+            )
+        self.assertEqual(
+            self.c.post(self.complete, form, format="json").status_code, 204
+        )
+        self.assertEqual(self.c.get("/api/me/").data["email"], self.email)
+        self.assertEqual(
+            self.c.post(self.complete, form, format="json").status_code, 400
+        )
+        user = User.objects.get(username=self.email)
+        Device.objects.create(user=user, digest="old")
+        token = self.send("reset")
+        data = dict(purpose="reset", token=token, password="Different-only-47!")
+        other = APIClient()
+        self.assertEqual(
+            other.post(self.complete, data, format="json").status_code, 204
+        )
+        self.assertEqual(
+            other.post(self.complete, data, format="json").status_code, 400
+        )
+        self.assertFalse(Device.objects.filter(user=user).exists())
+        self.assertEqual(self.c.get("/api/me/").status_code, 403)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(data["password"]))
+
+    def test_mail_boundaries(self):
+        from django.core import mail
+
+        for email in (self.email, "outside@example.invalid"):
+            result = self.c.post(
+                self.request, dict(email=email, purpose="reset"), format="json"
+            )
+            self.assertEqual(result.data, {"accepted": True})
+        self.assertEqual(len(mail.outbox), 0)
+        token = self.send("verify")
+        with self.settings(SANDBOX=True):
+            self.assertEqual(
+                self.c.post(
+                    self.complete, dict(self.data, token=token), format="json"
+                ).status_code,
+                403,
+            )
+            self.assertEqual(
+                self.c.post(self.request, {}, format="json").status_code, 403
+            )
+        cache.clear()
+        self.assertEqual(
+            self.c.post(
+                self.complete, dict(self.data, token=token), format="json"
+            ).status_code,
+            400,
         )

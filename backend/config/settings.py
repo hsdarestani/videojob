@@ -166,3 +166,20 @@ if SANDBOX:
     REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["anon"] = "120/min"
 SPECTACULAR_SETTINGS["PREPROCESSING_HOOKS"] = ["jobs.schema.canonical"]
 SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"] = {"CountryEnum": ["DE", "AT", "CH"]}
+
+# No public enrollment. Verified flows require an explicit origin and an
+# operator-managed list of synthetic recipients in a controlled environment.
+IDENTITY_ORIGIN = env.get("VJ_IDENTITY_ORIGIN", "").rstrip("/")
+IDENTITY_RECIPIENTS = frozenset(
+    value.strip().lower()
+    for value in env.get("VJ_IDENTITY_RECIPIENTS", "").split(",")
+    if value.strip()
+)
+PASSWORD_RESET_TIMEOUT = 1800
+EMAIL_HOST = env.get("VJ_EMAIL_HOST", "")
+EMAIL_PORT = int(env.get("VJ_EMAIL_PORT", "587"))
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = env.get("VJ_EMAIL_USER", "")
+EMAIL_HOST_PASSWORD = env.get("VJ_EMAIL_PASSWORD", "")
+EMAIL_TIMEOUT = 8
+DEFAULT_FROM_EMAIL = env.get("VJ_EMAIL_FROM", "videojob@example.invalid")

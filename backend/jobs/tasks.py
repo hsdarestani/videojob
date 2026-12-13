@@ -116,3 +116,17 @@ def process(pk):
     except Exception:
         shutil.rmtree(out, ignore_errors=True)
         Asset.objects.filter(pk=pk).update(state="quarantine")
+
+
+@shared_task(soft_time_limit=20, time_limit=25)
+def deliver_link(recipient_key, purpose, language):
+    from django.utils.crypto import salted_hmac, constant_time_compare
+    from .identity import deliver
+
+    for email in settings.IDENTITY_RECIPIENTS:
+        if constant_time_compare(
+            salted_hmac("identity-limit", email, algorithm="sha256").hexdigest(),
+            recipient_key,
+        ):
+            deliver(email, purpose, language)
+            break

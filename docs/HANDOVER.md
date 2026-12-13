@@ -31,3 +31,7 @@ e35406e passed mobile but failed the PostgreSQL socket test. Channels closes old
 ## Continuation 3 · web discovery
 
 Previous commit 9851f2e cleared PostgreSQL and mobile CI. New web work preserves selection by ID, limits warm playback to one following clip, adds save folders, deep links, keyboard controls, pointer cancellation, confirmation focus and responsive UI. 27 built, 50 partial, 51 open, zero fully accepted. Only the exact CI-passing SHA may be staged after fresh checks. Next verify timed playback, blocked registration and paired matching on that deployment. Then implement verified identity and recovery in a gated environment, plus candidate discovery controls in the recruiter dashboard.
+
+## Continuation 4 · restricted identity
+
+Branch includes restricted email registration and recovery. No database changes. 28 built, 49 partial, 51 open, zero launch accepted. Only ead70f8 is targeted by [stage-05](https://github.com/hsdarestani/beonmeet/actions/runs/49091670572). Check its final result and actual markers. Newer identity work is excluded from that promotion. Never connect public staging to email. Next check full CI including ops/test-mail.sh, then add a recruiter candidate deck with equivalent keyboard controls and revocation tests. External identity providers need approved client registrations, redirect origins, processor review and controlled recipients. No change to phases 6–12 decisions.

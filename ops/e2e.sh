@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 export VJ_LOCAL=1
+bash ops/test-mail.sh
 export VJ_DEMO_PASSWORD="$(python -c 'import secrets; print(secrets.token_urlsafe(24))')"
 cd backend
 python manage.py migrate --noinput >/dev/null

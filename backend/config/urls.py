@@ -1,3 +1,4 @@
+from jobs import identity
 from jobs import insights
 from jobs import recruitment as rec
 from django.contrib import admin
@@ -26,6 +27,9 @@ urlpatterns = [
     path("api/demo/", demo),
     path("api/health/", v.health),
     path("api/csrf/", v.csrf),
+    path("api/identity/options/", identity.options),
+    path("api/identity/request/", identity.request_link),
+    path("api/identity/complete/", identity.complete),
     path("api/auth/<str:action>/", v.account),
     path("api/me/", v.me),
     path("api/export/", v.export),

@@ -26,7 +26,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-021 | Employer benefits | Eligible job query, index | Benefit filter matches full selected tag | built | filters, exact_filters | Minimize location, require GPS permission |
 | F-022 | Jobs without experience | Eligible job query, index | Zero experience excludes positive requirements | built | filters | Minimize location, require GPS permission |
 | F-023 | Immediately available jobs | Eligible job query, index | Immediate filter excludes later starts | built | filters | Minimize location, require GPS permission |
-| F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | partial | registration | Private default, youth gate and erasure |
+| F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | built | registration, mailbox, mail_boundaries | Private default, youth gate and erasure |
 | F-025 | Apple and Google sign-in | Accounts, media, consent, external adapter | Both verified providers link without account takeover | open | — | Private default, youth gate and erasure |
 | F-026 | Personal candidate profile | Accounts, media, consent | All 26 fields round trip with visibility and deletion controls | partial | profile | Private default, youth gate and erasure |
 | F-027 | Profile photo | Accounts, media, consent | Approved photo renders only to allowed viewers | open | — | Private default, youth gate and erasure |
@@ -137,3 +137,5 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 
 - F-001–004, F-007, F-008, F-011, F-047, F-139 and F-140 have browser evidence in web/tests/discover.spec.ts and flow.spec.ts. The former exercises a selected result after following, keyboard and pointer navigation, diagonal suppression, anonymous confirmation and Escape, a persisted folder, exact deep link, narrow viewport and axe. The shared link requires login and the same eligible audience. Sandbox pairs intentionally cannot follow each other's links.
 - F-003 and F-047 also have mobile/gestures.test.mjs. F-054/055 have web/tests/time.spec.ts. JS and Chromium tests do not establish device acceptance. Folder reminders, caption workflows and full translation remain open.
+
+F-024 includes restricted enrollment and password reset through Django mail, tested by web/tests/mailbox.spec.ts with a temporary local outbox and two browser sessions. The public staging build has no enrollment path. External delivery, operational monitoring and signed-device verification remain unaccepted.

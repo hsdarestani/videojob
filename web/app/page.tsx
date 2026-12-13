@@ -24,6 +24,7 @@ import {
 import { api, Job, Profile, Company, Asset } from "./api";
 import { SearchFields, ProfileFields, Pipeline } from "./controls";
 import { Inbox, localInstant } from "./inbox";
+import { Mailbox } from "./mailbox";
 import { Reel } from "./reel";
 import { Clip } from "./video";
 const fields = (e: FormEvent<HTMLFormElement>) => {
@@ -36,6 +37,7 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
 export default function Home() {
   const [en, language] = useState(false),
     [light, theme] = useState(false),
+    [localSignup, allowLocal] = useState(false),
     [register, signUp] = useState(false),
     [role, choose] = useState("candidate");
   const [me, identify] = useState<Profile>(),
@@ -462,11 +464,19 @@ export default function Home() {
                     <ArrowUpRight />
                   </button>
                 </form>
-                <button onClick={() => signUp(!register)}>
-                  {register
-                    ? t("Zur Anmeldung", "Back to sign in")
-                    : t("Neu registrieren", "Register")}
-                </button>
+                <Mailbox
+                  en={en}
+                  local={() => allowLocal(true)}
+                  onVerified={refresh}
+                  notify={tell}
+                />
+                {localSignup && (
+                  <button onClick={() => signUp(!register)}>
+                    {register
+                      ? t("Zur Anmeldung", "Back to sign in")
+                      : t("Neu registrieren", "Register")}
+                  </button>
+                )}
               </>
             )}
           </section>
