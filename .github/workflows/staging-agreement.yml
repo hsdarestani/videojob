@@ -1,0 +1,21 @@
+name: VideoJob staging agreement verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/recruitment-platform]
+    paths: [.github/workflows/staging-agreement.yml, web/tests/staging-agreement.spec.ts]
+permissions:
+  contents: read
+jobs:
+  agreement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd web
+          npm ci
+          VJ_LIVE_AGREEMENT_CHECK=1 npx playwright test staging-agreement.spec.ts

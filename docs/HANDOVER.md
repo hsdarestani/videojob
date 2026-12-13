@@ -120,3 +120,9 @@ Publisher created VideoJob's internal production app record 6 and linked the exi
 Stage 13 49152293603 confirmed privacy commit 77d1fbac5d7a6dddbbd2c76685b363980340b1fd and passed its staging employer-blocking smoke. Stage 14 49153081973 is tracking the verified PDF commit 1e124247d66b4e7c55851689431560277df74c70 (CI 49152725383).
 
 The launcher icons and Play graphics use the current VideoJob mark and color palette. The icons are configured in Expo and Android prebuild generated the launcher resources. See docs/store for the Play icon and both 1024 × 500 localized feature graphics. Actual store screenshots remain pending for signed native builds.
+
+## Release checkpoint
+
+Stage 14 49153081973 confirmed staging on 1e124247d66b4e7c55851689431560277df74c70 with rollback 77d1fbac5d7a6dddbbd2c76685b363980340b1fd. Three live browser scenarios and worker checks passed. The privacy change also passed the post-promotion rerun of 49152266274. F-037 is now built for development/staging, with physical device and final release acceptance still open. Graphics commit 2105e9fda32e9b3c77788e7ed98ebbbfa512c8e6 passed CI 49153352049.
+
+Publisher 49153471378 verified five draft graphic assets, created the app-specific Android upload key and obtained the current iOS App Store provisioning profile. No signed application artifact or submission exists. Play Console shows no app bundles and no releases. Apple App Store Connect API verified zero Apple builds in 49150016502. The next build needs an isolated, approved HTTPS production API in Publisher's VideoJob build environment. See RELEASE.md for the owner decisions.

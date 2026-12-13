@@ -102,3 +102,15 @@ Confirm every description against the submitted build before saving the listings
 **English.** Get to know open roles through short videos. Discover jobs, save listings you want to revisit, and apply in the app. When there is mutual interest, you can message the employer. Companies can present vacancies through video and manage their applications in one place.
 
 Before submission, collect captures from the signed release, establish verified support, privacy and deletion URLs, provide authorized reviewer accounts, and complete the rating, privacy and trader declarations for the actual release.
+
+## Production activation inputs
+
+| Area | Exact record or setting | Outstanding input or verification |
+|---|---|---|
+| Publisher app | [VideoJob app 6](https://publisher.smarbiz.sbs/apps/6/) · Build config `env.EXPO_PUBLIC_API_URL` | Set the approved, independently deployed HTTPS production endpoint ending in `/api/`. The staging hostname is reserved for synthetic traffic. |
+| Backup | [Smarbiz-Backup VideoJob integration](https://github.com/hsdarestani/Smarbiz-Backup/pull/3) · destination, age recipient, retention | Approve the off-site bucket/prefix, public recipient key and retention schedule. Record a complete production-style database and media restore before activation. |
+| Apple | [App 6846818536](https://appstoreconnect.apple.com/apps/6846818536/distribution/ios/version/inflight) · App Privacy, Age Rating, App Review, Availability | Finish actual production disclosures, reviewer access, device captures and DACH territories. Check the editable version against the signed build before attaching it. |
+| Google Play | [App 4973566133089573823](https://play.google.com/console/u/0/developers/5407401102636608516/app/4973566133089573823/app-dashboard) · App content, App integrity, store listing and testing | Confirm the upload certificate in App integrity, trader details, Data safety, reviewer access, content/target audience and account-specific release eligibility. |
+| Product and legal | DACH privacy, terms, employment/AI review and commercial provider configuration | Approve legal copy, retention, real providers, integration credentials, entitlement prices and spending caps. Associate the exact store products only after prices and purchase treatment are approved. |
+
+[Publisher 49153471378](https://github.com/hsdarestani/publisher/actions/runs/49153471378) verified the local graphics and app-specific signing preparation. Record 6 has both store accounts and two listing drafts. Distribution archive, device acceptance, provider acceptance, store submission and release approval are separate pending gates.
