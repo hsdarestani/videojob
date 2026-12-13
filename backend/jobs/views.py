@@ -616,7 +616,10 @@ def content(r, pk):
     company.description = data["description"]
     company.benefits = list(dict.fromkeys(data["benefits"]))
     if "locations" in data:
-        company.locations = list({v.casefold(): v for v in reversed(data["locations"])}.values())[::-1]
+        locations = {}
+        for value in data["locations"]:
+            locations.setdefault(value.casefold(), value)
+        company.locations = list(locations.values())
     company.save(update_fields=["description", "benefits", "logo", "locations"])
     audit(r.user, "company.content", pk)
     return Response(Organization(company).data)
