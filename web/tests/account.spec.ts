@@ -58,12 +58,17 @@ test("private CV approval, profile use, privacy and revocation persist across re
   await page.getByRole("link", { name: "Impressum", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Impressum", exact: true })).toBeVisible();
   await expect(page.getByText(/Entwurf zur Freigabe/)).toBeVisible();
+  await page.getByRole("link", { name:"English", exact:true }).click();
   await expect(page.getByRole("heading", { name: "Legal notice", exact: true })).toBeVisible();
+  await page.getByRole("link", { name:"Deutsch", exact:true }).click();
   await page.getByRole("link", { name: "Nutzungsbedingungen" }).click();
   await expect(page.getByRole("heading", { name: "Nutzungsbedingungen", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Datenschutz", exact: true }).click();
+  await page.getByRole("link", { name:"English", exact:true }).click();
   await expect(page.getByRole("heading", { name: "Privacy Policy", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Delete your account/ })).toHaveAttribute("href", "/account-deletion");
+  await expect(page.getByRole("link", { name: /Delete your account/ })).toHaveAttribute("href", "/account-deletion#english");
+  await page.getByRole("link", { name:"Delete your account" }).click();
+  await expect(page.getByRole("heading", { name:"Delete your account" })).toBeVisible();
 
   await page.goto("/account-deletion");
   await page.getByRole("link", { name: /Zur Kontolöschung/ }).click();
@@ -72,4 +77,24 @@ test("private CV approval, profile use, privacy and revocation persist across re
   await page.getByRole("button", { name: "Löschung bestätigen" }).click();
   await expect(page.getByRole("button", { name: "Anmelden", exact: true })).toBeVisible();
   expect((await page.request.get("/api/me/")).status()).toBe(403);
+});
+
+test("policy and deletion links keep the selected language across phone and desktop layouts", async ({page}) => {
+  for (const route of ["terms","privacy","impressum","account-deletion"]) {
+    await page.goto("/"+route+"#english");
+    for (const lang of ["en","de"]) {
+      const article = page.getByRole("article");
+      await expect(article).toHaveAttribute("lang",lang);
+      for (const width of [320,360,375,393,430,768,1280]) {
+        await page.setViewportSize({width,height:844});
+        expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+        const title = await article.locator("h1").boundingBox();
+        const header = await article.locator("header").boundingBox();
+        expect(title!.y).toBeGreaterThanOrEqual(header!.y+header!.height);
+        if (width===320 && process.env.VJ_CAPTURE)
+          await page.screenshot({path:process.env.VJ_CAPTURE+"/"+route+"-"+lang+".png"});
+      }
+      if(lang==="en")await page.getByRole("link",{name:"Deutsch", exact:true}).click();
+    }
+  }
 });

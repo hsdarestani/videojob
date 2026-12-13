@@ -22,23 +22,24 @@ Scores are provisional for the observed web states only. 1 means unfinished, 2 f
 | Surface | Evidence and observations | Score | Outstanding acceptance |
 |---|---|---|---|
 | Welcome, sign-in, candidate role and registration | Local form, password reveal, age and consent, live private role selector | 3 | Interrupted enrollment, long errors and employer registration |
-| Verification, federation, recovery and legal pages | Local fixtures do not establish live delivery | NR | Sender, approved documents, device handoff and resets |
+| Verification, federation and recovery | Local fixtures do not establish live delivery | NR | Sender, approved documents, device handoff and resets |
+| Terms, privacy, imprint and account deletion | German titles split mid-word and language versions appeared together at 320 px. Revised reading layout, language links and viewport regression coverage | 3 | Legal approval, reader checks and live link verification |
 | Feed, details, folders and preferences | Touch and keyboard navigation, save, language and theme changes, preview playback | 3 | Constrained bandwidth, interruption, exhaustion and long text |
 | Search, map and filter disclosure | Local listings, map layers, salary selection restored across navigation and reset | 3 | Permission denial, narrow-screen filter recovery and large result sets |
 | Application submission and status | Screening answers, stage history, withdrawal and empty lists | 3 | More complex histories and assistive technology |
 | Inbox, unread, notifications and reminders | Separate list, latest shared message ordering, scoped reads and conversation links | 3 | Multiple devices, high volume and push handoff |
-| Candidate and recruiter conversation | Embedded form replaced. Lost response retry yielded a single persisted reply. Employer note excluded. Direct link and interview acceptance exercised | 3 | Full keyboard and reader checks, abuse workflows and long sessions. Document access limited to existing application grants |
+| Candidate and recruiter conversation | Embedded form replaced. Lost response retry yielded a single persisted reply. Employer note excluded. Direct link and interview acceptance exercised | 3 | Full keyboard and reader checks, completed block and long sessions. Document access limited to existing application grants |
 | Interview details and calendar | Candidate accepted a dated invitation and calendar API included the application | 3 | Rescheduling, timezone transitions and external calendar clients |
 | Shift selection and allocation | Request, capacity, approval and cancellation in paired sessions | 3 | Concurrent final seat and native calendar behavior |
 | Profile, files and account privacy | Completion, private CV, approval, use and revocation across reload | 3 | Public preview, long portfolios, denied uploads and media permissions |
 | Candidate and employer community | Empty event lists, referral navigation and private pool restriction | 2 | Populated events, reviews and validation |
 | Employer dashboard, vacancies and talent | Search, metrics, publishing, gesture and keyboard invitations | 3 | Larger portfolios, reporting and empty pipelines |
-| Company, verification and team access | Company details moved above account tools. Owners can expand an editor with visual logo options | 2 | Owner and member comparison, real logo uploads and verification transitions |
+| Company, verification and team access | Company details moved above account tools. Tested editing Kern Studio among three organizations | 3 | Owner and member comparison, real logo uploads and verification transitions |
 | Agreements and signatures | Version details and confirmation revised | NR | Signed lifecycle, rejected versions and PDF sharing |
 | Plans, payments, receipts and refunds | Provider fixtures only | NR | Approved prices, real callbacks and recovery |
 | Operations dashboard and review queues | Local staff queue checks, filters, bounded pages and permission tests | 3 | Individual decisions, audit detail and all permission combinations |
 | Other staff tools, support, assisted creation and studio | Partial functional coverage | NR | Detailed visual review and failure states |
-| Android and iOS, all applicable rows | Source changes, unit checks and JavaScript export only | NR | Signed builds, physical devices, keyboard, insets, TalkBack, VoiceOver, sharing and store captures |
+| Android and iOS, all applicable rows | Source changes, unit checks, production JS exports and Expo prebuild | NR | Signed builds, physical devices, keyboard, insets, TalkBack, VoiceOver, sharing and store captures |
 
 ## Reproduction and limits
 

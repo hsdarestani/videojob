@@ -16,17 +16,19 @@ export function LegalLinks({ en = false }: { en?: boolean }) {
   );
 }
 
-export function LegalNotice() {
+let verification: Promise<{ approved_legal_version?: string }> | undefined;
+export function LegalNotice({ en }: { en: boolean }) {
   const [approved, markApproved] = useState(false);
   useEffect(() => {
-    void api<{ approved_legal_version?: string }>("identity/options/")
+    verification ??= api<{ approved_legal_version?: string }>("identity/options/").finally(() => { verification = undefined; });
+    void verification
       .then(({ approved_legal_version }) => markApproved(approved_legal_version === LEGAL_VERSION))
       .catch(() => {});
   }, []);
   return (
     <p>
       Version {LEGAL_VERSION}
-      {!approved && <> · Entwurf zur Freigabe <span lang="en">/ Draft for approval</span></>}
+      {!approved && (en ? " · Draft for approval" : " · Entwurf zur Freigabe")}
     </p>
   );
 }

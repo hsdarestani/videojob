@@ -229,3 +229,15 @@ body:has(dialog[open]) { overflow:hidden }
 .brandChoices label {display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .brandChoices input {width:20px;height:20px;accent-color:var(--accent)}
 .brandChoices img,.identity img {object-fit:contain;border-radius:10px}
+
+/* Fragment links also select the document language before hydration. */
+.readingPage #english:not(:target), .readingPage #english:target + #deutsch {display:none}
+.readingPage article {max-width:740px;margin:auto;padding:max(12px,env(safe-area-inset-top)) clamp(16px,5vw,36px) max(40px,env(safe-area-inset-bottom));overflow-wrap:anywhere}
+.readingPage header {position:static;padding:0;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:10px}
+.readingPage header a:first-child {font-size:21px;color:var(--ink);font-weight:800;text-decoration:none}
+.readingPage h1 {font-size:clamp(22px,6.6vw,36px);line-height:1.2;letter-spacing:-.04em;margin:28px 0 8px;hyphens:auto}
+.readingPage h2 {font-size:20px;letter-spacing:-.02em;line-height:1.3;margin:28px 0 8px;hyphens:auto}
+.readingPage p {font-size:16px;line-height:1.65;color:var(--soft);margin:0 0 16px}
+.readingPage a {display:inline-flex;align-items:center;min-height:44px;color:var(--pop);text-underline-offset:4px}
+.readingPage footer {margin-top:24px;padding-top:12px;border-top:1px solid var(--line)}
+.readingPage footer .row {display:flex;flex-wrap:wrap;gap:4px 20px}
