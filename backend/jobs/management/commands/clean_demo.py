@@ -1,4 +1,4 @@
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.conf import settings
 from django.utils.timezone import now
 from datetime import timedelta
@@ -8,7 +8,7 @@ from jobs.models import Company, Profile, User
 class Command(BaseCommand):
     def handle(self, **kwargs):
         if not settings.SANDBOX:
-            raise CommandError("Sandbox only")
+            return
         keys = list(
             Profile.objects.filter(
                 sandbox__isnull=False, created__lt=now() - timedelta(hours=3)

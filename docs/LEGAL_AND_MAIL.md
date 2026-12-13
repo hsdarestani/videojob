@@ -18,3 +18,9 @@ References for review: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)
 - Publish SPF and DKIM values supplied by the approved provider and review DMARC policy with the domain owner before changing it. Then deliver verification, reset and one opted-in application update to an authorized mailbox and confirm `spf=pass`, `dkim=pass`, and `dmarc=pass` in the received authentication headers. [STRATO DKIM](https://www.strato.de/faq/mail/wie-kann-ich-fuer-meine-domain-die-dkim-einstellungen-aendern/) · [STRATO DMARC](https://www.strato.de/faq/hosting/DMARC-Policy/)
 
 VideoJob keeps public signup disabled during the legal and provider review. The verified enrollment link is time-limited, and password reset revokes native sessions. Application email updates are opt-in, rate-limited, and omit employer, vacancy, status and document details.
+
+## Deploying the approved configuration
+
+Build the web image with `--build-arg NEXT_PUBLIC_SANDBOX=0` for the public release. Build with the default value for the preview. From the existing protected host runner, `bash stage.sh <revision> public` applies `public.yml` to the same deployment. The installer checks the web image mode, starts the private scanner, validates the public prerequisites and skips demo seeding. Subsequent rollouts retain the successful deployment mode. A public installation requires a public-compatible rollback image.
+
+The public preflight requires the approved policy version, verified authenticated SMTP, healthy file scanning and retired synthetic accounts and listings. Leave demo data and the registration flag as they are until the operator, policy, authorized sender and mailbox readback have been confirmed. The review contact can use the existing protected deployment and store account interfaces to supply these values.
