@@ -1,38 +1,36 @@
 from django.contrib import admin
 from .models import Company, Membership, Job, Report, Audit
+from .operations import CompanyReviewAdmin, JobReviewAdmin, ReportReviewAdmin, ScopedMembershipAdmin
 
 admin.site.site_header = "VideoJob · Operations"
 
 
-@admin.register(Company)
-class Companies(admin.ModelAdmin):
-    list_display = ["name", "approved", "created"]
-
-    def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-        Audit.objects.create(
-            actor=request.user,
-            action="company.approved" if obj.approved else "company.pending",
-            reference=str(obj.pk),
-        )
-
-
-@admin.register(Job)
-class Jobs(admin.ModelAdmin):
-    list_display = ["title", "company", "suspended", "expires"]
-    fields = ["title", "company", "description", "suspended"]
-    readonly_fields = ["title", "company", "description"]
-
-
-admin.site.register([Membership, Report])
+admin.site.register(Company, CompanyReviewAdmin)
+admin.site.register(Job, JobReviewAdmin)
+admin.site.register(Report, ReportReviewAdmin)
+admin.site.register(Membership, ScopedMembershipAdmin)
 
 from .models import Ticket
 
 
 @admin.register(Ticket)
 class Support(admin.ModelAdmin):
-    list_display = ["subject", "created", "resolved"]
+    list_display = ["id", "subject", "created", "resolved"]
     readonly_fields = ["author", "subject", "body"]
+    list_filter = ["resolved"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(author__profile__sandbox=None)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        obj.save(update_fields=["response", "resolved"])
+        Audit.objects.create(actor=request.user, action="support.review", reference=str(obj.pk))
 
 from . import community_admin
 from . import billing_admin

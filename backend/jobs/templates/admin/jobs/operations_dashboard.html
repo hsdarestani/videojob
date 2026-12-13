@@ -1,0 +1,9 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div id="content-main">
+<p>Counts exclude paired demonstration tenants. Only authorized queues are shown.</p>
+{% for card in cards %}
+<div class="module"><h2><a href="{% url card.url %}">{{ card.label }}</a></h2><p>{{ card.count }}</p></div>
+{% empty %}<p>No operational queues are assigned to your account.</p>{% endfor %}
+</div>
+{% endblock %}

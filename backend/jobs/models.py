@@ -65,6 +65,8 @@ class Asset(Record):
     file = m.FileField(upload_to="incoming/")
     duration = m.FloatField(default=0)
     approved = m.BooleanField(default=False)
+    moderation_note = m.CharField(max_length=1000, blank=True)
+    appeal = m.CharField(max_length=1000, blank=True)
 
 
 class Job(Record):
@@ -156,6 +158,7 @@ class Audit(Record):
     actor = m.ForeignKey(User, m.SET_NULL, null=True)
     action = m.CharField(max_length=60)
     reference = m.CharField(max_length=64)
+    reason = m.CharField(max_length=1000, blank=True)
 
 
 class Shift(Record):

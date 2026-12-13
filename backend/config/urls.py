@@ -47,6 +47,7 @@ urlpatterns = (
         path("api/requests/<int:pk>/accept/", rec.accept),
         path("api/companies/<int:pk>/templates/", rec.templates),
         path("api/support/", rec.support),
+        path("admin/operations/", admin.site.admin_view(__import__("jobs.operations", fromlist=["dashboard"]).dashboard), name="operations_dashboard"),
         path("admin/", admin.site.urls),
         path("api/schema/", SpectacularAPIView.as_view()),
         path("api/demo/", demo),
@@ -71,6 +72,7 @@ urlpatterns = (
         path("api/applications/<int:pk>/<str:action>/", v.transition),
         path("api/assets/", media.assets),
         path("api/assets/<uuid:pk>/approve/", media.approve),
+        path("api/assets/<uuid:pk>/appeal/", media.appeal),
         path("api/assets/<uuid:pk>/<str:name>", media.file),
     ]
 )

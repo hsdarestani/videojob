@@ -165,7 +165,7 @@ class Vacancy(s.ModelSerializer):
         super().__init__(*args, **kwargs)
         user = self.context.get("user")
         self.fields["company"].queryset = (
-            Company.objects.filter(membership__user=user, approved=True)
+            Company.objects.filter(membership__user=user, approved=True, sandbox=user.profile.sandbox)
             if user
             else Company.objects.none()
         )

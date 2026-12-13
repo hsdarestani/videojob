@@ -229,9 +229,13 @@ def company_action(r, pk, action):
 @api_view(["GET", "POST"])
 def jobs(r):
     if r.method == "POST":
-        role(r.user, "employer")
+        p = role(r.user, "employer")
+        require(p.adult)
         with transaction.atomic():
-            obj = valid(Vacancy, r, context={"user": r.user}).save()
+            form = valid(Vacancy, r, context={"user": r.user})
+            one(Company.objects.select_for_update(), pk=form.validated_data["company"].pk,
+                approved=True, sandbox=p.sandbox, membership__user=r.user)
+            obj = form.save()
             from .entitlements import consume
             consume(obj, r.user)
         audit(r.user, "publish", obj.pk)
@@ -325,7 +329,10 @@ def interact(r, pk, action):
         reason = r.data.get("reason")
         if not isinstance(reason, str) or not reason.strip():
             raise ValidationError()
-        Report.objects.create(user=r.user, job=job, reason=reason[:1000])
+        report, created = Report.objects.get_or_create(user=r.user, job=job,
+            reason=reason.strip()[:1000], resolved=False)
+        if created:
+            audit(r.user, "report.created", report.pk)
     else:
         require(action in ("like", "save", "skip", "view"))
         if r.data.get("enabled") is False:
@@ -435,7 +442,9 @@ def permitted(user):
         user_id=OuterRef("candidate_id"), blocked=OuterRef("job__company_id")
     )
     return q.filter(
-        job__company__membership__user=user, job__company__approved=True
+        job__company__membership__user=user, job__company__approved=True,
+        job__company__sandbox=user.profile.sandbox,
+        candidate__is_active=True, candidate__profile__sandbox=user.profile.sandbox,
     ).filter(~Exists(blocked))
 
 

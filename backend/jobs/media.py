@@ -50,7 +50,7 @@ def assets(r):
             list(
                 Asset.objects.filter(owner=r.user)
                 .order_by("-created")
-                .values("id", "kind", "state", "duration", "approved")
+                .values("id", "kind", "state", "duration", "approved", "moderation_note", "appeal")
             )
         )
     # No public or paired sandbox uploads. Edge body limits are still required.
@@ -122,6 +122,18 @@ def approve(r, pk):
         a.approved = consent
         a.save(update_fields=["approved"])
     Audit.objects.create(actor=r.user, action=action, reference=str(pk))
+    return Response(status=204)
+
+
+@extend_schema(request=dict, responses={204: None})
+@api_view(["POST"])
+@transaction.atomic
+def appeal(r, pk):
+    a = one(Asset.objects.select_for_update(), pk=pk, owner=r.user, state="held")
+    require(r.user.profile.adult and not a.appeal and r.data.get("consent") is True)
+    a.appeal = serializers.CharField(max_length=1000).run_validation(r.data.get("reason"))
+    a.save(update_fields=["appeal"])
+    Audit.objects.create(actor=r.user, action="asset.appeal", reference=str(pk))
     return Response(status=204)
 
 
