@@ -17,6 +17,8 @@ export type Profile = {
   };
 };
 export type Company = {
+  owner?: boolean;
+  benefits: string[];
   id: number;
   name: string;
   approved: boolean;

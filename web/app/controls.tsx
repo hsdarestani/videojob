@@ -243,40 +243,6 @@ export function ProfileFields({ me, en }: { me: Profile; en: boolean }) {
     </>
   );
 }
-export function Pipeline({ id, en }: { id: number; en: boolean }) {
-  type Card = { alias: string; profession?: string; availability: string };
-  const [cards, show] = useState<Card[]>(),
-    [msg, tell] = useState("");
-  const load = () =>
-    api<Card[]>("jobs/" + id + "/candidates/")
-      .then(show)
-      .catch(() => tell("Error"));
-  return (
-    <details
-      onToggle={(e) => {
-        if (e.currentTarget.open) load();
-      }}
-    >
-      <summary>{en ? "Explore candidates" : "Talente entdecken"}</summary>
-      {cards && !cards.length && (
-        <p>{en ? "No visible candidates" : "Keine sichtbaren Profile"}</p>
-      )}
-      {cards?.map((c) => (
-        <button
-          key={c.alias}
-          onClick={() =>
-            api("jobs/" + id + "/candidates/", { alias: c.alias })
-              .then(() => tell(en ? "Request sent" : "Anfrage gesendet"))
-              .catch(() => tell("Error"))
-          }
-        >
-          {c.profession || "Anonym"} · {en ? "Invite" : "Anfragen"}
-        </button>
-      ))}
-      {msg}
-    </details>
-  );
-}
 export function Requests({
   en,
   refresh,

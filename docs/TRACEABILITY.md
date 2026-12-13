@@ -47,7 +47,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-042 | Real-time application status | Visibility, jobs, snapshots | Status arrives without reload and recovers after reconnect | partial | socket_revocation | No identity leak, record consent and human decisions |
 | F-043 | Withdraw application | Visibility, jobs, snapshots | Withdrawal persists and disables further recruiter changes | built | application | No identity leak, record consent and human decisions |
 | F-044 | Application history | Visibility, jobs, snapshots | Ordered events include time, vacancy and final outcome | built | application | No identity leak, record consent and human decisions |
-| F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | partial | requests | No identity leak, record consent and human decisions |
+| F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | partial | requests, deck_revocation | No identity leak, record consent and human decisions |
 | F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | partial | requests, application | No identity leak, record consent and human decisions |
 | F-047 | Anonymous application | Visibility, jobs, snapshots | Withhold identity and file metadata until explicit release | partial | anonymity, identity_consent | No identity leak, record consent and human decisions |
 | F-048 | AI job-fit indicator | Visibility, jobs, snapshots, AI adapter | Explain job fit with correction and human review | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
@@ -65,10 +65,10 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-064 | Published job video overview | Membership, operator review | Only live videos for selected company appear | partial | company_insights | Scope access by organization and office |
 | F-065 | Employee reviews | Membership, operator review | Moderated employee feedback can be reported | open | — | Scope access by organization and office |
 | F-066 | Application process reviews | Membership, operator review | Application feedback requires eligible participation | open | — | Scope access by organization and office |
-| F-067 | Company culture and benefits | Membership, operator review | Culture and benefits are editable per company | open | — | Scope access by organization and office |
+| F-067 | Company culture and benefits | Membership, operator review | Culture and benefits are editable per company | built | company_content | Scope access by organization and office |
 | F-068 | Multiple recruiters per account | Membership, operator review | Revoking recruiter access takes effect immediately across locations | partial | — | Scope access by organization and office |
 | F-069 | Company profile with followers | Membership, operator review | Followers count updates after following and blocking | partial | company_insights | Scope access by organization and office |
-| F-070 | Employer web dashboard | Membership, operator review | Dashboard manages owned vacancies and applicants with no tenant leakage | partial | — | Scope access by organization and office |
+| F-070 | Employer web dashboard | Membership, operator review | Dashboard manages owned vacancies and applicants with no tenant leakage | partial | company_insights, company_content | Scope access by organization and office |
 | F-071 | Upload short videos from gallery | Approval, storage, worker | Pick clip, reject over 180 seconds, scan and stream valid file | partial | media | Quarantine uploads, check ownership and limits |
 | F-073 | Integrated video editor | Approval, storage, worker | Trim, preview and save without changing source | open | — | Quarantine uploads, check ownership and limits |
 | F-077 | AI job description creation | Approval, storage, worker, AI adapter | Employer approves editable job copy before publishing | open | — | Quarantine uploads, check ownership and limits; no autonomous rejection |
@@ -81,7 +81,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-085 | Automatically deactivate expired postings | Approval, storage, worker | Expired vacancy vanishes and rejects new submissions | built | filters | Quarantine uploads, check ownership and limits |
 | F-086 | Custom application questions | Approval, storage, worker | Reject fourth question and show answers to authorized reviewers | partial | company | Quarantine uploads, check ownership and limits |
 | F-087 | Applicant overview | Applications, recruiter grants | Each recruiter sees only permitted applicants | built | application, inbox_cursor | Tenant filtering, redact anonymous data and audit |
-| F-088 | Swipe candidate profiles | Applications, recruiter grants | Swipe and accessible alternative select same candidate | open | — | Tenant filtering, redact anonymous data and audit |
+| F-088 | Swipe candidate profiles | Applications, recruiter grants | Swipe and accessible alternative select same candidate | built | deck_revocation, requests | Tenant filtering, redact anonymous data and audit |
 | F-089 | Accept or reject candidates | Applications, recruiter grants | Recruiter records decision and rejected candidate is notified | partial | application | Tenant filtering, redact anonymous data and audit |
 | F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | built | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-091 | AI candidate recommendations | Applications, recruiter grants, AI adapter | Show explainable suggestions without auto rejection | open | — | Tenant filtering, redact anonymous data and audit; no autonomous rejection |
@@ -139,3 +139,5 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 - F-003 and F-047 also have mobile/gestures.test.mjs. F-054/055 have web/tests/time.spec.ts. JS and Chromium tests do not establish device acceptance. Folder reminders, caption workflows and full translation remain open.
 
 F-024 includes restricted enrollment and password reset through Django mail, tested by web/tests/mailbox.spec.ts with a temporary local outbox and two browser sessions. The public staging build has no enrollment path. External delivery, operational monitoring and signed-device verification remain unaccepted.
+
+F-045, F-070 and F-088 include web/tests/employer.spec.ts. The recruiter can browse by company, inspect aggregate metrics and use keyboard, pointer or button selection. Only a separate confirmation creates an invitation. F-067 uses the existing company description for culture and a separate list of benefits. No name or approval mutation is permitted through that endpoint.

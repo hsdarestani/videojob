@@ -1,0 +1,351 @@
+import { useEffect, useRef, useState } from "react";
+import { api, Job, Company } from "./api";
+import {
+  ArrowLeft,
+  ArrowRight,
+  UserRoundCheck,
+  Send,
+  ShieldCheck,
+} from "lucide-react";
+type Card = {
+  alias: string;
+  profession: string | null;
+  city: string | null;
+  availability: string;
+  requested: boolean;
+};
+type Metrics = { id: number; unique_views: number; applications: number };
+
+function Discovery({ job, en }: { job: Job; en: boolean }) {
+  const t = (de: string, eng: string) => (en ? eng : de);
+  const [rows, set] = useState<Card[]>([]),
+    [index, move] = useState(0),
+    [offset, page] = useState(0),
+    [state, update] = useState(""),
+    [picked, pick] = useState(false),
+    [expanded, expand] = useState(false);
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const url = "jobs/" + job.id + "/candidates/?offset=" + offset;
+  const card = rows[index];
+  useEffect(() => {
+    let active = true;
+    set([]);
+    pick(false);
+    move(0);
+    if (!expanded) return;
+    update("loading");
+    api<Card[]>(url)
+      .then((items) => {
+        if (active) {
+          set(items);
+          update("");
+        }
+      })
+      .catch(() => {
+        if (active) update("error");
+      });
+    return () => {
+      active = false;
+    };
+  }, [url, expanded]);
+  function step(n: number) {
+    pick(false);
+    move((i) => Math.max(0, Math.min(rows.length - 1, i + n)));
+  }
+  function select() {
+    if (card && !card.requested && state === "") pick(true);
+  }
+  async function invite() {
+    if (!picked || state !== "" || card.requested) return;
+    update("busy");
+    try {
+      await api(url, { alias: card.alias });
+      set(
+        rows.map((c) =>
+          c.alias === card.alias ? { ...c, requested: true } : c,
+        ),
+      );
+      update("");
+      pick(false);
+    } catch {
+      set([]);
+      pick(false);
+      update("error");
+    }
+  }
+  return (
+    <details className="talent" onToggle={(e) => expand(e.currentTarget.open)}>
+      <summary>{t("Talente entdecken", "Explore candidates")}</summary>
+      {state === "error" ? (
+        <p role="alert">
+          {t(
+            "Profile nicht mehr verfügbar. Erneut öffnen.",
+            "Profiles unavailable. Reopen to refresh.",
+          )}
+        </p>
+      ) : state === "loading" ? (
+        <p role="status">{t("Profile laden…", "Loading profiles…")}</p>
+      ) : card ? (
+        <>
+          <article
+            className="candidate"
+            aria-live="polite"
+            tabIndex={0}
+            aria-label={t("Talentprofil", "Candidate profile")}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") step(1);
+              if (e.key === "ArrowRight") select();
+              if (e.key === "Escape") pick(false);
+            }}
+            onPointerDown={(e) => {
+              if (!e.isPrimary || e.button !== 0 || state !== "" || picked)
+                return;
+              drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+              e.currentTarget.setPointerCapture(e.pointerId);
+            }}
+            onPointerCancel={() => (drag.current = null)}
+            onPointerUp={(e) => {
+              const origin = drag.current;
+              drag.current = null;
+              if (origin?.id !== e.pointerId) return;
+              const x = e.clientX - origin.x,
+                y = e.clientY - origin.y;
+              if (Math.abs(x) > Math.max(55, Math.abs(y) * 1.3))
+                x > 0 ? select() : step(1);
+            }}
+          >
+            <small>
+              {offset + index + 1} ·{" "}
+              {card.availability === "open"
+                ? t("Offen für Angebote", "Open to offers")
+                : t("Aktiv auf Suche", "Actively looking")}
+            </small>
+            <h3>
+              {card.profession === null
+                ? t("Anonymes Profil", "Anonymous profile")
+                : card.profession ||
+                  t("Beruf nicht angegeben", "Profession not specified")}
+            </h3>
+            {card.city && <p>{card.city}</p>}
+            {card.requested && (
+              <b role="status">
+                <UserRoundCheck size={18} />{" "}
+                {t("Anfrage gesendet", "Request sent")}
+              </b>
+            )}
+          </article>
+          {picked ? (
+            <div className="row">
+              <p>
+                {t("Anfrage senden für", "Send invitation for")}{" "}
+                <strong>{job.title}</strong>?
+              </p>
+              <button disabled={state === "busy"} onClick={() => pick(false)}>
+                {t("Abbrechen", "Cancel")}
+              </button>
+              <button
+                disabled={state === "busy"}
+                className="primary"
+                onClick={invite}
+              >
+                <Send />
+                {t("Anfrage senden", "Send invitation")}
+              </button>
+            </div>
+          ) : (
+            <div className="row">
+              <button
+                aria-label={t("Vorheriges Profil", "Previous profile")}
+                disabled={!index}
+                onClick={() => step(-1)}
+              >
+                <ArrowLeft />
+              </button>
+              <button
+                disabled={index >= rows.length - 1}
+                onClick={() => step(1)}
+              >
+                {t("Weiter", "Next")}
+                <ArrowRight />
+              </button>
+              {!card.requested && (
+                <button className="primary" onClick={select}>
+                  {t("Anfragen", "Invite")}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <p>
+          {t("Keine weiteren sichtbaren Profile", "No more visible profiles")}
+        </p>
+      )}
+      {offset > 0 && (
+        <button onClick={() => page(offset - 50)}>
+          {t("Vorherige Seite", "Previous page")}
+        </button>
+      )}
+      {rows.length === 50 && (
+        <button onClick={() => page(offset + 50)}>
+          {t("Weitere Profile", "More profiles")}
+        </button>
+      )}
+    </details>
+  );
+}
+export function Vacancies({ jobs, en }: { jobs: Job[]; en: boolean }) {
+  const [stats, show] = useState<Metrics[]>([]);
+  const [company, choose] = useState(0);
+  const t = (de: string, eng: string) => (en ? eng : de);
+  const organizations = new Map(
+    jobs.map((j) => [j.company, j.organization.name]),
+  );
+  const current = company || jobs[0]?.company;
+  const visible = jobs.filter((j) => j.company === current);
+  useEffect(() => {
+    let active = true;
+    show([]);
+    if (current)
+      api<Metrics[]>("companies/" + current + "/analytics/")
+        .then((r) => {
+          if (active) show(r);
+        })
+        .catch(() => {
+          if (active) show([]);
+        });
+    return () => {
+      active = false;
+    };
+  }, [current, jobs]);
+  if (!jobs.length) return null;
+  return (
+    <section className="vacancies">
+      <label>
+        {t("Unternehmen", "Organization")}
+        <select
+          value={current}
+          onChange={(e) => choose(Number(e.target.value))}
+        >
+          {[...organizations].map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="metrics">
+        <div>
+          <strong>{visible.length}</strong>
+          {t("Stellen in der Liste", "Listed roles")}
+        </div>
+        <div>
+          <strong>
+            {stats.length ? stats.reduce((n, x) => n + x.unique_views, 0) : "–"}
+          </strong>
+          {t("Aufrufe je Stelle summiert", "Total job views")}
+        </div>
+        <div>
+          <strong>
+            {stats.length ? stats.reduce((n, x) => n + x.applications, 0) : "–"}
+          </strong>
+          {t("Eingänge", "Submissions")}
+        </div>
+      </div>
+      {visible.map((j) => {
+        const metric = stats.find((x) => x.id === j.id);
+        return (
+          <section className="card vacancy" key={j.id}>
+            <small>
+              {j.city} · {j.country}
+            </small>
+            <h2>{j.title}</h2>
+            {metric && (
+              <p>
+                {metric.unique_views} {t("Aufrufe", "views")} ·{" "}
+                {metric.applications} {t("Eingänge", "submissions")}
+              </p>
+            )}
+            <Discovery job={j} en={en} />
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+export function CompanyEditor({
+  company,
+  en,
+  refresh,
+}: {
+  company: Company;
+  en: boolean;
+  refresh: (c: Company) => void;
+}) {
+  const [status, set] = useState("");
+  const t = (de: string, eng: string) => (en ? eng : de);
+  return (
+    <section className="card">
+      <small>
+        {company.approved ? (
+          <>
+            <ShieldCheck size={17} /> {t("Verifiziert", "Verified")}
+          </>
+        ) : (
+          t("In Prüfung", "Pending review")
+        )}
+      </small>
+      <h2>{company.name}</h2>
+      {company.owner && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            set("busy");
+            try {
+              const result = await api<Company>(
+                "companies/" + company.id + "/content/",
+                {
+                  description: form.get("description"),
+                  benefits: String(form.get("benefits"))
+                    .split(",")
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                },
+                "PATCH",
+              );
+              refresh({ ...result, owner: true });
+              set("saved");
+            } catch {
+              set("error");
+            }
+          }}
+        >
+          <label>
+            {t("Über uns und Firmenkultur", "About us and culture")}
+            <textarea
+              name="description"
+              defaultValue={company.description}
+              maxLength={4000}
+            />
+          </label>
+          <label>
+            {t("Vorteile, mit Komma trennen", "Benefits, separated by commas")}
+            <input name="benefits" defaultValue={company.benefits.join(", ")} />
+          </label>
+          <button className="primary" disabled={status === "busy"}>
+            {t("Firmenprofil speichern", "Save company profile")}
+          </button>
+          {status === "saved" && (
+            <p role="status">{t("Gespeichert", "Saved")}</p>
+          )}
+          {status === "error" && (
+            <p role="alert">
+              {t("Speichern fehlgeschlagen", "Could not save")}
+            </p>
+          )}
+        </form>
+      )}
+    </section>
+  );
+}

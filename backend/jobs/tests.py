@@ -378,6 +378,43 @@ class Workflows(TestCase):
                 process(other.data["id"])
             self.assertEqual(Asset.objects.get(kind="cv").state, "quarantine")
 
+    def test_company_content(self):
+        path = f"/api/companies/{self.org.pk}/content/"
+        form = {
+            "description": "Studio days",
+            "benefits": ["Transit", "Transit"],
+            "approved": False,
+            "name": "Rename",
+        }
+        self.assertEqual(self.c.patch(path, form, format="json").status_code, 403)
+        self.assertEqual(self.out.patch(path, form, format="json").status_code, 404)
+        Membership.objects.create(user=self.users[2], company=self.org, owner=False)
+        self.assertEqual(self.out.patch(path, form, format="json").status_code, 404)
+        self.assertEqual(self.e.patch(path, form, format="json").status_code, 200)
+        result = self.c.get("/api/jobs/").data[0]["organization"]
+        self.assertEqual(result["description"], "Studio days")
+        self.assertEqual(result["benefits"], ["Transit"])
+        self.assertEqual(result["name"], self.org.name)
+        self.assertNotIn("owner", result)
+
+    def test_deck_revocation(self):
+        path = self.base + "candidates/"
+        Profile.objects.filter(user=self.users[0]).update(visibility="anonymous")
+        card = self.e.get(path).data[0]
+        self.assertFalse(card["requested"])
+        self.assertIsNone(card["city"])
+        for expected in [201, 200]:
+            self.assertEqual(
+                self.e.post(path, {"alias": card["alias"]}).status_code, expected
+            )
+        self.assertTrue(self.e.get(path).data[0]["requested"])
+        Profile.objects.filter(user=self.users[0]).update(visibility="private")
+        self.assertEqual(self.e.post(path, {"alias": card["alias"]}).status_code, 404)
+        self.assertEqual(self.e.get(path).data, [])
+        Membership.objects.filter(user=self.users[1]).delete()
+        self.assertEqual(self.e.get(path).status_code, 404)
+        self.assertEqual(self.e.post(path, {"alias": card["alias"]}).status_code, 404)
+
     def test_requests(self):
         path = self.base + "candidates/"
         self.assertEqual(self.e.get(path).data, [])

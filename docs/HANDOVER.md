@@ -35,3 +35,9 @@ Previous commit 9851f2e cleared PostgreSQL and mobile CI. New web work preserves
 ## Continuation 4 · restricted identity
 
 Branch includes restricted email registration and recovery. No database changes. 28 built, 49 partial, 51 open, zero launch accepted. Only ead70f8 is targeted by [stage-05](https://github.com/hsdarestani/beonmeet/actions/runs/49091670572). Check its final result and actual markers. Newer identity work is excluded from that promotion. Never connect public staging to email. Next check full CI including ops/test-mail.sh, then add a recruiter candidate deck with equivalent keyboard controls and revocation tests. External identity providers need approved client registrations, redirect origins, processor review and controlled recipients. No change to phases 6–12 decisions.
+
+## Continuation 5 · employer and candidate discovery
+
+Last confirmed live revision ead70f8 with rollback ab1eb2d. See RELEASE.md. Identity verification 960def3 cleared CI. Employer work adds company analytics, invitation confirmation, a keyboard and swipe deck, owner-only culture and benefits changes. No new migrations. All 128 IDs and titles exactly matched the attached v0.1. Totals 30 built, 49 partial, 49 open, zero cross-platform accepted.
+
+Next check stage-06 on the existing ops branch for the exact release and its live warm-playback and recruiter results. If absent or failed, check actual markers before further promotion. Next engineering work is youth and grant enforcement, approved document lifecycle and bounded media processing. Real uploads, public registration, external email, social providers and release signing remain off. Smarbiz-Backup PR 3 is open with no approved recipient, retention or destination. Publisher source 9ba73e6 supports custom build commands, but no VideoJob signing or app record is verified.

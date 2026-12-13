@@ -45,6 +45,7 @@ def alias(p, c):
 @api_view(["GET", "POST"])
 def candidates(r, pk):
     p = role(r.user, "employer")
+    require(p.adult)
     job = one(available(p), pk=pk, company__membership__user=r.user)
     eligible = audience(job.company)
     # Cursor bound also limits the work needed to verify a company-specific alias.
@@ -53,11 +54,17 @@ def candidates(r, pk):
     )
     rows = list(eligible.order_by("pk")[offset : offset + 50])
     if r.method == "GET":
+        requested = set(
+            Invitation.objects.filter(
+                job=job, candidate_id__in=[a.user_id for a in rows]
+            ).values_list("candidate_id", flat=True)
+        )
         return Response(
             [
                 {
                     "alias": alias(a, job.company),
                     "availability": a.availability,
+                    "requested": a.user_id in requested,
                     "profession": a.profession if a.visibility == "visible" else None,
                     "city": a.city if a.visibility == "visible" else None,
                 }
@@ -66,9 +73,23 @@ def candidates(r, pk):
         )
     for a in rows:
         if constant_time_compare(alias(a, job.company), str(r.data.get("alias", ""))):
-            inv, created = Invitation.objects.get_or_create(candidate=a.user, job=job)
-            if created:
-                audit(r.user, "request", inv.pk)
+            with transaction.atomic():
+                # Do not trust a cached card or an old grant at invite time.
+                from .models import Membership
+
+                one(
+                    Membership.objects.select_for_update(),
+                    company=job.company,
+                    user=r.user,
+                )
+                current = one(
+                    audience(job.company).select_for_update(of=("self",)), pk=a.pk
+                )
+                inv, created = Invitation.objects.get_or_create(
+                    candidate_id=current.user_id, job=job
+                )
+                if created:
+                    audit(r.user, "request", inv.pk)
             return Response({"requested": True}, 201 if created else 200)
     raise NotFound()
 

@@ -40,3 +40,18 @@ Local candidate for review ran 22 Django tests on SQLite, migration drift and st
 [Verification 49091308036](https://github.com/hsdarestani/videojob/actions/runs/49091308036) on 9851f2e passed both jobs, including 26 PostgreSQL tests, worker exercise and mobile export. Subsequent discovery changes passed a production web build and five local Playwright tests (two live tests skipped). Reviewed synthetic 390×844, 320×640, 1350×880 captures. Removed duplicate job title and increased bottom navigation clearance. The staging workflow uses the visible video to permit a paused preloader. Workflow runs before promotion still inspect the previous revision.
 
 [ead70f8 push](https://github.com/hsdarestani/videojob/actions/runs/49091626949) and [PR](https://github.com/hsdarestani/videojob/actions/runs/49091631347) both passed. The pre-promotion staging check 49091626978 passed against the earlier build. Subsequent restricted identity work passed 27 Django cases locally with one PostgreSQL-only skip, strict schema, production web build, five regular Playwright checks and a separate isolated browser mailbox test. Delivery used local files exclusively. No SMTP provider, device, Apple or Google acceptance.
+
+## Protected staging promotion · ead70f8
+
+[BeOnMeet stage-05, 49091670572](https://github.com/hsdarestani/beonmeet/actions/runs/49091670572) succeeded. Runner prebuilt the images and required green CI on the exact commit before host operations. Markers changed from ab1eb2d / ba46b6a to ead70f8 / ab1eb2d. Migrations 0001–0003 remained applied. No DDL. Both probes, worker pong, cleanup and monitoring entries, HSTS and the blocked public admin check passed.
+
+| Sample | Load 1 min | Available RAM MiB | Free swap MiB | Disk GiB free | Combined five containers MiB |
+|---|---:|---:|---:|---:|---:|
+| Before | 0.92 | 14,763 | 1,004 | 78 | 263.3 |
+| After | 0.79 | 14,588 | 1,004 | 77 | 242.0 |
+
+Controller OK, reported worker pools 5/5, zero queued or active deliveries. Monitored groups stayed 12/3/8/1/1/1 with zero unhealthy flags and research active. Both live Chromium journeys passed in 18.9 seconds. Dashboard switch observations 842 and 824 ms. Manual live desktop interaction confirmed playback, an upward drag from Motion Designer to Product Designer, right drag to the correct confirmation, removal of identifying fields in anonymous mode and Escape restoring playback. No physical device or production approval.
+
+[Restricted identity CI 49092114917](https://github.com/hsdarestani/videojob/actions/runs/49092114917) on 960def3 passed all 28 backend tests, the isolated mailbox browser test, five regular Playwright cases and mobile verification.
+
+Continuation 5 locally passed 29 Django tests with one PostgreSQL-only skip, strict schema, production web build, six regular Playwright cases and a separate production sandbox build on isolated SQLite with three generated clips. web/tests/release.spec.ts verified registration disabled, playing and paused buffered videos, next playback, saved folder and anonymous recruiter invitation. Reviewed a 1240×920 employer screenshot. The live test requires explicit VJ_LIVE_CHECK=1. VJ_QA_LOOPBACK=1 restricts this release test to a local synthetic sandbox.

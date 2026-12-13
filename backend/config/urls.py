@@ -8,6 +8,7 @@ from jobs import views as v, media
 from jobs.sandbox import demo
 
 urlpatterns = [
+    path("api/companies/<int:pk>/content/", v.content),
     path("api/companies/<int:pk>/", insights.company),
     path("api/companies/<int:pk>/analytics/", insights.analytics),
     path("api/notifications/", insights.notifications),

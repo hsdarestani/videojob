@@ -1,3 +1,4 @@
+from rest_framework import serializers
 from . import schema as doc
 from secrets import token_urlsafe
 from django.contrib.auth import authenticate, login, logout
@@ -88,6 +89,7 @@ def account(r, action):
     password = d["password"]
     if action == "register":
         from .identity import enabled
+
         require(settings.DEV and not enabled())
         if not d.get("role") or not d["consent"] or not d.get("age"):
             raise ValidationError("Consent and 16+ required")
@@ -176,10 +178,13 @@ def export(r):
 def companies(r):
     p = role(r.user, "employer")
     if r.method == "GET":
+        grants = (
+            Membership.objects.filter(user=r.user, company__sandbox=p.sandbox)
+            .select_related("company")
+            .order_by("pk")
+        )
         return Response(
-            Organization(
-                Company.objects.filter(membership__user=r.user), many=True
-            ).data
+            [{**Organization(g.company).data, "owner": g.owner} for g in grants]
         )
     require(p.adult)
     with transaction.atomic():
@@ -512,3 +517,32 @@ def folders(r):
             .distinct()
         )
     )
+
+
+class CompanyContent(serializers.Serializer):
+    description = serializers.CharField(max_length=4000, allow_blank=True)
+    benefits = serializers.ListField(
+        child=serializers.CharField(max_length=100), max_length=30
+    )
+
+
+@extend_schema(request=CompanyContent, responses=Organization)
+@api_view(["PATCH"])
+@transaction.atomic
+def content(r, pk):
+    p = role(r.user, "employer")
+    require(p.adult)
+    one(
+        Membership.objects.select_for_update(),
+        user=r.user,
+        company_id=pk,
+        owner=True,
+        company__sandbox=p.sandbox,
+    )
+    company = one(Company.objects.select_for_update(), pk=pk)
+    data = valid(CompanyContent, r).validated_data
+    company.description = data["description"]
+    company.benefits = list(dict.fromkeys(data["benefits"]))
+    company.save(update_fields=["description", "benefits"])
+    audit(r.user, "company.content", pk)
+    return Response(Organization(company).data)

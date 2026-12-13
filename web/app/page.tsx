@@ -22,8 +22,9 @@ import {
   Clapperboard,
 } from "lucide-react";
 import { api, Job, Profile, Company, Asset } from "./api";
-import { SearchFields, ProfileFields, Pipeline } from "./controls";
+import { SearchFields, ProfileFields } from "./controls";
 import { Inbox, localInstant } from "./inbox";
+import { Vacancies, CompanyEditor } from "./employer";
 import { Mailbox } from "./mailbox";
 import { Reel } from "./reel";
 import { Clip } from "./video";
@@ -734,6 +735,7 @@ export default function Home() {
                           </button>
                         </form>
                         <p>{job.organization.description}</p>
+                        <p>{job.organization.benefits.join(" · ")}</p>
                         <button
                           onClick={() => {
                             const reason = window.prompt(
@@ -983,12 +985,18 @@ export default function Home() {
               {employer ? (
                 <>
                   {companies.map((c) => (
-                    <p key={c.id}>
-                      {c.name} ·{" "}
-                      {c.approved
-                        ? t("Verifiziert", "Verified")
-                        : t("In Prüfung", "Pending review")}
-                    </p>
+                    <CompanyEditor
+                      key={c.id}
+                      company={c}
+                      en={en}
+                      refresh={(result) =>
+                        setCompanies((previous) =>
+                          previous.map((a) =>
+                            a.id === result.id ? result : a,
+                          ),
+                        )
+                      }
+                    />
                   ))}
                   <form
                     onSubmit={(e) => {
@@ -1155,6 +1163,7 @@ export default function Home() {
           {employer && page === "feed" && (
             <section className="workspace">
               <h1>{t("Deine Stellen", "Your jobs")}</h1>
+              <Vacancies jobs={jobs} en={en} />
               {!companies.some((c) => c.approved) ? (
                 <button onClick={() => go("profile")}>
                   {t("Firma verifizieren", "Verify company")}
@@ -1265,14 +1274,6 @@ export default function Home() {
                   </button>
                 </form>
               )}
-              {jobs.map((j) => (
-                <div className="tile" key={j.id}>
-                  <span>
-                    {j.title} · {j.city}
-                  </span>
-                  <Pipeline id={j.id} en={en} />
-                </div>
-              ))}
             </section>
           )}
           {page === "inbox" && (
