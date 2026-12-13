@@ -350,3 +350,15 @@ def deliver_link(recipient_key, purpose, language):
         ):
             deliver(email, purpose, language)
             break
+
+
+@shared_task(soft_time_limit=20, time_limit=25)
+def deliver_public_link(reference, purpose, language):
+    from django.core.cache import cache
+    from .identity import deliver, public_policy
+
+    if public_policy():
+        key = "pending-mail." + reference
+        email = cache.get(key)
+        if email and cache.delete(key):
+            deliver(email, purpose, language)

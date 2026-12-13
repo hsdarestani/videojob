@@ -1121,3 +1121,55 @@ class Mailbox(TransactionTestCase):
             ).status_code,
             400,
         )
+
+    @override_settings(
+        DEV=False,
+        SANDBOX=False,
+        PUBLIC_ENROLLMENT=True,
+        IDENTITY_ORIGIN="https://videojob.smarbiz.sbs",
+        IDENTITY_RECIPIENTS=set(),
+        DEFAULT_FROM_EMAIL="verify@videojob.smarbiz.sbs",
+        EMAIL_HOST_USER="synthetic-mail-user",
+        EMAIL_HOST_PASSWORD="synthetic-mail-password",
+        ENROLLMENT_POLICY_VERSION="public-test-1",
+        ENROLLMENT_PRIVACY_URL="https://videojob.smarbiz.sbs/privacy/",
+        ENROLLMENT_TERMS_URL="https://videojob.smarbiz.sbs/terms/",
+    )
+    def test_public_enrollment(self):
+        from .tasks import deliver_public_link
+        from django.core import mail
+
+        with self.settings(ENROLLMENT_TERMS_URL=""):
+            self.assertFalse(self.c.get("/api/identity/options/").data["email_links"])
+        policy = self.c.get("/api/identity/options/").data["policy"]
+        self.assertEqual(policy["version"], "public-test-1")
+        with patch("jobs.tasks.deliver_public_link.delay", side_effect=deliver_public_link.run) as task:
+            token = self.send("verify")
+            self.send("verify")
+        self.assertEqual(len(mail.outbox), 1)
+        task.assert_called_once()
+        self.assertNotIn(self.email, str(task.call_args))
+
+        form = dict(self.data, token=token, policy_version=policy["version"])
+        for edits in (
+            {"policy_version": "obsolete"},
+            {"role": "employer", "age": "16-17"},
+        ):
+            self.assertEqual(
+                self.c.post(self.complete, {**form, **edits}, format="json").status_code,
+                400,
+            )
+        self.assertEqual(self.c.post(self.complete, form, format="json").status_code, 204)
+        self.assertEqual(Profile.objects.get(user__email=self.email).consent_version, policy["version"])
+        self.assertEqual(self.c.post(self.complete, form, format="json").status_code, 400)
+
+        with patch("jobs.tasks.deliver_public_link.delay", side_effect=deliver_public_link.run):
+            reset = self.send("reset")
+        self.assertEqual(
+            self.c.post(
+                self.complete,
+                {"token": reset, "purpose": "reset", "password": "Replacement-94-password!"},
+                format="json",
+            ).status_code,
+            204,
+        )

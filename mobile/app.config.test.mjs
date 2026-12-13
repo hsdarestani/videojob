@@ -21,7 +21,8 @@ const release = {
   APP_VARIANT: "production",
   APP_VERSION_NAME: "1.0.0",
   APP_BUILD_NUMBER: "3",
-  EXPO_PUBLIC_API_URL: "https://production.example.test/api/",
+  EXPO_PUBLIC_API_URL: "https://videojob.smarbiz.sbs/api/",
+  EXPO_PUBLIC_SANDBOX: "0",
 };
 
 test("default Expo config uses the internal app identity", () => {
@@ -43,6 +44,12 @@ test("production Expo config uses the store identities and explicit version", ()
   assert.equal(config.android.versionCode, 3);
 });
 
+test("the existing App Store 1.0 draft can use a matching marketing version", () => {
+  const result = readConfig({ ...release, APP_VERSION_NAME: "1.0" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).version, "1.0");
+});
+
 test("production config rejects sandbox, insecure or ambiguous settings", () => {
   for (const overrides of [
     { APP_IDENTIFIER: "dev.videojob.sandbox" },
@@ -50,9 +57,11 @@ test("production config rejects sandbox, insecure or ambiguous settings", () => 
     { APP_BUILD_NUMBER: "" },
     { APP_BUILD_NUMBER: "2100000001" },
     { EXPO_PUBLIC_API_URL: "" },
-    { EXPO_PUBLIC_API_URL: "https://VIDEOJOB.smarbiz.sbs/api" },
-    { EXPO_PUBLIC_API_URL: "http://production.example.test/api" },
+    { EXPO_PUBLIC_API_URL: "https://videojob-prod.smarbiz.sbs/api" },
+    { EXPO_PUBLIC_API_URL: "http://videojob.smarbiz.sbs/api" },
     { EXPO_PUBLIC_API_URL: "https://127.0.0.1/api" },
+    { EXPO_PUBLIC_API_URL: "https://videojob.smarbiz.sbs/api?mode=demo" },
+    { EXPO_PUBLIC_SANDBOX: "" },
     { EXPO_PUBLIC_SANDBOX: "1" },
   ]) {
     const result = readConfig({ ...release, ...overrides });

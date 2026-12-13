@@ -54,10 +54,23 @@ test("employer publishes and candidate applies across separate sessions", async 
     "aria-pressed",
     "true",
   );
-  await page.getByText("Bewerben", { exact: true }).click();
+  let submissions = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/api\/jobs\/\d+\/apply\/$/.test(request.url()))
+      submissions++;
+  });
+  const reel = page.getByRole("article", { name: "Stellenfeed" });
+  const bounds = await reel.boundingBox();
+  if (!bounds) throw new Error("The job reel is not visible");
+  await page.mouse.move(bounds.x + bounds.width * 0.22, bounds.y + bounds.height * 0.28);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.70, bounds.y + bounds.height * 0.28, { steps: 6 });
+  await page.mouse.up();
   await page.getByLabel(question, { exact: true }).fill(answer);
+  expect(submissions).toBe(0);
   await page.getByText("Jetzt absenden").click();
   await expect(page.getByText("Bewerbung gesendet")).toBeVisible();
+  expect(submissions).toBe(1);
   await page.getByText("Bewerbungen", { exact: true }).click();
   await expect(page.getByText(title)).toBeVisible();
   await page.getByRole("button", {name:"Chat", exact:true}).click();

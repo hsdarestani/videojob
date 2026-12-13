@@ -91,7 +91,7 @@ def account(r, action):
     if action == "register":
         from .identity import enabled
 
-        require(settings.DEV and not enabled())
+        require(settings.DEV and not settings.PUBLIC_ENROLLMENT and not enabled())
         if not d.get("role") or not d["consent"] or not d.get("age"):
             raise ValidationError("Consent and 16+ required")
         try:

@@ -69,13 +69,10 @@ import {
   CompanyOverview,
   Role,
 } from "./core";
-const root = normalizeRoot(
-  process.env.EXPO_PUBLIC_API_URL || "https://videojob.smarbiz.sbs/api/",
-  __DEV__,
-);
+const configuredApi = process.env.EXPO_PUBLIC_API_URL;
+const root = normalizeRoot(configuredApi || "https://videojob.smarbiz.sbs/api/", __DEV__);
 const sandbox =
-  root === "https://videojob.smarbiz.sbs/api/" ||
-  process.env.EXPO_PUBLIC_SANDBOX === "1";
+  !configuredApi || process.env.EXPO_PUBLIC_SANDBOX === "1";
 type FeatherName = React.ComponentProps<typeof Feather>["name"];
 function MediaAction({icon, label, action, selected}:{
   icon:FeatherName; label:string; action:()=>void; selected?:boolean;

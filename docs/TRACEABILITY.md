@@ -2,6 +2,8 @@
 
 Confirmed original IDs in source order. Acceptance checks are proposed engineering tests. Built means a working development path, partial means a subset, open means no claim. Test names refer to backend/jobs/test*.py test_* and may cover only one case. No full multi-client acceptance or launch clearance yet.
 
+The 128 IDs below match the v0.1 catalog in original order. Final release status and current evidence are recorded in [Final delivery status](FINAL_DELIVERY_STATUS.md).
+
 | ID | Functional requirement | Dependencies | Acceptance check | State | Automated evidence | Privacy and security |
 |---|---|---|---|---|---|---|
 | F-001 | Vertical short-video feed like TikTok | Jobs, signals, playback | Only active clip plays and next is buffered on a narrow device | partial | — | Exclude blocked, applied, expired. Limit tracking |
@@ -26,7 +28,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-021 | Employer benefits | Eligible job query, index | Benefit filter matches full selected tag | built | filters, exact_filters | Minimize location, require GPS permission |
 | F-022 | Jobs without experience | Eligible job query, index | Zero experience excludes positive requirements | built | filters | Minimize location, require GPS permission |
 | F-023 | Immediately available jobs | Eligible job query, index | Immediate filter excludes later starts | built | filters | Minimize location, require GPS permission |
-| F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | built | registration, mailbox, mail_boundaries | Private default, youth gate and erasure |
+| F-024 | Email registration | Accounts, media, consent | Register once with email and consent, verify ownership and resume session | built | registration, mailbox, mail_boundaries, public_enrollment | Private default, youth gate and erasure |
 | F-025 | Apple and Google sign-in | Accounts, media, consent, external adapter | Both verified providers link without account takeover | partial | links, boundaries | Private default, youth gate and erasure |
 | F-026 | Personal candidate profile | Accounts, media, consent | All 26 fields round trip with visibility and deletion controls | built | profile, extended_profile_fields_round_trip | Private default, youth gate and erasure |
 | F-027 | Profile photo | Accounts, media, consent | Approved photo renders only to allowed viewers | built | explicit_photo_grant, image_type_confusion | Private default, youth gate and erasure |

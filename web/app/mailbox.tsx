@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 type Mode = "reset" | "verify";
+type EnrollmentPolicy = {
+  version: string;
+  privacy_url: string;
+  terms_url: string;
+};
 type Props = {
   en: boolean;
   local: () => void;
@@ -13,6 +18,7 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
     [token, hold] = useState(""),
     [busy, wait] = useState(false),
     [available, enable] = useState(false),
+    [policy, setPolicy] = useState<EnrollmentPolicy>(),
     [sent, done] = useState(false);
   useEffect(() => {
     function consume() {
@@ -27,9 +33,10 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
     }
     consume();
     window.addEventListener("hashchange", consume);
-    api<{ email_links: boolean; local_signup: boolean }>("identity/options/")
+    api<{ email_links: boolean; local_signup: boolean; policy?: EnrollmentPolicy }>("identity/options/")
       .then((result) => {
         if (result.local_signup) local();
+        setPolicy(result.policy);
         enable(result.email_links);
       })
       .catch(() => {});
@@ -96,6 +103,7 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
                         purpose: mode,
                         token,
                         consent: !!data.consent,
+                        policy_version: reset ? undefined : policy?.version,
                       });
                       back();
                       if (!reset) await onVerified();
@@ -169,11 +177,24 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
                         </label>
                         <label>
                           <input type="checkbox" name="consent" required />
-                          {t(
+                          {policy ? t(
+                            "Ich akzeptiere die Nutzungsbedingungen und habe die Datenschutzerklärung gelesen.",
+                            "I accept the terms of use and have read the privacy policy.",
+                          ) : t(
                             "Ich stimme der Speicherung meiner Testdaten zu.",
                             "I agree to storage of my test data.",
                           )}
                         </label>
+                        {policy && (
+                          <div className="row">
+                            <a href={policy.terms_url} target="_blank" rel="noreferrer">
+                              {t("Nutzungsbedingungen", "Terms of use")}
+                            </a>
+                            <a href={policy.privacy_url} target="_blank" rel="noreferrer">
+                              {t("Datenschutzerklärung", "Privacy policy")}
+                            </a>
+                          </div>
+                        )}
                       </>
                     )}
                   </>

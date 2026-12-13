@@ -168,9 +168,13 @@ if SANDBOX:
 SPECTACULAR_SETTINGS["PREPROCESSING_HOOKS"] = ["jobs.schema.canonical"]
 SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"] = {"CountryEnum": ["DE", "AT", "CH"]}
 
-# No public enrollment. Verified flows require an explicit origin and an
-# operator-managed list of synthetic recipients in a controlled environment.
+# Controlled delivery uses an explicit recipient list. Public enrollment also
+# requires the official origin and an approved, versioned set of legal terms.
 IDENTITY_ORIGIN = env.get("VJ_IDENTITY_ORIGIN", "").rstrip("/")
+PUBLIC_ENROLLMENT = env.get("VJ_PUBLIC_ENROLLMENT") == "1"
+ENROLLMENT_POLICY_VERSION = env.get("VJ_ENROLLMENT_POLICY_VERSION", "")
+ENROLLMENT_PRIVACY_URL = env.get("VJ_ENROLLMENT_PRIVACY_URL", "")
+ENROLLMENT_TERMS_URL = env.get("VJ_ENROLLMENT_TERMS_URL", "")
 IDENTITY_RECIPIENTS = frozenset(
     value.strip().lower()
     for value in env.get("VJ_IDENTITY_RECIPIENTS", "").split(",")

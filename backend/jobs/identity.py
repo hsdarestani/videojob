@@ -1,5 +1,8 @@
-"""Mailbox ownership and recovery in an explicitly enrolled test environment."""
+"""Mailbox ownership and recovery for controlled and public enrollment."""
 
+import re
+import smtplib
+from time import time
 from urllib.parse import urlsplit
 from django.conf import settings
 from django.contrib.auth import login
@@ -9,6 +12,7 @@ from secrets import token_urlsafe
 from django.core.cache import cache
 from django.core.exceptions import ValidationError as Weak
 from django.core.mail import send_mail
+from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils.crypto import salted_hmac
 from drf_spectacular.utils import extend_schema
@@ -38,9 +42,44 @@ class Complete(s.Serializer):
     age = s.ChoiceField(choices=["adult", "16-17"], required=False)
     role = s.ChoiceField(choices=["candidate", "employer"], required=False)
     consent = s.BooleanField(default=False)
+    policy_version = s.CharField(max_length=30, required=False)
+
+
+def public_policy():
+    if (
+        not settings.PUBLIC_ENROLLMENT
+        or settings.DEV
+        or settings.SANDBOX
+        or settings.IDENTITY_ORIGIN != "https://videojob.smarbiz.sbs"
+        or not settings.EMAIL_HOST
+        or not re.fullmatch(r"[a-zA-Z0-9._-]{1,30}", settings.ENROLLMENT_POLICY_VERSION)
+        or bool(settings.EMAIL_HOST_USER) != bool(settings.EMAIL_HOST_PASSWORD)
+    ):
+        return None
+    try:
+        validate_email(settings.DEFAULT_FROM_EMAIL)
+        if settings.DEFAULT_FROM_EMAIL.lower().endswith(".invalid"):
+            return None
+        for value in (settings.ENROLLMENT_PRIVACY_URL, settings.ENROLLMENT_TERMS_URL):
+            url = urlsplit(value)
+            if (
+                url.scheme != "https" or not url.hostname or url.username
+                or not url.path or url.path == "/" or url.query or url.fragment
+                or any(c.isspace() for c in value) or "\\" in value
+            ):
+                return None
+    except (ValueError, Weak):
+        return None
+    return {
+        "version": settings.ENROLLMENT_POLICY_VERSION,
+        "privacy_url": settings.ENROLLMENT_PRIVACY_URL,
+        "terms_url": settings.ENROLLMENT_TERMS_URL,
+    }
 
 
 def enabled():
+    if settings.PUBLIC_ENROLLMENT:
+        return bool(public_policy())
     origin = urlsplit(settings.IDENTITY_ORIGIN)
     return bool(
         not settings.SANDBOX
@@ -59,15 +98,21 @@ def enabled():
     )
 
 
+def eligible_recipient(email):
+    return bool(email and (public_policy() or email in settings.IDENTITY_RECIPIENTS))
+
+
 def deliver(email, purpose, language):
-    if not enabled() or email not in settings.IDENTITY_RECIPIENTS:
+    if not enabled() or not eligible_recipient(email):
         return
     account = User.objects.filter(username=email).first()
+    key = None
     if purpose == "verify":
         if account:
             return
         token = token_urlsafe(32)
-        cache.set(verification_key(token), email, timeout=1800)
+        key = verification_key(token)
+        cache.set(key, email, timeout=1800)
     else:
         if not (
             account
@@ -92,24 +137,33 @@ def deliver(email, purpose, language):
         if en
         else "Dieser Link gilt 30 Minuten. Falls du ihn nicht angefordert hast, ignoriere die E-Mail."
     )
-    send_mail(
-        "VideoJob · " + label,
-        f"{label}\n\n{url}\n\n{note}",
-        settings.DEFAULT_FROM_EMAIL,
-        [email],
-    )
+    try:
+        send_mail(
+            "VideoJob · " + label,
+            f"{label}\n\n{url}\n\n{note}",
+            settings.DEFAULT_FROM_EMAIL,
+            [email],
+        )
+    except (OSError, smtplib.SMTPException):
+        if key:
+            cache.delete(key)
+        # SMTP errors can contain recipient addresses or provider credentials.
+        raise RuntimeError("VideoJob mailbox delivery failed") from None
 
 
 @extend_schema(responses=dict)
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def options(r):
-    return Response(
-        {
-            "email_links": enabled(),
-            "local_signup": settings.DEV and not settings.SANDBOX and not enabled(),
-        }
-    )
+    active = enabled()
+    data = {
+        "email_links": active,
+        "local_signup": settings.DEV and not settings.SANDBOX
+        and not settings.PUBLIC_ENROLLMENT and not active,
+    }
+    if policy := public_policy():
+        data["policy"] = policy
+    return Response(data, headers={"Cache-Control": "no-store"})
 
 
 @extend_schema(request=RequestLink, responses={202: dict})
@@ -121,13 +175,22 @@ def request_link(r):
     data = valid(RequestLink, r).validated_data
     email = data["email"].lower()
     key = salted_hmac("identity-limit", email, algorithm="sha256").hexdigest()
-    if email in settings.IDENTITY_RECIPIENTS and cache.add(
+    if eligible_recipient(email) and cache.add(
         "link." + data["purpose"] + key, 1, timeout=60
     ):
-        from .tasks import deliver_link
+        from .tasks import deliver_link, deliver_public_link
 
-        # Queue identifiers only. No raw email or bearer link in task messages.
-        deliver_link.delay(key, data["purpose"], data["language"])
+        if public_policy():
+            # Cap outbound mail across source addresses. The first request
+            # creates the minute's counter and later requests increment it.
+            bucket = "identity-mail." + str(int(time()) // 60)
+            cache.add(bucket, 0, timeout=120)
+            if cache.incr(bucket) <= 20:
+                pending = token_urlsafe(24)
+                cache.set("pending-mail." + pending, email, timeout=300)
+                deliver_public_link.delay(pending, data["purpose"], data["language"])
+        else:
+            deliver_link.delay(key, data["purpose"], data["language"])
     return Response({"accepted": True}, status=202)
 
 
@@ -148,10 +211,16 @@ def complete(r):
             if data["purpose"] == "verify":
                 key = verification_key(data["token"])
                 email = cache.get(key)
-                if email not in settings.IDENTITY_RECIPIENTS:
+                if not eligible_recipient(email):
                     raise invalid()
                 if not data["consent"] or not data.get("age") or not data.get("role"):
                     raise s.ValidationError("Consent, age and role required")
+                policy = public_policy()
+                if policy and (
+                    data.get("policy_version") != policy["version"]
+                    or (data["role"] == "employer" and data["age"] != "adult")
+                ):
+                    raise s.ValidationError("Review the current terms and check your age")
                 user = User(username=email, email=email)
                 validate_password(password, user)
                 user.set_password(password)
@@ -160,7 +229,7 @@ def complete(r):
                     user=user,
                     role=data["role"],
                     adult=data["age"] == "adult",
-                    consent_version="sandbox-1",
+                    consent_version=policy["version"] if policy else "sandbox-1",
                 )
                 audit(user, "email.verified", user.pk)
                 transaction.on_commit(lambda: cache.delete(key))
@@ -181,7 +250,7 @@ def complete(r):
                 if not (
                     user
                     and user.email == user.username
-                    and user.email in settings.IDENTITY_RECIPIENTS
+                    and eligible_recipient(user.email)
                     and user.has_usable_password()
                     and Profile.objects.filter(user=user, sandbox=None).exists()
                     and default_token_generator.check_token(user, token)
