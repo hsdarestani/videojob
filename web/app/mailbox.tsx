@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 type Mode = "reset" | "verify";
-type EnrollmentPolicy = {
+export type EnrollmentPolicy = {
   version: string;
   privacy_url: string;
   terms_url: string;
@@ -103,6 +103,7 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
                         purpose: mode,
                         token,
                         consent: !!data.consent,
+                        language: en ? "en" : "de",
                         policy_version: reset ? undefined : policy?.version,
                       });
                       back();

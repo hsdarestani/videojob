@@ -21,7 +21,7 @@ from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User, Profile, Device
+from .models import User, Profile, Device, Audit
 from .views import require, valid, audit
 
 
@@ -43,6 +43,13 @@ class Complete(s.Serializer):
     role = s.ChoiceField(choices=["candidate", "employer"], required=False)
     consent = s.BooleanField(default=False)
     policy_version = s.CharField(max_length=30, required=False)
+    language = s.ChoiceField(choices=["de", "en"], default="de")
+
+
+class PolicyAcceptance(s.Serializer):
+    policy_version = s.CharField(max_length=30)
+    language = s.ChoiceField(choices=["de", "en"], default="de")
+    consent = s.BooleanField()
 
 
 def public_policy():
@@ -53,6 +60,7 @@ def public_policy():
         or settings.IDENTITY_ORIGIN != "https://videojob.smarbiz.sbs"
         or not settings.EMAIL_HOST
         or not re.fullmatch(r"[a-zA-Z0-9._-]{1,30}", settings.ENROLLMENT_POLICY_VERSION)
+        or settings.LEGAL_APPROVED_VERSION != settings.ENROLLMENT_POLICY_VERSION
         or bool(settings.EMAIL_HOST_USER) != bool(settings.EMAIL_HOST_PASSWORD)
     ):
         return None
@@ -75,6 +83,59 @@ def public_policy():
         "privacy_url": settings.ENROLLMENT_PRIVACY_URL,
         "terms_url": settings.ENROLLMENT_TERMS_URL,
     }
+
+
+def record_policy_acceptance(profile, policy, language):
+    if profile.consent_version != policy["version"]:
+        profile.consent_version = policy["version"]
+        profile.save(update_fields=["consent_version"])
+    for action in ("terms.accepted", "privacy.acknowledged"):
+        Audit.objects.create(actor=profile.user, action=action, reference=policy["version"], reason=language)
+
+
+def application_mail_ready(status):
+    return status in {
+        "submitted", "match", "interview_requested", "interview_scheduled",
+        "offer", "contract_received", "hired", "rejected",
+    } and bool(public_policy())
+
+
+@transaction.atomic
+def send_application_notice(event):
+    from .accounts import current
+
+    if not application_mail_ready(event.status):
+        return
+    profile = Profile.objects.select_for_update(of=("self",)).select_related("user").filter(
+        user=event.application.candidate, user__is_active=True, role="candidate",
+        adult=True, sandbox=None,
+    ).first()
+    if not profile or not current(profile, "application_mail"):
+        return
+    user = profile.user
+    if user.username != user.email or not Audit.objects.filter(actor=user, action="email.verified").exists():
+        return
+    event_key = f"application-mail.event.{event.pk}"
+    if cache.get(event_key) or not cache.add(f"application-mail.user.{user.pk}", 1, timeout=900):
+        return
+    if not cache.add(event_key, 1, timeout=86400):
+        return
+    language = Audit.objects.filter(actor=user, action="terms.accepted").order_by("-pk").values_list("reason", flat=True).first()
+    if language == "en":
+        subject = "VideoJob · Application update"
+        message = "You have an update in your VideoJob applications. Sign in to view it."
+    else:
+        subject = "VideoJob · Neuigkeiten zur Bewerbung"
+        message = "Es gibt Neuigkeiten zu deinen Bewerbungen. Melde dich bei VideoJob an, um sie anzusehen."
+    mail_or_fail(subject, f"{message}\n\n{settings.IDENTITY_ORIGIN}/", user.email)
+
+
+def mail_or_fail(subject, message, email):
+    try:
+        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [email])
+    except (OSError, smtplib.SMTPException):
+        # SMTP errors can contain recipient addresses or provider credentials.
+        raise RuntimeError("VideoJob mailbox delivery failed") from None
 
 
 def enabled():
@@ -138,17 +199,11 @@ def deliver(email, purpose, language):
         else "Dieser Link gilt 30 Minuten. Falls du ihn nicht angefordert hast, ignoriere die E-Mail."
     )
     try:
-        send_mail(
-            "VideoJob · " + label,
-            f"{label}\n\n{url}\n\n{note}",
-            settings.DEFAULT_FROM_EMAIL,
-            [email],
-        )
-    except (OSError, smtplib.SMTPException):
+        mail_or_fail("VideoJob · " + label, f"{label}\n\n{url}\n\n{note}", email)
+    except RuntimeError:
         if key:
             cache.delete(key)
-        # SMTP errors can contain recipient addresses or provider credentials.
-        raise RuntimeError("VideoJob mailbox delivery failed") from None
+        raise
 
 
 @extend_schema(responses=dict)
@@ -163,7 +218,25 @@ def options(r):
     }
     if policy := public_policy():
         data["policy"] = policy
+    if settings.LEGAL_APPROVED_VERSION and settings.LEGAL_APPROVED_VERSION == settings.ENROLLMENT_POLICY_VERSION:
+        data["approved_legal_version"] = settings.LEGAL_APPROVED_VERSION
     return Response(data, headers={"Cache-Control": "no-store"})
+
+
+@extend_schema(request=PolicyAcceptance, responses={204: None})
+@api_view(["POST"])
+@transaction.atomic
+def accept_policy(r):
+    policy = public_policy()
+    require(policy and not r.user.is_staff)
+    data = valid(PolicyAcceptance, r).validated_data
+    if not data["consent"] or data["policy_version"] != policy["version"]:
+        raise s.ValidationError("Review and accept the current terms")
+    profile = Profile.objects.select_for_update().get(user=r.user)
+    require(profile.sandbox is None)
+    if profile.consent_version != policy["version"]:
+        record_policy_acceptance(profile, policy, data["language"])
+    return Response(status=204)
 
 
 @extend_schema(request=RequestLink, responses={202: dict})
@@ -225,12 +298,14 @@ def complete(r):
                 validate_password(password, user)
                 user.set_password(password)
                 user.save(force_insert=True)
-                Profile.objects.create(
+                profile = Profile.objects.create(
                     user=user,
                     role=data["role"],
                     adult=data["age"] == "adult",
                     consent_version=policy["version"] if policy else "sandbox-1",
                 )
+                if policy:
+                    record_policy_acceptance(profile, policy, data["language"])
                 audit(user, "email.verified", user.pk)
                 transaction.on_commit(lambda: cache.delete(key))
             else:

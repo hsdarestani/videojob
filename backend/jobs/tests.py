@@ -1158,6 +1158,7 @@ class Mailbox(TransactionTestCase):
         EMAIL_HOST_USER="synthetic-mail-user",
         EMAIL_HOST_PASSWORD="synthetic-mail-password",
         ENROLLMENT_POLICY_VERSION="public-test-1",
+        LEGAL_APPROVED_VERSION="public-test-1",
         ENROLLMENT_PRIVACY_URL="https://videojob.smarbiz.sbs/privacy/",
         ENROLLMENT_TERMS_URL="https://videojob.smarbiz.sbs/terms/",
     )
@@ -1166,6 +1167,8 @@ class Mailbox(TransactionTestCase):
         from django.core import mail
 
         with self.settings(ENROLLMENT_TERMS_URL=""):
+            self.assertFalse(self.c.get("/api/identity/options/").data["email_links"])
+        with self.settings(LEGAL_APPROVED_VERSION=""):
             self.assertFalse(self.c.get("/api/identity/options/").data["email_links"])
         policy = self.c.get("/api/identity/options/").data["policy"]
         self.assertEqual(policy["version"], "public-test-1")
@@ -1188,6 +1191,42 @@ class Mailbox(TransactionTestCase):
         self.assertEqual(self.c.post(self.complete, form, format="json").status_code, 204)
         self.assertEqual(Profile.objects.get(user__email=self.email).consent_version, policy["version"])
         self.assertEqual(self.c.post(self.complete, form, format="json").status_code, 400)
+        from .models import Audit
+
+        self.assertEqual(set(Audit.objects.filter(
+            actor__email=self.email, reference=policy["version"],
+        ).values_list("action", flat=True)), {"terms.accepted", "privacy.acknowledged"})
+        with self.settings(ENROLLMENT_POLICY_VERSION="public-test-2", LEGAL_APPROVED_VERSION="public-test-2"):
+            for _ in range(2):
+                result = self.c.post("/api/identity/policy/", {
+                    "consent": True, "policy_version": "public-test-2", "language": "en"
+                }, format="json")
+                self.assertEqual(result.status_code, 204)
+            self.assertEqual(Audit.objects.filter(
+                actor__email=self.email, reference="public-test-2", reason="en",
+            ).count(), 2)
+
+        candidate = User.objects.get(email=self.email)
+        vacancy = Job.objects.create(
+            company=Company.objects.create(name="Synthetic employer"),
+            title="Confidential role", description="Synthetic", city="Berlin",
+            country="DE", employment="full",
+        )
+        application = Application.objects.create(job=vacancy, candidate=candidate, snapshot={}, anonymous=False)
+        event = Event.objects.create(application=application, status="match")
+        from .tasks import deliver_application_mail
+
+        with self.settings(ENROLLMENT_POLICY_VERSION="public-test-2", LEGAL_APPROVED_VERSION="public-test-2"):
+            deliver_application_mail.run(event.pk)
+            self.assertEqual(len(mail.outbox), 1)
+            self.assertEqual(self.c.post("/api/privacy/", {
+                "action": "application_mail", "enabled": True,
+            }, format="json").status_code, 200)
+            deliver_application_mail.run(event.pk)
+            deliver_application_mail.run(event.pk)
+            self.assertEqual(len(mail.outbox), 2)
+            self.assertEqual(mail.outbox[-1].subject, "VideoJob · Application update")
+            self.assertNotIn(vacancy.title, mail.outbox[-1].body)
 
         with patch("jobs.tasks.deliver_public_link.delay", side_effect=deliver_public_link.run):
             reset = self.send("reset")

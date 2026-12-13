@@ -64,9 +64,9 @@ PY
   (cd android && bash ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease)
   aab=android/app/build/outputs/bundle/release/app-release.aab
   apk=android/app/build/outputs/apk/release/app-release.apk
-  tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-  if [[ ! -x "$tools" || ! -x "${tools%/*}/aapt" ]]; then
-    echo "Missing executable Android release verification tools" >&2
+  badging_tool=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+  if [[ ! -x "$badging_tool" ]]; then
+    echo "Missing the Android package metadata tool" >&2
     exit 1
   fi
   jarsigner -verify "$aab"
@@ -82,22 +82,17 @@ PY
   cert=$(keytool -exportcert -rfc -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" \
       -storepass:env ANDROID_KEYSTORE_PASSWORD | openssl x509 -outform DER | shasum -a 256 | cut -d' ' -f1)
   aab_cert=$(openssl x509 -outform DER <<<"$signing_report" | shasum -a 256 | cut -d' ' -f1)
-  apk_report=$("$tools" verify --print-certs "$apk")
-  apk_cert=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print tolower($NF)}' <<<"$apk_report")
   if [[ ! "$cert" =~ ^[0-9a-f]{64}$ || "$aab_cert" != "$cert" ]]; then
     echo "Android bundle signer does not match the Publisher upload certificate" >&2
     exit 1
   fi
-  if [[ "$apk_cert" != "$cert" ]]; then
-    echo "Android APK signer does not match the Publisher upload certificate" >&2
-    exit 1
-  fi
-  badging=$("${tools%/*}/aapt" dump badging "$apk")
+  # Gradle's APK is used only to inspect the release variant's manifest.
+  # The AAB above is the sole Android artifact delivered to Publisher.
+  badging=$("$badging_tool" dump badging "$apk")
   grep -m1 "^package: name='$APP_IDENTIFIER' versionCode='$APP_BUILD_NUMBER' versionName='$APP_VERSION_NAME'" <<<"$badging"
   unzip -l "$aab" base/assets/index.android.bundle
   unzip -l "$apk" assets/index.android.bundle
   cp "$aab" dist/VideoJob.aab
-  cp "$apk" dist/VideoJob.apk
 else
   (cd ios && pod install)
   ruby -rxcodeproj - <<'RUBY'
@@ -134,19 +129,58 @@ PY
     -destination 'generic/platform=iOS' -archivePath "$PWD/dist/VideoJob.xcarchive" archive
   xcodebuild -exportArchive -archivePath "$PWD/dist/VideoJob.xcarchive" \
     -exportOptionsPlist "$PWD/dist/ExportOptions.plist" -exportPath "$PWD/dist"
+  shopt -s nullglob
+  archive_exports=(dist/*.ipa)
+  if (( ${#archive_exports[@]} != 1 )) || [[ ! -s "${archive_exports[0]}" ]]; then
+    echo "Expected exactly one nonempty iOS distribution archive" >&2
+    exit 1
+  fi
   ipa=dist/VideoJob.ipa
-  test -s "$ipa"
+  if [[ "${archive_exports[0]}" != "$ipa" ]]; then
+    mv "${archive_exports[0]}" "$ipa"
+  fi
   verify_dir=$(mktemp -d)
   trap 'rm -rf "$verify_dir"' EXIT
   unzip -q "$ipa" -d "$verify_dir"
-  app="$verify_dir/Payload/VideoJob.app"
-  test -s "$app/main.jsbundle"
+  payload_apps=("$verify_dir"/Payload/*.app)
+  if (( ${#payload_apps[@]} != 1 )) || [[ ! -s "${payload_apps[0]}/main.jsbundle" ]]; then
+    echo "Expected one signed iOS application with an embedded JavaScript bundle" >&2
+    exit 1
+  fi
+  app="${payload_apps[0]}"
   codesign --verify --deep --strict "$app"
-  codesign -d --entitlements "$verify_dir/entitlements.plist" "$app"
-  test "$(plutil -extract application-identifier raw "$verify_dir/entitlements.plist")" = "$IOS_TEAM_ID.$APP_IDENTIFIER"
-  test "$(plutil -extract get-task-allow raw "$verify_dir/entitlements.plist" 2>/dev/null || echo false)" = false
-  test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$APP_IDENTIFIER"
-  test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$APP_BUILD_NUMBER"
-  test "$(plutil -extract CFBundleShortVersionString raw "$app/Info.plist")" = "$APP_VERSION_NAME"
+  codesign -d --entitlements :- "$app" > "$verify_dir/entitlements.plist"
+  security cms -D -i "$app/embedded.mobileprovision" -o "$verify_dir/profile.plist"
+  python3 - "$app/Info.plist" "$verify_dir/entitlements.plist" "$verify_dir/profile.plist" <<'PY'
+import os
+import plistlib
+from pathlib import Path
+import sys
+
+info, signature, profile = (plistlib.loads(Path(path).read_bytes()) for path in sys.argv[1:])
+identifier = os.environ["APP_IDENTIFIER"]
+team = os.environ["IOS_TEAM_ID"]
+grants = profile["Entitlements"]
+application_id = signature.get("application-identifier", "")
+if (
+    application_id.partition(".")[2] != identifier
+    or grants.get("application-identifier") != application_id
+    or signature.get("com.apple.developer.team-identifier") != team
+    or team not in profile.get("TeamIdentifier", [])
+):
+    raise SystemExit("iOS signature or distribution profile does not match the VideoJob app")
+if signature.get("get-task-allow") or grants.get("get-task-allow") or (
+    profile.get("ProvisionedDevices") or profile.get("ProvisionsAllDevices")
+):
+    raise SystemExit("iOS distribution archive uses development or device-only provisioning")
+for key, expected in {
+    "CFBundleIdentifier": identifier,
+    "CFBundleVersion": os.environ["APP_BUILD_NUMBER"],
+    "CFBundleShortVersionString": os.environ["APP_VERSION_NAME"],
+}.items():
+    if str(info.get(key)) != expected:
+        raise SystemExit(f"iOS archive {key} does not match the requested release")
+print("Verified iOS application identity, distribution profile and release version")
+PY
 fi
 printf '%s\n' "$(git rev-parse HEAD)" > dist/source-sha.txt

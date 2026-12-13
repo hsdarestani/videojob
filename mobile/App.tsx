@@ -11,6 +11,7 @@ import {
   Alert,
   AppState,
   Image,
+  Linking,
   Share,
   ScrollView,
   KeyboardAvoidingView,
@@ -207,6 +208,7 @@ type Screen =
   | "billing"
   | "support"
   | "erase"
+  | "legal"
   | "documents"
   | "resumes"
   | "privacy"
@@ -273,6 +275,7 @@ function Workspace() {
     [ticketSubject, setTicketSubject] = useState(""),
     [ticketBody, setTicketBody] = useState(""),
     [erasurePassword, setErasurePassword] = useState(""),
+    [legalPolicy, setLegalPolicy] = useState<{version: string}>(),
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
@@ -333,6 +336,7 @@ function Workspace() {
     setExtraPrefs(extraProfile({})); setWorkPrefs(workPreferences({})); setEmployment("");
     setOwnAssets([]); setAppealDraft({}); setAssetPreview(""); setCompanyOverview(undefined); setCompanyClip(""); setReviewBody(""); setReviewScore("5");
     setTickets([]); setTicketSubject(""); setTicketBody("");
+    setLegalPolicy(undefined);
     setPrivacy(undefined);
     setUpdates(undefined);
     identify(undefined);
@@ -764,6 +768,15 @@ function Workspace() {
       );
     });
   }
+  const legalLinks = () => row(
+    ...[
+      ["terms", t("Nutzungsbedingungen", "Terms of Service")],
+      ["privacy", t("Datenschutz", "Privacy Policy")],
+      ["impressum", t("Impressum", "Legal notice")],
+    ].map(([path, label]) => button(label, () => run(async () => {
+      await Linking.openURL("https://videojob.smarbiz.sbs/" + path + (en ? "#english" : ""));
+    }))),
+  );
   async function privacyView(data?: object) {
     setPrivacy(await api<Privacy>("privacy/", data));
     setUpdates(undefined);
@@ -833,6 +846,27 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "legal":
+        return (
+          <>
+            {txt(t("Rechtliche Informationen", "Legal information"), true)}
+            {legalLinks()}
+            {legalPolicy && legalPolicy.version !== profile.legal_version &&
+              primary(t("Version bestätigen", "Confirm version") + " " + legalPolicy.version, () => confirm(
+                t("Version bestätigen", "Confirm version") + " " + legalPolicy.version,
+                t(
+                  "Ich akzeptiere die Nutzungsbedingungen und habe die Datenschutzerklärung gelesen.",
+                  "I accept the terms and have read the privacy policy.",
+                ),
+                async () => {
+                  await api("identity/policy/", {
+                    consent: true, policy_version: legalPolicy.version, language: en ? "en" : "de",
+                  });
+                  identify(await api<Profile>("me/"));
+                },
+              ))}
+          </>
+        );
       case "erase":
         return (
           <>
@@ -991,6 +1025,16 @@ function Workspace() {
           privacy && (
             <>
               {txt(t("Datenschutz", "Privacy"), true)}
+              {profile.adult && typeof privacy.application_mail === "boolean" &&
+                button(
+                  (privacy.application_mail ? "✓ " : "") + t("Bewerbungsupdates per E-Mail", "Application updates by email"),
+                  () => confirm(
+                    t("E-Mail-Einstellung ändern", "Change email preference"),
+                    privacy.application_mail ? t("E-Mails abbestellen", "Turn off email updates") :
+                      t("Bewerbungsupdates per E-Mail erhalten", "Receive application updates by email"),
+                    () => privacyView({ action: "application_mail", enabled: !privacy.application_mail }),
+                  ),
+                )}
               {profile.adult &&
                 row(
                   ...(
@@ -1987,6 +2031,7 @@ function Workspace() {
                     await start(d.token);
                   }),
                 )}
+                {legalLinks()}
               </>
             )}
           </ScrollView>
@@ -2113,6 +2158,11 @@ function Workspace() {
                     {option("help-circle","Support",()=>run(async()=>{
                       setTickets([]);setTicketSubject("");setTicketBody("");
                       setTickets(await api<SupportTicket[]>("support/"));go("support");
+                    }))}
+                    {option("info",t("Rechtliche Informationen","Legal information"),()=>run(async()=>{
+                      const result = await api<{policy?: {version: string}}>("identity/options/");
+                      setLegalPolicy(result.policy);
+                      go("legal");
                     }))}
                     {!sandbox&&option("trash-2",t("Konto löschen","Delete account"),()=>go("erase"),true)}
                     {sandbox&&option("repeat",candidate?t("Arbeitgeber","Employer"):t("Bewerber","Candidate"),()=>demo(candidate?"employer":"candidate"))}

@@ -1,5 +1,6 @@
 export type Profile = {
   role: string;
+  legal_version?: string;
   email: string;
   profession: string;
   city: string;

@@ -362,3 +362,13 @@ def deliver_public_link(reference, purpose, language):
         email = cache.get(key)
         if email and cache.delete(key):
             deliver(email, purpose, language)
+
+
+@shared_task(soft_time_limit=20, time_limit=25)
+def deliver_application_mail(event_id):
+    from .identity import send_application_notice
+    from .models import Event
+
+    event = Event.objects.select_related("application").filter(pk=event_id).first()
+    if event:
+        send_application_notice(event)

@@ -1,5 +1,6 @@
 export type Role = "candidate" | "employer";
 export type Profile = {
+  legal_version?: string;
   role: Role;
   adult: boolean;
   email: string;
@@ -455,6 +456,7 @@ export type Privacy = {
   deadlines: boolean;
   learning: boolean;
   visits: boolean;
+  application_mail?: boolean | null;
 };
 export function resumeAction(action: "approve" | "use" | "delete", cv: Resume) {
   if (action === "use" && !cv.approved) return null;

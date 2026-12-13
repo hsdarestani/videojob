@@ -55,6 +55,16 @@ test("private CV approval, profile use, privacy and revocation persist across re
   await expect(cv).toHaveValue("");
   await expect(page.getByText("Design 01")).toHaveCount(0);
 
+  await page.getByRole("link", { name: "Impressum", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Impressum", exact: true })).toBeVisible();
+  await expect(page.getByText(/Entwurf zur Freigabe/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Legal notice", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Nutzungsbedingungen" }).click();
+  await expect(page.getByRole("heading", { name: "Nutzungsbedingungen", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Datenschutz", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Privacy Policy", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Delete your account/ })).toHaveAttribute("href", "/account-deletion");
+
   await page.goto("/account-deletion");
   await page.getByRole("link", { name: /Zur Kontolöschung/ }).click();
   await page.getByLabel("Aktuelles Passwort").fill("Fixture-Not-Real-127!");

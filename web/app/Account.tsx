@@ -13,6 +13,7 @@ type Privacy = {
   adult: boolean;
   daily: boolean;
   deadlines: boolean;
+  application_mail: boolean | null;
   learning: boolean;
   visits: boolean;
   devices: number;
@@ -177,6 +178,17 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
               )}{" "}
               · {privacy.devices}
             </p>
+            {candidate && privacy.adult && privacy.application_mail !== null &&
+              privacy.application_mail !== undefined && (
+                <label>
+                  <input type="checkbox" checked={privacy.application_mail}
+                    disabled={busy} onChange={(event) => {
+                      const enabled = event.target.checked;
+                      run(() => load({ action: "application_mail", enabled }));
+                    }} />
+                  {t("Bewerbungsupdates per E-Mail", "Application updates by email")}
+                </label>
+              )}
             {candidate &&
               privacy.adult &&
               (["daily", "visits", "deadlines", "learning"] as const).map(

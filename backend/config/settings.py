@@ -172,9 +172,10 @@ SPECTACULAR_SETTINGS["ENUM_NAME_OVERRIDES"] = {"CountryEnum": ["DE", "AT", "CH"]
 # requires the official origin and an approved, versioned set of legal terms.
 IDENTITY_ORIGIN = env.get("VJ_IDENTITY_ORIGIN", "").rstrip("/")
 PUBLIC_ENROLLMENT = env.get("VJ_PUBLIC_ENROLLMENT") == "1"
-ENROLLMENT_POLICY_VERSION = env.get("VJ_ENROLLMENT_POLICY_VERSION", "")
-ENROLLMENT_PRIVACY_URL = env.get("VJ_ENROLLMENT_PRIVACY_URL", "")
-ENROLLMENT_TERMS_URL = env.get("VJ_ENROLLMENT_TERMS_URL", "")
+ENROLLMENT_POLICY_VERSION = env.get("VJ_ENROLLMENT_POLICY_VERSION", "1.0")
+LEGAL_APPROVED_VERSION = env.get("VJ_LEGAL_APPROVED_VERSION", "")
+ENROLLMENT_PRIVACY_URL = env.get("VJ_ENROLLMENT_PRIVACY_URL", "https://videojob.smarbiz.sbs/privacy")
+ENROLLMENT_TERMS_URL = env.get("VJ_ENROLLMENT_TERMS_URL", "https://videojob.smarbiz.sbs/terms")
 IDENTITY_RECIPIENTS = frozenset(
     value.strip().lower()
     for value in env.get("VJ_IDENTITY_RECIPIENTS", "").split(",")
@@ -183,7 +184,8 @@ IDENTITY_RECIPIENTS = frozenset(
 PASSWORD_RESET_TIMEOUT = 1800
 EMAIL_HOST = env.get("VJ_EMAIL_HOST", "")
 EMAIL_PORT = int(env.get("VJ_EMAIL_PORT", "587"))
-EMAIL_USE_TLS = True
+EMAIL_USE_SSL = env.get("VJ_EMAIL_SECURITY") == "ssl"
+EMAIL_USE_TLS = not EMAIL_USE_SSL
 EMAIL_HOST_USER = env.get("VJ_EMAIL_USER", "")
 EMAIL_HOST_PASSWORD = env.get("VJ_EMAIL_PASSWORD", "")
 EMAIL_TIMEOUT = 8

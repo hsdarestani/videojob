@@ -147,6 +147,7 @@ def me(r):
         submitted = valid(ErasureConfirmation, r).validated_data
         require(submitted["consent"] and not settings.SANDBOX and p.sandbox is None)
         with transaction.atomic():
+            one(Profile.objects.select_for_update(), pk=p.pk, sandbox=None)
             u = one(User.objects.select_for_update(), pk=u.pk, is_active=True, is_staff=False)
             require(not u.is_superuser and u.check_password(submitted["password"]))
             if Membership.objects.filter(user=u, owner=True).exists():
@@ -173,7 +174,8 @@ def me(r):
             require(s.validated_data.get("visibility", "private") == "private")
         s.save()
         audit(u, "preferences", u.pk)
-    return Response({**Candidate(p).data, "email": u.email, "adult": p.adult})
+    return Response({**Candidate(p).data, "email": u.email, "adult": p.adult,
+                     "legal_version": p.consent_version})
 
 
 @extend_schema(responses=dict)
@@ -450,9 +452,15 @@ def apply(r, pk):
 
 
 def record(a, u):
-    Event.objects.create(application=a, status=a.status)
+    event = Event.objects.create(application=a, status=a.status)
     audit(u, "application." + a.status, a.pk)
     signal_update(a)
+    from .identity import application_mail_ready
+
+    if application_mail_ready(event.status):
+        from .tasks import deliver_application_mail
+
+        transaction.on_commit(lambda: deliver_application_mail.delay(event.pk), robust=True)
 
 
 def permitted(user):

@@ -33,6 +33,7 @@ import { Vacancies, CompanyEditor } from "./employer";
 import { CompanyOverview } from "./CompanyOverview";
 import { Shifts } from "./Shifts";
 import { Mailbox } from "./mailbox";
+import { LegalLinks, PolicyUpdate } from "./legalLinks";
 import { Assistant } from "./Assistant";
 import { Studio } from "./Studio";
 import { Account } from "./Account";
@@ -577,6 +578,7 @@ export default function Home() {
                 )}
               </>
             )}
+            <LegalLinks en={en} />
           </section>
         </div>
       ) : (
@@ -1357,6 +1359,8 @@ export default function Home() {
                 </button>
               )}
               <a href="/api/export/">{t("Daten exportieren", "Export data")}</a>
+              <LegalLinks en={en} />
+              {!sandbox && <PolicyUpdate en={en} acceptedVersion={me.legal_version} refresh={refresh} />}
               {!sandbox && <button onClick={() => change("erase")}>
                 {t("Konto löschen", "Delete account")}
               </button>}

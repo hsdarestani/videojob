@@ -124,6 +124,9 @@ def additional_export(user):
 @transaction.atomic
 def privacy(r):
     p = one(Profile.objects.select_for_update(), user=r.user)
+    from .identity import public_policy
+
+    mail_ready = bool(public_policy())
     if r.method == "POST":
         cmd = r.data.get("action")
         if cmd == "signout":
@@ -142,7 +145,8 @@ def privacy(r):
             logout(r)
             return Response(status=204)
         require(
-            cmd in ["daily", "visits", "deadlines", "learning"]
+            (cmd in ["daily", "visits", "deadlines", "learning"]
+             or (cmd == "application_mail" and mail_ready))
             and p.adult
             and p.role == "candidate"
             and type(r.data.get("enabled")) is bool
@@ -159,6 +163,7 @@ def privacy(r):
             daily=current(p, "daily"),
             deadlines=current(p, "deadlines"),
             learning=current(p, "learning"),
+            application_mail=current(p, "application_mail") if mail_ready else None,
             visits=current(p, "visits"),
             adult=p.adult,
             devices=Device.objects.filter(
