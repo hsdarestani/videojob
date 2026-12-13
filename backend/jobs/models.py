@@ -1,0 +1,149 @@
+from django.db import models as m
+from django.contrib.auth.models import User
+from django.utils.timezone import now
+from uuid import uuid4
+
+
+class Record(m.Model):
+    created = m.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        abstract = True
+
+
+class Profile(Record):
+    user = m.OneToOneField(User, m.CASCADE, related_name="profile")
+    role = m.CharField(
+        max_length=16, choices=[(v, v) for v in ("candidate", "employer")]
+    )
+    visibility = m.CharField(max_length=12, default="private")
+    availability = m.CharField(max_length=12, default="active")
+    profession = m.CharField(max_length=120, blank=True)
+    city = m.CharField(max_length=100, blank=True)
+    employment = m.CharField(max_length=30, blank=True)
+    preferences = m.JSONField(default=dict)
+    adult = m.BooleanField(default=False)
+    consent_version = m.CharField(max_length=30)
+    blocked = m.ManyToManyField("Company", related_name="blocked_by")
+    following = m.ManyToManyField("Company", related_name="followers")
+
+
+class Device(Record):
+    user = m.ForeignKey(User, m.CASCADE)
+    digest = m.CharField(max_length=64, unique=True)
+
+
+class Company(Record):
+    name = m.CharField(max_length=140)
+    description = m.TextField(blank=True)
+    locations = m.JSONField(default=list)
+    benefits = m.JSONField(default=list)
+    approved = m.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+
+class Membership(Record):
+    user = m.ForeignKey(User, m.CASCADE)
+    company = m.ForeignKey(Company, m.CASCADE)
+    owner = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("user", "company")
+
+
+class Asset(Record):
+    id = m.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = m.ForeignKey(User, m.CASCADE)
+    kind = m.CharField(max_length=20)
+    state = m.CharField(max_length=16, default="queued")
+    file = m.FileField(upload_to="incoming/")
+    duration = m.FloatField(default=0)
+    approved = m.BooleanField(default=False)
+
+
+class Job(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    title = m.CharField(max_length=150)
+    description = m.TextField()
+    city = m.CharField(max_length=100)
+    country = m.CharField(max_length=2)
+    employment = m.CharField(max_length=30)
+    industry = m.CharField(max_length=80, blank=True)
+    remote = m.BooleanField(default=False)
+    experience = m.PositiveSmallIntegerField(default=0)
+    hours = m.PositiveSmallIntegerField(null=True)
+    shifts = m.BooleanField(default=False)
+    immediate = m.BooleanField(default=False)
+    benefits = m.JSONField(default=list)
+    salary = m.PositiveIntegerField(null=True)
+    currency = m.CharField(max_length=3, default="EUR")
+    period = m.CharField(max_length=10, default="year")
+    questions = m.JSONField(default=list)
+    videos = m.ManyToManyField(Asset)
+    publish = m.DateTimeField(default=now)
+    expires = m.DateTimeField(null=True)
+    suspended = m.BooleanField(default=False)
+    public_likes = m.BooleanField(default=False)
+    lat = m.FloatField(null=True)
+    lon = m.FloatField(null=True)
+
+    def __str__(self):
+        return self.title
+
+
+class Signal(Record):
+    profile = m.ForeignKey(Profile, m.CASCADE)
+    job = m.ForeignKey(Job, m.CASCADE)
+    kind = m.CharField(max_length=14)
+    folder = m.CharField(max_length=60, blank=True)
+
+    class Meta:
+        unique_together = ("profile", "job", "kind")
+
+
+STATUS = "submitted viewed review shortlist match interview_requested interview_scheduled interview_completed trial offer negotiation contract_received signed hired rejected withdrawn closed".split()
+
+
+class Application(Record):
+    job = m.ForeignKey(Job, m.CASCADE)
+    candidate = m.ForeignKey(User, m.CASCADE)
+    anonymous = m.BooleanField()
+    snapshot = m.JSONField()
+    documents = m.ManyToManyField(Asset)
+    message = m.TextField(blank=True)
+    answers = m.JSONField(default=list)
+    status = m.CharField(
+        max_length=32, choices=[(s, s) for s in STATUS], default="submitted"
+    )
+
+    class Meta:
+        unique_together = ("job", "candidate")
+
+
+class Event(Record):
+    application = m.ForeignKey(Application, m.CASCADE)
+    status = m.CharField(max_length=32)
+
+
+class Communication(Record):
+    application = m.ForeignKey(Application, m.CASCADE)
+    author = m.ForeignKey(User, m.CASCADE)
+    kind = m.CharField(max_length=12)
+    text = m.TextField()
+    starts = m.DateTimeField(null=True)
+    accepted = m.BooleanField(default=False)
+
+
+class Report(Record):
+    user = m.ForeignKey(User, m.CASCADE)
+    job = m.ForeignKey(Job, m.CASCADE)
+    reason = m.TextField()
+    resolved = m.BooleanField(default=False)
+
+
+class Audit(Record):
+    actor = m.ForeignKey(User, m.SET_NULL, null=True)
+    action = m.CharField(max_length=60)
+    reference = m.CharField(max_length=64)

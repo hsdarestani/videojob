@@ -1,0 +1,16 @@
+.env*
+!.env.example
+*.sqlite3
+__pycache__/
+*.pyc
+.private/
+staticfiles/
+node_modules/
+.next/
+.expo/
+*.tsbuildinfo
+.ruff_cache/
+*.log
+dist/
+android/
+ios/
