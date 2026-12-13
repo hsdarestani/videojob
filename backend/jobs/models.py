@@ -149,3 +149,43 @@ class Audit(Record):
     actor = m.ForeignKey(User, m.SET_NULL, null=True)
     action = m.CharField(max_length=60)
     reference = m.CharField(max_length=64)
+
+
+class Shift(Record):
+    job = m.ForeignKey(Job, m.CASCADE)
+    starts = m.DateTimeField()
+    ends = m.DateTimeField()
+    capacity = m.PositiveSmallIntegerField()
+    direct = m.BooleanField(default=False)
+
+
+class Reservation(Record):
+    shift = m.ForeignKey(Shift, m.CASCADE)
+    candidate = m.ForeignKey(User, m.CASCADE)
+    confirmed = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("shift", "candidate")
+
+
+class Invitation(Record):
+    job = m.ForeignKey(Job, m.CASCADE)
+    candidate = m.ForeignKey(User, m.CASCADE)
+    accepted = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("job", "candidate")
+
+
+class Template(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    title = m.CharField(max_length=100)
+    text = m.TextField()
+
+
+class Ticket(Record):
+    author = m.ForeignKey(User, m.CASCADE)
+    subject = m.CharField(max_length=120)
+    body = m.TextField()
+    response = m.TextField(blank=True)
+    resolved = m.BooleanField(default=False)

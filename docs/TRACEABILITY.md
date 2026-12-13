@@ -47,8 +47,8 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-042 | Real-time application status | Visibility, jobs, snapshots | Status arrives without reload and recovers after reconnect | partial | — | No identity leak, record consent and human decisions |
 | F-043 | Withdraw application | Visibility, jobs, snapshots | Withdrawal persists and disables further recruiter changes | built | application | No identity leak, record consent and human decisions |
 | F-044 | Application history | Visibility, jobs, snapshots | Ordered events include time, vacancy and final outcome | built | application | No identity leak, record consent and human decisions |
-| F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | open | — | No identity leak, record consent and human decisions |
-| F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | partial | application | No identity leak, record consent and human decisions |
+| F-045 | Employer-initiated candidate requests | Visibility, jobs, snapshots | Only eligible candidates can receive and accept invitations | partial | requests | No identity leak, record consent and human decisions |
+| F-046 | Mutual matching | Visibility, jobs, snapshots | Both interest paths create one match with animation and chat | partial | requests, application | No identity leak, record consent and human decisions |
 | F-047 | Anonymous application | Visibility, jobs, snapshots | Withhold identity and file metadata until explicit release | partial | anonymity | No identity leak, record consent and human decisions |
 | F-048 | AI job-fit indicator | Visibility, jobs, snapshots, AI adapter | Explain job fit with correction and human review | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-049 | AI-assisted applications (individual approval) | Visibility, jobs, snapshots, AI adapter | Cap daily proposals and require per-application approval | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
@@ -85,10 +85,10 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-089 | Accept or reject candidates | Applications, recruiter grants | Recruiter records decision and rejected candidate is notified | partial | application | Tenant filtering, redact anonymous data and audit |
 | F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | open | — | Tenant filtering, redact anonymous data and audit |
 | F-091 | AI candidate recommendations | Applications, recruiter grants, AI adapter | Show explainable suggestions without auto rejection | open | — | Tenant filtering, redact anonymous data and audit; no autonomous rejection |
-| F-092 | Shortlist candidates | Applications, recruiter grants | Shortlist survives reload and is visible to authorized team | partial | application | Tenant filtering, redact anonymous data and audit |
+| F-092 | Shortlist candidates | Applications, recruiter grants | Shortlist survives reload and is visible to authorized team | partial | — | Tenant filtering, redact anonymous data and audit |
 | F-093 | Internal notes | Applications, recruiter grants | Private notes never appear in candidate API or exports | built | messages | Tenant filtering, redact anonymous data and audit |
 | F-094 | Automatic application acknowledgement | Applications, recruiter grants | Exactly one acknowledgement per committed submission | partial | application | Tenant filtering, redact anonymous data and audit |
-| F-095 | Message templates | Applications, recruiter grants | Only authorized recruiters can reuse scoped templates | open | — | Tenant filtering, redact anonymous data and audit |
+| F-095 | Message templates | Applications, recruiter grants | Only authorized recruiters can reuse scoped templates | partial | templates | Tenant filtering, redact anonymous data and audit |
 | F-096 | Export candidate data | Applications, recruiter grants | Export contains only currently authorized fields and logs access | open | — | Tenant filtering, redact anonymous data and audit |
 | F-097 | Integrate existing recruiting systems | Applications, recruiter grants, external adapter | Retry ATS sync without duplicate candidates | open | — | Tenant filtering, redact anonymous data and audit |
 | F-098 | Video view and application statistics | Applications, recruiter grants | Views and submissions match deduplicated source events | open | — | Tenant filtering, redact anonymous data and audit |
@@ -98,7 +98,7 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-102 | AI career advisor | Matching, integrations, events, AI adapter | Advice can be corrected and deleted | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-103 | AI interview coaching | Matching, integrations, events, AI adapter | Coaching session gives editable private feedback | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-104 | AI alternative career suggestions | Matching, integrations, events, AI adapter | Suggest alternatives without changing preferences | open | — | Consent, human review and purpose limitation; no autonomous rejection |
-| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | open | — | Consent, human review and purpose limitation |
+| F-105 | Book short-term jobs and shifts | Matching, integrations, events | Concurrent requests never exceed shift capacity in either mode | partial | reservations | Consent, human review and purpose limitation |
 | F-106 | Live recruiting | Matching, integrations, events, external adapter | Moderated live room admits allowed attendees only | open | — | Consent, human review and purpose limitation |
 | F-107 | Virtual career fairs | Matching, integrations, events, external adapter | Attendees navigate multiple authorized booths and sessions | open | — | Consent, human review and purpose limitation |
 | F-108 | Referral program | Matching, integrations, events | Referral attribution is deduplicated with abuse controls | open | — | Consent, human review and purpose limitation |
@@ -129,6 +129,6 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-135 | Revenue and user statistics | RBAC, audit, clients | Aggregate user and revenue totals reconcile to source events | open | — | Least privilege, data minimization, access logs |
 | F-136 | Subscription and invoice management | RBAC, audit, clients | Invoice access and cancellation respect tenant scope | open | — | Least privilege, data minimization, access logs |
 | F-137 | Vouchers and discount codes | RBAC, audit, clients | Concurrent redemption respects usage and expiration | open | — | Least privilege, data minimization, access logs |
-| F-138 | Integrated support system | RBAC, audit, clients | Support tickets isolate users and retain conversation status | open | — | Least privilege, data minimization, access logs |
+| F-138 | Integrated support system | RBAC, audit, clients | Support tickets isolate users and retain conversation status | partial | templates | Least privilege, data minimization, access logs |
 | F-139 | Multilingual support | RBAC, audit, clients | German and English cover all surfaces with persistent selection | partial | — | Least privilege, data minimization, access logs |
 | F-140 | Web version alongside iOS and Android | RBAC, audit, clients | Web and both native clients pass shared scenarios | partial | — | Least privilege, data minimization, access logs |

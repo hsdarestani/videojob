@@ -25,3 +25,11 @@ class Jobs(admin.ModelAdmin):
 
 
 admin.site.register([Membership, Report])
+
+from .models import Ticket
+
+
+@admin.register(Ticket)
+class Support(admin.ModelAdmin):
+    list_display = ["subject", "created", "resolved"]
+    readonly_fields = ["author", "subject", "body"]

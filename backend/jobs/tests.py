@@ -307,6 +307,63 @@ class Workflows(TestCase):
                 process(other.data["id"])
             self.assertEqual(Asset.objects.get(kind="cv").state, "quarantine")
 
+    def test_requests(self):
+        path = self.base + "candidates/"
+        self.assertEqual(self.e.get(path).data, [])
+        Profile.objects.filter(user=self.users[0]).update(visibility="anonymous")
+        card = self.e.get(path).data[0]
+        self.assertIsNone(card["profession"])
+        self.assertEqual(self.out.get(path).status_code, 404)
+        self.assertEqual(self.e.post(path, {"alias": card["alias"]}).status_code, 201)
+        req = self.c.get("/api/requests/").data[0]["id"]
+        self.assertEqual(
+            self.c.post(
+                f"/api/requests/{req}/accept/", {"consent": True}, format="json"
+            ).data["status"],
+            "match",
+        )
+        self.assertTrue(Application.objects.get().anonymous)
+
+    def test_reservations(self):
+        path = self.base + "shifts/"
+        data = dict(
+            starts=now() + timedelta(days=1),
+            ends=now() + timedelta(days=1, hours=4),
+            capacity=1,
+            direct=True,
+        )
+        self.assertEqual(self.out.post(path, data, format="json").status_code, 403)
+        pk = self.e.post(path, data, format="json").data["id"]
+        url = f"/api/shifts/{pk}/reserve/"
+        self.assertEqual(
+            self.c.post(url, {"consent": True}, format="json").status_code, 201
+        )
+        self.assertEqual(
+            self.c.post(url, {"consent": True}, format="json").status_code, 200
+        )
+        Profile.objects.filter(user=self.users[2]).update(role="candidate")
+        self.assertEqual(
+            self.out.post(url, {"consent": True}, format="json").status_code, 409
+        )
+        self.c.delete(url)
+        self.assertEqual(
+            self.out.post(url, {"consent": True}, format="json").status_code, 201
+        )
+
+    def test_templates(self):
+        path = f"/api/companies/{self.org.pk}/templates/"
+        self.assertEqual(
+            self.e.post(path, dict(title="Hi", text="Hello")).status_code, 201
+        )
+        self.assertEqual(self.e.get(path).data[0]["text"], "Hello")
+        self.assertEqual(self.out.get(path).status_code, 404)
+        self.assertFalse(
+            self.c.post(
+                "/api/support/", dict(subject="Issue", body="Example", resolved=True)
+            ).data["resolved"]
+        )
+        self.assertEqual(self.e.get("/api/support/").data, [])
+
 
 @override_settings(SANDBOX=True)
 class Sandbox(TestCase):

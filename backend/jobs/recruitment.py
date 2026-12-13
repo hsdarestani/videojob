@@ -1,0 +1,218 @@
+from . import schema as doc
+from drf_spectacular.utils import extend_schema
+
+"""Recruiter discovery and independent interest. Anonymous cards never include free text."""
+
+from django.db import transaction
+from django.utils.timezone import now
+from django.utils.crypto import salted_hmac, constant_time_compare
+from rest_framework import serializers as s
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError, NotFound
+from .models import (
+    Profile,
+    Company,
+    Invitation,
+    Application,
+    Shift,
+    Reservation,
+    Template,
+    Ticket,
+)
+from .views import role, require, one, valid, audit, record
+from .discovery import available
+
+
+def audience(company):
+    return Profile.objects.filter(
+        sandbox=company.sandbox,
+        role="candidate",
+        adult=True,
+        user__is_active=True,
+        availability__in=["active", "open"],
+        visibility__in=["visible", "anonymous"],
+    ).exclude(blocked=company)
+
+
+def alias(p, c):
+    return salted_hmac(
+        "candidate-card", f"{c.pk}/{p.pk}", algorithm="sha256"
+    ).hexdigest()
+
+
+@extend_schema(request=doc.CandidateAlias, responses=dict)
+@api_view(["GET", "POST"])
+def candidates(r, pk):
+    p = role(r.user, "employer")
+    job = one(available(p), pk=pk, company__membership__user=r.user)
+    eligible = audience(job.company)
+    # Cursor bound also limits the work needed to verify a company-specific alias.
+    offset = s.IntegerField(min_value=0, max_value=1000000).run_validation(
+        r.query_params.get("offset", 0)
+    )
+    rows = list(eligible.order_by("pk")[offset : offset + 50])
+    if r.method == "GET":
+        return Response(
+            [
+                {
+                    "alias": alias(a, job.company),
+                    "availability": a.availability,
+                    "profession": a.profession if a.visibility == "visible" else None,
+                    "city": a.city if a.visibility == "visible" else None,
+                }
+                for a in rows
+            ]
+        )
+    for a in rows:
+        if constant_time_compare(alias(a, job.company), str(r.data.get("alias", ""))):
+            inv, created = Invitation.objects.get_or_create(candidate=a.user, job=job)
+            if created:
+                audit(r.user, "request", inv.pk)
+            return Response({"requested": True}, 201 if created else 200)
+    raise NotFound()
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def requests(r):
+    p = role(r.user, "candidate")
+    q = Invitation.objects.filter(
+        candidate=r.user, job__in=available(p), accepted=False
+    )
+    return Response(list(q.values("id", "job__title", "job__company__name", "created")))
+
+
+@extend_schema(request=doc.Consent, responses=doc.Receipt)
+@api_view(["POST"])
+@transaction.atomic
+def accept(r, pk):
+    p = role(r.user, "candidate")
+    require(p.adult and r.data.get("consent") is True)
+    inv = one(
+        Invitation.objects.select_for_update(),
+        candidate=r.user,
+        pk=pk,
+        job__in=available(p),
+        accepted=False,
+    )
+    require(audience(inv.job.company).filter(pk=p.pk).exists())
+    a, created = Application.objects.get_or_create(
+        candidate=r.user,
+        job=inv.job,
+        defaults={
+            "anonymous": True,
+            "snapshot": {"email": r.user.email, "profession": p.profession},
+            "status": "match",
+        },
+    )
+    if not created:
+        require(a.status in ("submitted", "viewed", "review", "shortlist"))
+        a.status = "match"
+        a.save()
+    inv.accepted = True
+    inv.save()
+    record(a, r.user)
+    return Response({"id": a.pk, "status": a.status})
+
+
+class ShiftForm(s.ModelSerializer):
+    capacity = s.IntegerField(min_value=1, max_value=500)
+
+    class Meta:
+        model = Shift
+        fields = ["id", "starts", "ends", "capacity", "direct"]
+
+    def validate(self, d):
+        if not now() < d["starts"] < d["ends"]:
+            raise ValidationError("Invalid shift window")
+        return d
+
+
+@extend_schema(request=ShiftForm, responses=ShiftForm)
+@api_view(["GET", "POST"])
+def shifts(r, pk):
+    p = r.user.profile
+    j = one(available(p), pk=pk)
+    if r.method == "GET":
+        return Response(ShiftForm(j.shift_set.filter(starts__gt=now()), many=True).data)
+    require(
+        p.role == "employer" and j.company.membership_set.filter(user=r.user).exists()
+    )
+    obj = valid(ShiftForm, r).save(job=j)
+    audit(r.user, "shift.create", obj.pk)
+    return Response(ShiftForm(obj).data, 201)
+
+
+@extend_schema(request=doc.Consent, responses=dict)
+@api_view(["POST", "DELETE"])
+@transaction.atomic
+def reserve(r, pk):
+    p = role(r.user, "candidate")
+    p = Profile.objects.select_for_update().get(pk=p.pk)
+    require(p.adult)
+    slot = one(
+        Shift.objects.select_for_update(), pk=pk, job__in=available(p), starts__gt=now()
+    )
+    if r.method == "DELETE":
+        slot.reservation_set.filter(candidate=r.user).delete()
+        audit(r.user, "shift.cancel", pk)
+        return Response(status=204)
+    require(r.data.get("consent") is True)
+    old = slot.reservation_set.filter(candidate=r.user).first()
+    if old:
+        return Response({"confirmed": old.confirmed})
+    if slot.direct:
+        if slot.reservation_set.filter(confirmed=True).count() >= slot.capacity:
+            return Response({"detail": "Full"}, 409)
+        if Reservation.objects.filter(
+            candidate=r.user,
+            confirmed=True,
+            shift__starts__lt=slot.ends,
+            shift__ends__gt=slot.starts,
+        ).exists():
+            return Response({"detail": "Overlap"}, 409)
+    else:
+        require(
+            Application.objects.filter(candidate=r.user, job=slot.job)
+            .exclude(status__in=["rejected", "withdrawn", "closed"])
+            .exists()
+        )
+    obj = Reservation.objects.create(
+        candidate=r.user, shift=slot, confirmed=slot.direct
+    )
+    audit(r.user, "shift.reserve", pk)
+    return Response({"confirmed": obj.confirmed}, 201)
+
+
+class TemplateForm(s.ModelSerializer):
+    class Meta:
+        model = Template
+        fields = ["id", "title", "text"]
+
+
+@extend_schema(request=TemplateForm, responses=TemplateForm)
+@api_view(["GET", "POST"])
+def templates(r, pk):
+    role(r.user, "employer")
+    c = one(Company, pk=pk, membership__user=r.user, approved=True)
+    if r.method == "GET":
+        return Response(TemplateForm(c.template_set.all(), many=True).data)
+    return Response(TemplateForm(valid(TemplateForm, r).save(company=c)).data, 201)
+
+
+class TicketForm(s.ModelSerializer):
+    class Meta:
+        model = Ticket
+        fields = ["id", "created", "subject", "body", "response", "resolved"]
+        read_only_fields = ["response", "resolved"]
+
+
+@extend_schema(request=TicketForm, responses=TicketForm)
+@api_view(["GET", "POST"])
+def support(r):
+    if r.method == "GET":
+        return Response(
+            TicketForm(Ticket.objects.filter(author=r.user), many=True).data
+        )
+    return Response(TicketForm(valid(TicketForm, r).save(author=r.user)).data, 201)

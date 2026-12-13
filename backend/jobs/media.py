@@ -1,3 +1,5 @@
+from . import schema as doc
+from drf_spectacular.utils import extend_schema
 import re, shutil
 from uuid import uuid4
 from django.conf import settings
@@ -21,6 +23,7 @@ def erase(a):
     transaction.on_commit(clean)
 
 
+@extend_schema(request=doc.Upload, responses=dict)
 @api_view(["GET", "POST"])
 def assets(r):
     if r.method == "GET":
@@ -50,6 +53,7 @@ def assets(r):
     return Response({"id": a.pk}, 202)
 
 
+@extend_schema(request=doc.Consent, responses={204: None})
 @api_view(["POST"])
 def approve(r, pk):
     a = one(Asset, owner=r.user, pk=pk, state="ready")
@@ -60,6 +64,7 @@ def approve(r, pk):
     return Response(status=204)
 
 
+@extend_schema(operation_id="download_media", responses=bytes)
 @api_view(["GET"])
 def file(r, pk, name):
     a = one(Asset, pk=pk, state="ready")

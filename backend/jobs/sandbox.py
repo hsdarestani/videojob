@@ -1,3 +1,6 @@
+from . import schema as doc
+from drf_spectacular.utils import extend_schema
+
 """Ephemeral pairs of synthetic identities. Disabled outside isolated staging."""
 
 from uuid import uuid4
@@ -13,6 +16,7 @@ from rest_framework.exceptions import Throttled
 from .models import User, Company, Membership, Profile, Job
 
 
+@extend_schema(request=doc.SandboxRole, responses=doc.SandboxRole)
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @transaction.atomic

@@ -1,3 +1,4 @@
+from . import schema as doc
 from secrets import token_urlsafe
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.password_validation import validate_password
@@ -149,6 +150,7 @@ def me(r):
     return Response({**Candidate(p).data, "email": u.email, "adult": p.adult})
 
 
+@extend_schema(responses=dict)
 @api_view(["GET"])
 def export(r):
     u = r.user
@@ -185,6 +187,7 @@ def companies(r):
     return Response(Organization(c).data, 201)
 
 
+@extend_schema(operation_id="company_action", request=doc.Toggle, responses=Candidate)
 @api_view(["POST"])
 def company_action(r, pk, action):
     p = role(r.user, "candidate")
@@ -224,6 +227,7 @@ def jobs(r):
     return Response(feed(r.user.profile, r.query_params))
 
 
+@extend_schema(operation_id="interact", request=doc.Toggle, responses={204: None})
 @api_view(["POST"])
 def interact(r, pk, action):
     p = role(r.user, "candidate")
@@ -316,6 +320,7 @@ def permitted(user):
     ).filter(~Exists(blocked))
 
 
+@extend_schema(responses=doc.Entry(many=True))
 @api_view(["GET"])
 def applications(r):
     result = []
@@ -340,6 +345,7 @@ def applications(r):
     return Response(result)
 
 
+@extend_schema(request=doc.Consent, responses=dict)
 @api_view(["POST"])
 @transaction.atomic
 def transition(r, pk, action):

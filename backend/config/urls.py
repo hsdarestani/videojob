@@ -1,3 +1,4 @@
+from jobs import recruitment as rec
 from django.contrib import admin
 from django.urls import path
 from drf_spectacular.views import SpectacularAPIView
@@ -5,6 +6,13 @@ from jobs import views as v, media
 from jobs.sandbox import demo
 
 urlpatterns = [
+    path("api/jobs/<int:pk>/candidates/", rec.candidates),
+    path("api/jobs/<int:pk>/shifts/", rec.shifts),
+    path("api/shifts/<int:pk>/reserve/", rec.reserve),
+    path("api/requests/", rec.requests),
+    path("api/requests/<int:pk>/accept/", rec.accept),
+    path("api/companies/<int:pk>/templates/", rec.templates),
+    path("api/support/", rec.support),
     path("admin/", admin.site.urls),
     path("api/schema/", SpectacularAPIView.as_view()),
     path("api/demo/", demo),
