@@ -37,3 +37,7 @@ Native profile now edits salary range, currency, period, hours, civil start date
 ## Chat continuation · companies and recruiter access
 
 Fixed optional profile representation regression found in CI 49117841216 (mobile passed). Company owners can manage existing location lists; candidate web/mobile can fetch dedicated company overview, verification, follower count and current vacancies. Company page excludes unapproved/non-ready video IDs. Extended real membership revocation tests across two office vacancies, applications and analytics; added company ownership, verification, location and visibility regression. F-060/061/063/064/068/069 remain partial pending exact-head CI and UI acceptance; branch-specific office permissions are not introduced. No migration or external activation.
+
+## Closure batch 1 of 10 · application and support
+
+Instant apply now has an explicit server-side flag with a fresh locked profile check, and only visible opted-in candidates without questions may use it. Application after an eligible employer invitation records a single match and consumes the invitation. Existing invite acceptance shares the same lock order, preserves the candidate snapshot and hides stale terminal invitations. Added existing support tickets to both client interfaces, with validation, refresh and staff response/status display. F-003/004/040/045/046/138 progressed; no status promotion pending CI and relevant acceptance. No migrations or provider changes.

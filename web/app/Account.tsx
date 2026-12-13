@@ -61,6 +61,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
   }
   return (
     <>
+      <Support en={en} />
       {candidate && !sandbox && <Federation en={en} />}
       {candidate && (
         <details
@@ -384,4 +385,37 @@ function Members({
       )}
     </details>
   );
+}
+
+
+type Ticket = { id: number; subject: string; body: string; response: string; resolved: boolean; created: string };
+function Support({ en }: { en: boolean }) {
+  const t = (de: string, eng: string) => en ? eng : de;
+  const [rows, set] = useState<Ticket[]>([]), [busy, wait] = useState(false), [error, fail] = useState(false);
+  async function load(form?: HTMLFormElement) {
+    wait(true); fail(false);
+    try {
+      if (form) {
+        const d = new FormData(form);
+        await api("support/", {subject: d.get("subject"), body: d.get("body")});
+        form.reset();
+      }
+      set(await api<Ticket[]>("support/"));
+    } catch { fail(true); } finally { wait(false); }
+  }
+  return <details className="hub" onToggle={e => { if (e.currentTarget.open) void load(); }}>
+    <summary>{t("Hilfe und Support", "Help and support")}</summary>
+    <form onSubmit={e => { e.preventDefault(); void load(e.currentTarget); }}>
+      <label>{t("Betreff", "Subject")}<input name="subject" required maxLength={120}/></label>
+      <label>{t("Anliegen", "Issue")}<textarea name="body" required maxLength={4000}/></label>
+      <button disabled={busy}>{t("Supportanfrage senden", "Send support request")}</button>
+    </form>
+    <button disabled={busy} onClick={() => void load()}>{t("Aktualisieren", "Refresh")}</button>
+    {error && <p role="alert">{t("Support nicht verfügbar", "Support unavailable")}</p>}
+    {rows.map(row => <section key={row.id} className="card">
+      <small>#{row.id} · {row.resolved ? t("Erledigt", "Resolved") : t("Offen", "Open")}</small>
+      <h3>{row.subject}</h3><p>{row.body}</p>
+      {row.response && <><b>{t("Antwort vom Support", "Support response")}</b><p>{row.response}</p></>}
+    </section>)}
+  </details>;
 }

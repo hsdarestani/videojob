@@ -229,6 +229,27 @@ class Workflows(TestCase):
         self.assertEqual(hidden["answers"], [])
         self.assertEqual(self.e.get(path + "export/").status_code, 404)
 
+    def test_instant_application_consent_and_match(self):
+        path = self.base + "apply/"
+        payload = {"consent": True, "instant": True, "share_identity": True}
+        self.assertEqual(self.c.post(path, payload, format="json").status_code, 403)
+        self.c.patch("/api/me/", {"visibility": "visible", "preferences": {"instant": True, "cv": "Original CV"}}, format="json")
+        candidate = self.e.get(self.base + "candidates/").data[0]
+        self.assertEqual(self.e.post(self.base + "candidates/", {"alias": candidate["alias"]}).status_code, 201)
+        req = self.c.get("/api/requests/").data[0]["id"]
+        result = self.c.post(path, payload, format="json")
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(result.data["status"], "match")
+        self.assertEqual(self.c.post(path, payload, format="json").status_code, 409)
+        self.assertEqual(self.c.get("/api/requests/").data, [])
+        self.assertEqual(self.c.post(f"/api/requests/{req}/accept/", {"consent": True}, format="json").status_code, 404)
+        for mode in ("for-you", "saved", "following", "trending"):
+            self.assertEqual(self.c.get("/api/jobs/", {"mode": mode}).data, [])
+        self.c.patch("/api/me/", {"preferences": {"cv": "Changed CV"}}, format="json")
+        self.assertEqual(self.e.get("/api/applications/").data[0]["profile"]["preferences"]["cv"], "Original CV")
+        self.assertEqual(Application.objects.count(), 1)
+        self.assertEqual(Event.objects.filter(status="match").count(), 1)
+
     def test_application(self):
         path = self.submit(message="Hi")
         self.assertEqual(
@@ -558,6 +579,18 @@ class Workflows(TestCase):
         self.assertEqual(self.c.get(path).status_code, 404)
         self.assertEqual(self.c.get("/api/jobs/").data, [])
         self.assertFalse(self.e.get("/api/companies/").data[0]["approved"])
+
+    def test_support_ticket_response_and_isolation(self):
+        result = self.c.post("/api/support/", {"subject": "Login", "body": "Help", "response": "Fake", "resolved": True}, format="json")
+        self.assertEqual(result.status_code, 201)
+        self.assertFalse(result.data["resolved"])
+        self.assertEqual(result.data["response"], "")
+        from .models import Ticket
+        Ticket.objects.filter(pk=result.data["id"]).update(response="Checked", resolved=True)
+        self.assertEqual(self.e.get("/api/support/").data, [])
+        self.assertEqual(self.c.get("/api/support/").data[0]["response"], "Checked")
+        self.assertTrue(self.c.get("/api/support/").data[0]["resolved"])
+        self.assertEqual(self.c.post("/api/support/", {"subject": "x", "body": "x" * 4001}, format="json").status_code, 400)
 
     def test_company_insights(self):
         company = f"/api/companies/{self.org.pk}/"

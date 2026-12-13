@@ -210,12 +210,13 @@ export default function Home() {
       await load();
     });
   }
-  function send(d: Record<string, string> = {}) {
+  function send(d: Record<string, string> = {}, instant = false) {
     run(async () => {
-      await api("jobs/" + job.id + "/apply/", {
+      const receipt = await api<{ status: string }>("jobs/" + job.id + "/apply/", {
+        instant,
         consent: true,
         anonymous: !!d.anonymous,
-        share_identity: !!d.identity,
+        share_identity: instant || !!d.identity,
         message: d.message || "",
         answers: job.questions.map((_, i) => d["q" + i]),
         documents: [d.cv, d.photo, d.certificate].filter(Boolean),
@@ -223,7 +224,7 @@ export default function Home() {
       confirm(false);
       show(false);
       await load();
-      tell(t("Bewerbung gesendet", "Application sent"));
+      tell(receipt.status === "match" ? t("Match! Du kannst jetzt chatten.", "Match! You can now chat.") : t("Bewerbung gesendet", "Application sent"));
     });
   }
   function request() {
@@ -234,11 +235,11 @@ export default function Home() {
       return;
     }
     if (
-      me.visibility !== "anonymous" &&
-      me.preferences.instant &&
+      me.visibility === "visible" &&
+      me.preferences.instant === true &&
       !job.questions.length
     )
-      send();
+      send({}, true);
     else {
       hide(me.visibility === "anonymous" && job.questions.length === 0);
       confirm(true);
@@ -1211,7 +1212,7 @@ export default function Home() {
                             ...d,
                             preferences: {
                               ...preferences,
-                              instant: !!instant,
+                              instant: d.visibility === "visible" && !!instant,
                               cv,
                               skills: skills.split(",").filter(Boolean),
                               languages: languages.split(",").filter(Boolean),

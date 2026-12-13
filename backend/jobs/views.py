@@ -28,6 +28,7 @@ from .models import (
     Signal,
     Asset,
     Event,
+    Invitation,
     Communication,
 )
 from .auth import digest
@@ -295,14 +296,21 @@ def apply(r, pk):
     d = valid(Submission, r).validated_data
     require(d["consent"] and p.adult)
     with transaction.atomic():
+        p = one(Profile.objects.select_for_update(), pk=p.pk, role="candidate")
+        require(p.adult)
         job = one(available(p).select_for_update(of=("self",)), pk=pk)
-        if not p.profession or not p.city:
+        if not p.profession.strip() or not p.city.strip():
             raise ValidationError("Complete profile")
         if len(d["answers"]) != len(job.questions):
             raise ValidationError("Answer all questions")
         if Application.objects.filter(job=job, candidate=r.user).exists():
             return Response({"detail": "Duplicate"}, 409)
         anon = d["anonymous"]
+        if d["instant"]:
+            require(
+                p.visibility == "visible" and p.preferences.get("instant") is True
+                and not anon and not job.questions and not d["documents"] and not d["message"]
+            )
         if p.visibility == "anonymous" and not anon:
             require(r.data.get("share_identity") is True)
         if anon and (d["documents"] or d["message"] or d["answers"]):
@@ -332,6 +340,11 @@ def apply(r, pk):
                 if k not in ["instant", "interests", "distance", "relocate"]
             },
         }
+        invitation = None
+        if p.availability in ("active", "open") and p.visibility in ("anonymous", "visible"):
+            invitation = Invitation.objects.select_for_update().filter(
+                job=job, candidate=r.user, accepted=False
+            ).first()
         a = Application.objects.create(
             candidate=r.user,
             job=job,
@@ -339,8 +352,12 @@ def apply(r, pk):
             message=d["message"],
             answers=d["answers"],
             anonymous=anon,
+            status="match" if invitation else "submitted",
         )
         a.documents.set(docs)
+        if invitation:
+            invitation.accepted = True
+            invitation.save(update_fields=["accepted"])
         record(a, r.user)
     return Response({"id": a.pk, "status": a.status}, 201)
 

@@ -363,7 +363,7 @@ export function instantApplication(p: Profile, j: Job) {
     j.questions.length
   )
     return null;
-  return submission(false, [], [], "", [], []);
+  return { ...submission(false, [], [], "", [], [])!, instant: true };
 }
 
 export function clipQueue(items: Job[], index: number) {

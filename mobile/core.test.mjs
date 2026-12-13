@@ -189,6 +189,7 @@ test("instant apply requires explicit visibility, consent and completed profile"
     assert.equal(instantApplication({ ...p, ...patch }, job), null);
   assert.equal(instantApplication(p, { questions: ["Why?"] }), null);
   assert.deepEqual(instantApplication(p, job), {
+    instant: true,
     consent: true,
     anonymous: false,
     share_identity: true,

@@ -167,6 +167,7 @@ class Vacancy(s.ModelSerializer):
 
 
 class Submission(s.Serializer):
+    instant = s.BooleanField(default=False)
     share_identity = s.BooleanField(default=False)
     anonymous = s.BooleanField(default=False)
     consent = s.BooleanField()

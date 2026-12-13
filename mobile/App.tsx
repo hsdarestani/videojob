@@ -155,7 +155,9 @@ function Button({ label, action }: { label: string; action: () => void }) {
     </Pressable>
   );
 }
+type SupportTicket = { id: number; subject: string; body: string; response: string; resolved: boolean };
 type Screen =
+  | "support"
   | "resumes"
   | "privacy"
   | "calendar"
@@ -207,6 +209,9 @@ function Workspace() {
     [availability, setAvailability] = useState("active"),
     [workPrefs, setWorkPrefs] = useState(() => workPreferences({})),
     [companyOverview, setCompanyOverview] = useState<CompanyOverview>(),
+    [tickets, setTickets] = useState<SupportTicket[]>([]),
+    [ticketSubject, setTicketSubject] = useState(""),
+    [ticketBody, setTicketBody] = useState(""),
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
@@ -1234,6 +1239,24 @@ function Workspace() {
             )}
           </>
         );
+      case "support":
+        return <>
+          {txt(t("Hilfe und Support", "Help and support"), true)}
+          {field(t("Betreff", "Subject"), ticketSubject, setTicketSubject, 120)}
+          {field(t("Anliegen", "Issue"), ticketBody, setTicketBody, 4000)}
+          {button(t("Supportanfrage senden", "Send support request"), () => run(async () => {
+            if (!ticketSubject.trim() || !ticketBody.trim()) return;
+            await api("support/", { subject: ticketSubject.trim(), body: ticketBody.trim() });
+            setTicketSubject(""); setTicketBody("");
+            setTickets(await api<SupportTicket[]>("support/"));
+          }))}
+          {button(t("Aktualisieren", "Refresh"), () => run(async () => setTickets(await api<SupportTicket[]>("support/"))))}
+          {tickets.map(ticket => <View key={ticket.id} style={{ gap: 6 }}>
+            {txt("#" + ticket.id + " · " + (ticket.resolved ? t("Erledigt", "Resolved") : t("Offen", "Open")))}
+            {txt(ticket.subject, true)}{txt(ticket.body)}
+            {!!ticket.response && <>{txt(t("Antwort vom Support", "Support response"), true)}{txt(ticket.response)}</>}
+          </View>)}
+        </>;
       case "search":
         return (
           <>
@@ -1742,6 +1765,10 @@ function Workspace() {
               {button(t("Bewerbungen", "Applications"), () =>
                 run(() => list()),
               )}
+              {button(t("Support", "Support"), () => run(async () => {
+                setTickets([]); setTicketSubject(""); setTicketBody("");
+                setTickets(await api<SupportTicket[]>("support/")); go("support");
+              }))}
               {sandbox &&
                 button(
                   candidate

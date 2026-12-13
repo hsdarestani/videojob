@@ -108,7 +108,9 @@ def requests(r):
         return Response([])
     q = Invitation.objects.filter(
         candidate=r.user, job__in=available(p), accepted=False
-    )
+    ).exclude(job_id__in=Application.objects.filter(candidate=r.user).exclude(
+        status__in=("submitted", "viewed", "review", "shortlist")
+    ).values("job_id"))
     return Response(list(q.values("id", "job__title", "job__company__name", "created")))
 
 
@@ -118,20 +120,24 @@ def requests(r):
 def accept(r, pk):
     p = role(r.user, "candidate")
     require(p.adult and r.data.get("consent") is True)
-    inv = one(
-        Invitation.objects.select_for_update(),
-        candidate=r.user,
-        pk=pk,
-        job__in=available(p),
-        accepted=False,
-    )
-    require(audience(inv.job.company).filter(pk=p.pk).exists())
+    # Match the profile -> vacancy -> invitation lock order used by apply.
+    p = one(Profile.objects.select_for_update(), pk=p.pk, role="candidate")
+    require(p.adult)
+    invitation = one(Invitation, candidate=r.user, pk=pk, job__in=available(p))
+    job = one(available(p).select_for_update(of=("self",)), pk=invitation.job_id)
+    inv = one(Invitation.objects.select_for_update(), pk=pk, candidate=r.user, job=job, accepted=False)
+    require(audience(job.company).filter(pk=p.pk).exists())
     a, created = Application.objects.get_or_create(
         candidate=r.user,
         job=inv.job,
         defaults={
             "anonymous": True,
-            "snapshot": {"email": r.user.email, "profession": p.profession},
+            "snapshot": {
+                "email": r.user.email, "profession": p.profession, "city": p.city,
+                "employment": p.employment,
+                "preferences": {k: v for k, v in p.preferences.items()
+                                if k not in ("instant", "interests", "distance", "relocate")},
+            },
             "status": "match",
         },
     )
@@ -243,6 +249,8 @@ def templates(r, pk):
 
 
 class TicketForm(s.ModelSerializer):
+    body = s.CharField(max_length=4000)
+
     class Meta:
         model = Ticket
         fields = ["id", "created", "subject", "body", "response", "resolved"]
@@ -254,6 +262,6 @@ class TicketForm(s.ModelSerializer):
 def support(r):
     if r.method == "GET":
         return Response(
-            TicketForm(Ticket.objects.filter(author=r.user), many=True).data
+            TicketForm(Ticket.objects.filter(author=r.user).order_by("-pk")[:100], many=True).data
         )
     return Response(TicketForm(valid(TicketForm, r).save(author=r.user)).data, 201)
