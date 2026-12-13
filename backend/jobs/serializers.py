@@ -27,7 +27,7 @@ class Preferences(s.Serializer):
     period = s.ChoiceField(choices=["hour", "month", "year"], required=False)
     instant = s.BooleanField(required=False)
     start = s.CharField(max_length=10, required=False)
-    cv = s.CharField(max_length=5000, required=False)
+    cv = s.CharField(max_length=5000, required=False, allow_blank=True)
 
 
 class Candidate(s.ModelSerializer):

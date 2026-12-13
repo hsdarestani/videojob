@@ -158,3 +158,5 @@ if not DEV and not REDIS:
     raise RuntimeError("Redis required")
 FILE_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 3 * 1024 * 1024
+if DEV:
+    CSRF_TRUSTED_ORIGINS=["http://127.0.0.1:3000","http://localhost:3000"]

@@ -1,0 +1,62 @@
+name: VideoJob verification
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    services:
+      db:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: videojob
+          POSTGRES_DB: videojob
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U videojob" --health-interval 5s --health-timeout 4s --health-retries 10
+      queue:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      PGUSER: videojob
+      PGHOST: 127.0.0.1
+      PGDATABASE: videojob
+      REDIS_URL: redis://127.0.0.1:6379/0
+      VJ_LOCAL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
+      - run: pip install -r backend/requirements.txt
+      - run: |
+          cd backend
+          python manage.py makemigrations --check
+          python manage.py test
+      - run: |
+          cd web
+          npm ci
+          npx playwright install chromium --with-deps
+          npm run build
+      - run: bash ops/e2e.sh
+  mobile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd mobile
+          npm ci
+          npm test
+          npx expo export --platform all --max-workers 2
