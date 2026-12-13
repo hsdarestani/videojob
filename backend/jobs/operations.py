@@ -188,11 +188,14 @@ class AssetReviews(NoCreateDelete):
     readonly_fields = fields[:-2]
 
     def get_queryset(self, request):
-        return super().get_queryset(request).filter(owner__profile__sandbox=None)
+        return super().get_queryset(request).filter(owner__profile__isnull=False, owner__profile__sandbox=None)
 
     @transaction.atomic
     def save_model(self, request, obj, form, change):
-        a = Asset.objects.select_for_update().get(pk=obj.pk, owner__profile__sandbox=None)
+        # PostgreSQL must lock the asset row, not the nullable reverse-profile join.
+        a = Asset.objects.select_for_update(of=("self",)).get(
+            pk=obj.pk, owner__profile__isnull=False, owner__profile__sandbox=None
+        )
         action = form.cleaned_data["operation"]
         if action == "hold":
             if a.state != "ready":
@@ -258,7 +261,7 @@ def dashboard(request):
         ("jobs.view_company", "Companies pending approval", Company.objects.filter(sandbox=None,approved=False), "admin:jobs_company_changelist"),
         ("jobs.view_job", "Suspended vacancies", Job.objects.filter(company__sandbox=None,suspended=True), "admin:jobs_job_changelist"),
         ("jobs.view_report", "Open reports", Report.objects.filter(job__company__sandbox=None,resolved=False), "admin:jobs_report_changelist"),
-        ("jobs.view_asset", "Media awaiting review", Asset.objects.filter(owner__profile__sandbox=None,state__in=["quarantine","held"]), "admin:jobs_asset_changelist"),
+        ("jobs.view_asset", "Media awaiting review", Asset.objects.filter(owner__profile__isnull=False,owner__profile__sandbox=None,state__in=["quarantine","held"]), "admin:jobs_asset_changelist"),
         ("jobs.view_ticket", "Open support tickets", Ticket.objects.filter(author__profile__sandbox=None,resolved=False), "admin:jobs_ticket_changelist"),
     ]
     for permission,label,rows,url in sources:
