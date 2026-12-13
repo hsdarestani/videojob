@@ -24,7 +24,7 @@ def company(r, pk):
     jobs = (
         available(p)
         .filter(company=c)
-        .prefetch_related(Prefetch("videos", queryset=Asset.objects.filter(
+        .prefetch_related(Prefetch("videos", queryset=Asset.objects.select_related("owner__profile").filter(
             kind="job", approved=True, state="ready"
         )))
         .select_related("company")

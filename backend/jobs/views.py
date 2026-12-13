@@ -245,7 +245,7 @@ def jobs(r):
             Vacancy(
                 Job.objects.filter(company__membership__user=r.user)
                 .select_related("company")
-                .prefetch_related("videos")
+                .prefetch_related("videos__owner__profile")
                 .order_by("-created")[:100],
                 many=True,
             ).data

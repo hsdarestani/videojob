@@ -57,6 +57,20 @@ class MediaAccess(TestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return Application.objects.get(pk=response.data["id"])
 
+    def test_suspended_video_owner_is_not_streamable(self):
+        asset = Asset.objects.create(owner=self.users[1], kind="job", state="ready", approved=True)
+        job = Job.objects.create(company=self.org, title="Chef")
+        job.videos.add(asset)
+        folder = self.root / "hls" / str(asset.pk)
+        folder.mkdir(parents=True)
+        (folder / "index.m3u8").write_text("#EXTM3U")
+        url = f"/api/assets/{asset.pk}/index.m3u8"
+        self.assertEqual(self.candidate.get(url).status_code,200)
+        self.assertEqual(self.candidate.get("/api/jobs/").data[0]["videos"],[str(asset.pk)])
+        User.objects.filter(pk=self.users[1].pk).update(is_active=False)
+        self.assertEqual(self.candidate.get(url).status_code,403)
+        self.assertEqual(self.candidate.get("/api/jobs/").data[0]["videos"],[])
+
     def test_owner_revocation_is_durable(self):
         self.submit()
         download = self.employer.get(self.url)

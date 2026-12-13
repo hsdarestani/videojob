@@ -1,10 +1,10 @@
 from datetime import timedelta
 
-from django.db.models import Q, Count, Case, When, IntegerField, F, Value
+from django.db.models import Q, Count, Case, When, IntegerField, F, Value, Prefetch
 from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest
 from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
-from .models import Job, Signal
+from .models import Job, Signal, Asset
 from .serializers import Vacancy
 
 
@@ -212,7 +212,7 @@ def feed(p, params, *, digest_day=None):
     q = (
         q.annotate(score=score, likes=Count("signal", filter=Q(signal__kind="like")))
         .select_related("company")
-        .prefetch_related("videos")
+        .prefetch_related(Prefetch("videos", queryset=Asset.objects.select_related("owner__profile")))
     )
     order = [] if mode == "latest" else ["-score"]
     if mode == "trending":
