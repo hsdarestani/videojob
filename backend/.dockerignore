@@ -1,0 +1,4 @@
+*.sqlite3
+.private
+__pycache__
+.env*

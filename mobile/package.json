@@ -1,0 +1,27 @@
+{
+  "name": "mobile",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "start": "expo start",
+    "test": "tsc --noEmit && node --test *.test.mjs"
+  },
+  "keywords": [],
+  "dependencies": {
+    "@react-native-community/datetimepicker": "^8.4.4",
+    "@types/react": "~19.1.0",
+    "expo": "^54.0.38",
+    "expo-crypto": "~15.0.9",
+    "expo-document-picker": "~14.0.8",
+    "expo-file-system": "~19.0.24",
+    "expo-linear-gradient": "~15.0.8",
+    "expo-secure-store": "~15.0.0",
+    "expo-sharing": "~14.0.8",
+    "expo-video": "~3.0.0",
+    "react": "^19.1.0",
+    "react-native": "^0.81.5",
+    "react-native-safe-area-context": "~5.6.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}

@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<div id="content-main">
+  <p>{% translate "Counts exclude paired demonstration tenants. Only authorized queues are shown." %}</p>
+  <div class="queues">
+    {% for card in cards %}
+      <a href="{% url card.url %}?{{ card.query }}"><span>{{ card.label }}</span><strong>{{ card.count }}</strong></a>
+    {% empty %}
+      <p>{% translate "No operational queues are assigned to your account." %}</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,32 @@
+name: VideoJob staging health
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/staging-health.yml, web/tests/staging.spec.ts]
+  schedule:
+    - cron: '21 */2 * * *'
+permissions: {contents: read}
+jobs:
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Verify public TLS, application and database
+        run: |
+          curl -fsS --max-time 12 --retry 2 https://videojob.smarbiz.sbs/api/health/ | jq -e '.service=="videojob" and .ok'
+          curl -fsS --max-time 12 --retry 2 https://videojob.smarbiz.sbs/ >/dev/null
+  scenario:
+    needs: readiness
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          cd web
+          npm ci
+          npx playwright install --with-deps chromium
+          VJ_LIVE_CHECK=1 npx playwright test staging.spec.ts

@@ -1,0 +1,9 @@
+{
+  "framework": "react_native",
+  "build_config": {
+    "android_command": "bash ops/publisher-build.sh android",
+    "android_artifact": "mobile/android/app/build/outputs/bundle/debug/app-debug.aab",
+    "ios_command": "bash ops/publisher-build.sh ios",
+    "ios_artifact": "mobile/VideoJob-simulator.zip"
+  }
+}

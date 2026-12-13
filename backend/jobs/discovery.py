@@ -1,0 +1,255 @@
+from datetime import timedelta
+
+from django.db.models import Q, Count, Case, When, IntegerField, F, Value, Prefetch
+from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest
+from django.utils.timezone import now
+from rest_framework.exceptions import ValidationError
+from .models import Job, Signal, Asset
+from .serializers import Vacancy
+
+
+def available(p):
+    return (
+        Job.objects.filter(
+            company__sandbox=p.sandbox,
+            company__approved=True,
+            suspended=False,
+            publish__lte=now(),
+        )
+        .filter(Q(expires__isnull=True) | Q(expires__gt=now()))
+        .exclude(company__in=p.blocked.all())
+    )
+
+
+def trending_likes(p):
+    # Shared 7-day window for both charts. Keep private counts out of rankings.
+    return Signal.objects.filter(
+        kind="like", created__gte=now() - timedelta(days=7), created__lte=now(),
+        job__public_likes=True, profile__user__is_active=True,
+        profile__role="candidate", profile__sandbox=p.sandbox,
+    )
+
+
+def popular_employers(p):
+    eligible = available(p).exclude(application__candidate=p.user).exclude(
+        id__in=Signal.objects.filter(profile=p, kind="skip").values("job")
+    )
+    return list(
+        trending_likes(p).filter(job__in=eligible)
+        .values(id_company=F("job__company_id"), name=F("job__company__name"))
+        .annotate(fans=Count("profile", distinct=True))
+        .order_by("-fans", "id_company")[:5]
+    )
+
+
+def industry_affinity(p):
+    """Posterior mean of a Bernoulli preference with a symmetric Beta(1,1) prior.
+
+    The update is private to one candidate. A new consent starts with a fresh
+    prior. No pre-consent or other candidates' interactions enter the model.
+    """
+    from django.db.models import FloatField, OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+    from .models import Choice
+
+    latest = Choice.objects.filter(
+        profile=p, purpose="learning", version=p.consent_version
+    ).order_by("-pk").values("pk")[:1]
+    enabled_since = Choice.objects.filter(
+        pk=Subquery(latest), enabled=True
+    ).values("created")
+    # Keep one label per job. A skip overrides an older like.
+    history = (
+        Signal.objects.filter(
+            profile=p, kind__in=("like", "skip"), job__in=available(p),
+            created__gte=Subquery(enabled_since),
+            job__industry=OuterRef("industry"),
+        )
+        .filter(created__gte=now() - timedelta(days=30))
+        .exclude(job__industry="")
+        .values("job__industry")
+        .annotate(
+            total=Count("job", distinct=True),
+            negatives=Count("job", filter=Q(kind="skip"), distinct=True),
+        )
+        .annotate(adjustment=3.0 * (F("total") - 2 * F("negatives")) / (F("total") + 2))
+        .values("adjustment")[:1]
+    )
+    return Coalesce(Subquery(history, output_field=FloatField()), Value(0.0))
+
+
+def feed(p, params, *, digest_day=None):
+    q = available(p).exclude(application__candidate=p.user)
+    signals = Signal.objects.filter(profile=p)
+    mode = params.get("mode", "for-you")
+    if "job" in params:
+        from rest_framework.serializers import IntegerField as JobId
+
+        q = q.filter(
+            pk=JobId(min_value=1, max_value=2**63 - 1).run_validation(params["job"])
+        )
+    if mode == "saved":
+        saved = signals.filter(kind="save")
+        if "folder" in params:
+            saved = saved.filter(folder=params["folder"])
+        q = q.filter(id__in=saved.values("job"))
+    else:
+        q = q.exclude(id__in=signals.filter(kind="skip").values("job"))
+    if mode == "following":
+        q = q.filter(company__in=p.following.all())
+    radius_search = bool(params.get("radius")) or (
+        mode == "nearby" and bool(params.get("lat") or params.get("lon"))
+    )
+    locations = Q()
+    for city in [p.city, *p.preferences.get("cities", [])]:
+        if city:
+            locations |= Q(city__iexact=city)
+    if mode == "nearby" and not radius_search and not params.get("city"):
+        # Never guess the user's location or widen an empty local search.
+        q = q.filter(locations) if locations else q.none()
+    for k in ["country", "period", "currency", "employment", "city", "industry"]:
+        if params.get(k):
+            q = q.filter(**{k + "__iexact": params[k]})
+    if params.get("q"):
+        q = q.filter(title__icontains=params["q"])
+    for k in ["remote", "shifts", "immediate"]:
+        if params.get(k) == "true":
+            q = q.filter(**{k: True})
+    if params.get("benefit"):
+        # Match an entire tag, not a substring like "car" in "childcare".
+        from django.db import connection
+        from django.db.models.expressions import RawSQL
+        from django.db.models import BooleanField
+
+        source = (
+            "jsonb_array_elements_text(jobs_job.benefits)"
+            if connection.vendor == "postgresql"
+            else "json_each(jobs_job.benefits)"
+        )
+        column = "tag" if connection.vendor == "postgresql" else "tag.value"
+        q = q.filter(
+            RawSQL(
+                f"EXISTS (SELECT 1 FROM {source} AS tag WHERE LOWER({column}) = LOWER(%s))",
+                [params["benefit"].strip()],
+                output_field=BooleanField(),
+            )
+        )
+    if params.get("salary"):
+        # Never compare unlike gross amounts or infer a currency from geography.
+        if params.get("period") not in {"hour", "month", "year"} or params.get(
+            "currency"
+        ) not in {"EUR", "CHF"}:
+            return []
+        if not params["salary"].isascii() or not params["salary"].isdigit():
+            raise ValidationError("Invalid gross salary")
+    try:
+        for k, key in [
+            ("salary", "salary__gte"),
+            ("experience", "experience__lte"),
+            ("hours", "hours"),
+        ]:
+            if params.get(k):
+                q = q.filter(**{key: int(params[k])})
+        if radius_search:
+            lat, lon, radius = map(
+                float, [params["lat"], params["lon"], params.get("radius") or 30]
+            )
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180 and 0 < radius <= 2000):
+                raise ValueError()
+            from math import radians
+
+            a, b = Radians("lat"), Radians("lon")
+            c = Sin(a) * Sin(Value(radians(lat))) + Cos(a) * Cos(
+                Value(radians(lat))
+            ) * Cos(b - Value(radians(lon)))
+            q = (
+                q.exclude(lat=None).exclude(lon=None)
+                .annotate(
+                    distance=6371 * ACos(Least(Value(1.0), Greatest(Value(-1.0), c)))
+                )
+                .filter(distance__lte=radius + 1e-6)  # 1 mm roundoff at boundary
+            )
+        offset = max(0, int(params.get("offset", 0)))
+    except (ValueError, KeyError, OverflowError):
+        raise ValidationError("Invalid search filters")
+
+    def points(test, n):
+        return Case(When(test, then=n), default=0, output_field=IntegerField())
+
+    score = (
+        points(Q(salary__isnull=False), 1)
+        + points(Q(employment=p.employment), 2)
+    )
+    if locations:
+        score += points(locations, 3)
+    if p.profession:
+        score += points(Q(title__icontains=p.profession), 6)
+    # Candidate-controlled, deterministic preferences. No identity fields,
+    # inferred protected attributes, employer-side rejection or filtering.
+    pref = p.preferences
+    if pref.get("interests"):
+        interests = Q()
+        for term in pref["interests"]:
+            interests |= Q(title__icontains=term) | Q(industry__iexact=term)
+        score += points(interests, 3)
+    for key, lookup in (("years", "experience__lte"), ("hours", "hours")):
+        if key in pref:
+            score += points(Q(**{lookup: pref[key]}), 2)
+    if {"salary", "period", "currency"} <= pref.keys():
+        score += points(Q(salary__gte=pref["salary"], period=pref["period"],
+                          currency=pref["currency"]), 2)
+    if mode == "for-you":
+        score += points(Q(company__in=p.following.all()), 1)
+    if p.adult and mode == "for-you" and digest_day is None:
+        score += industry_affinity(p)
+    if digest_day is not None:
+        # Only explicit positive signals on still-visible listings. No inferred
+        # attributes, cross-candidate activity, or additional tracking.
+        positive = signals.filter(
+            kind__in=("like", "save"), job__in=available(p)
+        ).exclude(job__industry="")
+        score += points(Q(industry__in=positive.values("job__industry")), 2)
+    q = (
+        q.annotate(score=score, likes=Count("signal", filter=Q(signal__kind="like")))
+        .select_related("company")
+        .prefetch_related(Prefetch("videos", queryset=Asset.objects.select_related("owner__profile")))
+    )
+    order = [] if mode == "latest" else ["-score"]
+    if mode == "trending":
+        q = q.annotate(
+            recent=Count("signal", filter=Q(signal__in=trending_likes(p)))
+        )
+        order = ["-recent"]
+    if mode == "nearby" and radius_search:
+        order = ["distance", "-score"]
+    limit = 25
+    if digest_day is not None:
+        # Rotate only equally relevant jobs daily. Re-check eligibility on
+        # every request rather than retaining stale, private recommendations.
+        from django.db.models import CharField
+        from django.db.models.functions import Cast, Concat, MD5
+
+        rotation = MD5(Concat(Value(digest_day.isoformat()), Cast("pk", CharField())))
+        order = ["-score", rotation]
+        limit = 3
+    rows = list(q.order_by(*order, "-publish", "-id")[offset : offset + limit])
+    if mode == "for-you" and digest_day is None and params.get("sponsor_labels") == "1":
+        from .boosts import promote
+        promote(rows, p, offset)
+    active = {
+        (j, k): folder
+        for j, k, folder in signals.filter(job__in=rows).values_list(
+            "job_id", "kind", "folder"
+        )
+    }
+    return [
+        {
+            **Vacancy(j).data,
+            "sponsored": getattr(j, "sponsored", False),
+            "liked": (j.pk, "like") in active,
+            "saved": (j.pk, "save") in active,
+            "folder": active.get((j.pk, "save"), ""),
+            "likes": j.likes if j.public_likes else None,
+        }
+        for j in rows
+    ]

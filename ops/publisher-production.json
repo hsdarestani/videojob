@@ -1,0 +1,13 @@
+{
+  "framework": "react_native",
+  "build_config": {
+    "env": {
+      "EXPO_PUBLIC_API_URL": "https://videojob.smarbiz.sbs/api/",
+      "EXPO_PUBLIC_SANDBOX": "0"
+    },
+    "android_command": "bash ops/publisher-release.sh android",
+    "android_artifact": "mobile/dist/VideoJob.aab",
+    "ios_command": "bash ops/publisher-release.sh ios",
+    "ios_artifact": "mobile/dist/VideoJob.ipa"
+  }
+}
