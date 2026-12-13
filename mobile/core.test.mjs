@@ -1,0 +1,95 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  instant,
+  submission,
+  normalizeRoot,
+  query,
+  client,
+  selected,
+  tags,
+} from "./core.ts";
+process.env.TZ = "Europe/Berlin";
+test("DACH clock changes and impossible dates cannot silently shift an interview", () => {
+  for (const bad of [
+    "2026-03-29 02:10",
+    "2026-10-25 02:30",
+    "2026-02-29 09:00",
+    "2026-04-04T24:00",
+    "",
+  ])
+    assert.equal(instant(bad), null);
+  assert.equal(instant("2026-07-14 08:15"), "2026-07-14T06:15:00.000Z");
+  assert.equal(instant("2026-12-14 08:15"), "2026-12-14T07:15:00.000Z");
+});
+test("anonymous application cannot carry text, documents or answers", () => {
+  assert.deepEqual(
+    submission(true, [], ["secret"], "secret", ["private"], []),
+    { anonymous: true, consent: true, share_identity: false },
+  );
+  assert.equal(submission(true, ["question"], [], "", [], []), null);
+});
+test("only approved ready candidate documents can accompany completed questions", () => {
+  const assets = [
+    { kind: "cv", state: "ready", id: "a", approved: true },
+    { kind: "certificate", state: "ready", id: "b", approved: false },
+    { kind: "intro", state: "ready", id: "c", approved: true },
+    { kind: "cv", state: "queued", id: "d", approved: true },
+  ];
+  for (const id of ["b", "c", "d", "e"])
+    assert.equal(submission(false, [], [], "", [id], assets), null);
+  for (const answers of [[], [" "], ["a", "b"]])
+    assert.equal(submission(false, ["q"], answers, "", [], assets), null);
+  assert.deepEqual(submission(false, ["q"], [" yes "], " Hi ", ["a"], assets), {
+    consent: true,
+    anonymous: false,
+    share_identity: true,
+    answers: ["yes"],
+    message: "Hi",
+    documents: ["a"],
+  });
+});
+test("query encoding, tags and immutable toggles", () => {
+  assert.equal(
+    query({ q: "  C++ & UI", city: "", experience: "0" }),
+    "q=C%2B%2B%20%26%20UI&experience=0",
+  );
+  assert.deepEqual(tags(" UX, QA,UX,  "), ["UX", "QA"]);
+  assert.deepEqual(selected(["a", "b"], "a"), ["b"]);
+});
+test("release device endpoint must use HTTPS and an explicit API base", () => {
+  assert.equal(
+    normalizeRoot("https://example.test/api"),
+    "https://example.test/api/",
+  );
+  for (const bad of [
+    "http://localhost:8000/api",
+    "http://example.test/api",
+    "https://user:pw@example.test/api",
+    "https://example.test/api/?test=1",
+  ])
+    assert.throws(() => normalizeRoot(bad));
+  assert.equal(
+    normalizeRoot("http://10.0.2.2:8000/api", true),
+    "http://10.0.2.2:8000/api/",
+  );
+});
+test("bearer sessions expire only after authentication fails, not on resource denial", async (t) => {
+  let valid = true,
+    ended = false;
+  const api = client("https://example.test/api/", "fixture", () => {
+    ended = true;
+  });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers.Authorization, "Bearer fixture");
+    assert.equal(options.credentials, "omit");
+    return new Response("{}", {
+      status: valid && url.endsWith("me/") ? 200 : 403,
+    });
+  });
+  await assert.rejects(api("private/"));
+  assert.equal(ended, false);
+  valid = false;
+  await assert.rejects(api("private/"));
+  assert.equal(ended, true);
+});

@@ -189,3 +189,6 @@ class Ticket(Record):
     body = m.TextField()
     response = m.TextField(blank=True)
     resolved = m.BooleanField(default=False)
+
+
+from .ai_models import AIAllowance, AIAttempt, AIBudget  # noqa: E402,F401

@@ -1,0 +1,239 @@
+export type Role = "candidate" | "employer";
+export type Profile = {
+  role: Role;
+  adult: boolean;
+  email: string;
+  profession: string;
+  city: string;
+  employment: string;
+  availability: string;
+  visibility: string;
+  following: number[];
+  blocked: number[];
+  preferences: Record<string, string | number | string[] | boolean | undefined>;
+};
+export type Company = {
+  id: number;
+  name: string;
+  locations: string[];
+  benefits: string[];
+  owner: boolean;
+  description: string;
+  approved: boolean;
+};
+export type Job = {
+  id: number;
+  title: string;
+  city: string;
+  country: string;
+  description: string;
+  company: number;
+  organization: Company;
+  employment: string;
+  industry: string;
+  salary: number | null;
+  period: string;
+  currency: string;
+  benefits: string[];
+  questions: string[];
+  videos: string[];
+  liked: boolean;
+  saved: boolean;
+  folder: string;
+  likes: number | null;
+  remote: boolean;
+  publish: string;
+  expires: string | null;
+  shifts: boolean;
+};
+export type Asset = {
+  id: string;
+  kind: string;
+  state: string;
+  approved: boolean;
+};
+export type Application = {
+  id: number;
+  job: string;
+  company: string;
+  status: string;
+  anonymous: boolean;
+  answers: string[];
+  profile: {
+    email?: string;
+    profession?: string;
+    city?: string;
+    preferences?: Profile["preferences"];
+  };
+  message: string;
+  documents: string[];
+  history: { status: string; at: string }[];
+};
+export type Message = {
+  id: number;
+  text: string;
+  mine: boolean;
+  created: string;
+  kind: string;
+  starts: string | null;
+  accepted: boolean;
+};
+export type Shift = {
+  id: number;
+  starts: string;
+  ends: string;
+  direct: boolean;
+  capacity: number;
+};
+export class RequestFailure extends Error {
+  status: number;
+  constructor(status: number) {
+    super(String(status));
+    this.status = status;
+  }
+}
+export function normalizeRoot(url: string, dev = false) {
+  const base = url.trim().replace(/\/+$/, "") + "/";
+  if (
+    !/^https:\/\/[\w.-]+(:\d+)?\/api\/$/.test(base) &&
+    !(
+      dev &&
+      /^http:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:\d+)?\/api\/$/.test(base)
+    )
+  )
+    throw new Error("Invalid API endpoint");
+  return base;
+}
+export function client(root: string, token = "", expired?: () => void) {
+  return async function api<T = void>(
+    path: string,
+    data?: object,
+    method = data ? "POST" : "GET",
+  ): Promise<T> {
+    const controller = new AbortController();
+    const timeout = setTimeout(
+      () => controller.abort(),
+      data instanceof FormData ? 120000 : 20000,
+    );
+    try {
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        "Cache-Control": "no-store",
+      };
+      if (token) headers.Authorization = "Bearer " + token;
+      else if (method !== "GET") {
+        const csrf = await fetch(root + "csrf/", {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (!csrf.ok) throw new RequestFailure(csrf.status);
+        headers["X-CSRFToken"] = (await csrf.json()).csrf;
+        headers.Referer = root;
+      }
+      const form = data instanceof FormData;
+      if (data && !form) headers["Content-Type"] = "application/json";
+      const r = await fetch(root + path, {
+        method,
+        headers,
+        credentials: token ? "omit" : "include",
+        body: form ? data : JSON.stringify(data),
+        signal: controller.signal,
+      });
+      if (!r.ok) {
+        if (token && expired && (r.status === 401 || r.status === 403)) {
+          const check =
+            path === "me/" && method === "GET"
+              ? r
+              : await fetch(root + "me/", {
+                  headers: {
+                    Authorization: "Bearer " + token,
+                    "Cache-Control": "no-store",
+                  },
+                  credentials: "omit",
+                  signal: controller.signal,
+                });
+          if (check.status === 401 || check.status === 403) expired();
+        }
+        throw new RequestFailure(r.status);
+      }
+      return r.status === 204 ? (undefined as T) : await r.json();
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
+export type Api = ReturnType<typeof client>;
+export const tags = (text: string) => [
+  ...new Set(
+    text
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
+  ),
+];
+export const query = (params: Record<string, string>) =>
+  Object.entries(params)
+    .filter(([, v]) => v.trim())
+    .map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(v.trim()))
+    .join("&");
+export function selected(arr: string[], id: string) {
+  return arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id];
+}
+// Reject normalized dates and missing or repeated civil minutes at DST transitions.
+export function instant(text: string) {
+  const wall = text.trim().replace(" ", "T");
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall)) return null;
+  const date = new Date(wall);
+  if (!Number.isFinite(date.getTime())) return null;
+  const key = (d: Date) =>
+    new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  if (
+    key(date) !== wall ||
+    [60, -60, 30, -30, 120, -120].some(
+      (delta) => key(new Date(date.getTime() + delta * 60000)) === wall,
+    )
+  )
+    return null;
+  return date.toISOString();
+}
+export function safeDocuments(assets: Asset[]) {
+  return assets.filter(
+    (a) =>
+      a.state === "ready" &&
+      a.approved &&
+      ["cv", "certificate"].includes(a.kind),
+  );
+}
+export function submission(
+  anonymous: boolean,
+  questions: string[],
+  answers: string[],
+  message: string,
+  documents: string[],
+  assets: Asset[],
+) {
+  if (anonymous)
+    return questions.length
+      ? null
+      : { anonymous: true, consent: true, share_identity: false };
+  const files = new Set(safeDocuments(assets).map((a) => a.id));
+  if (
+    documents.some((id) => !files.has(id)) ||
+    documents.length > 10 ||
+    new Set(documents).size !== documents.length ||
+    questions.length !== answers.length ||
+    answers.some((x) => !x.trim() || x.length > 500) ||
+    message.length > 1500
+  )
+    return null;
+  return {
+    anonymous: false,
+    consent: true,
+    share_identity: true,
+    answers: answers.map((x) => x.trim()),
+    message: message.trim(),
+    documents,
+  };
+}
