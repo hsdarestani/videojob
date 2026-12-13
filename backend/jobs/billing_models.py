@@ -53,6 +53,7 @@ class PostingCredit(Record):
     payment = m.CharField(max_length=128, unique=True, null=True)
     job = m.OneToOneField("jobs.Job", m.SET_NULL, null=True)
     spent = m.DateTimeField(null=True)
+    refunded = m.DateTimeField(null=True)
 
     class Meta:
         constraints = [
@@ -82,3 +83,10 @@ class VideoBoost(Record):
     payment = m.CharField(max_length=128, unique=True, null=True)
     expires = m.DateTimeField(null=True)
     paused = m.BooleanField(default=False)
+
+
+class PaymentState(m.Model):
+    # Durable test-mode payment tombstone prevents delayed checkout events
+    # from reactivating a fully refunded one-off purchase.
+    payment = m.CharField(max_length=128, primary_key=True)
+    refunded = m.DateTimeField(null=True)

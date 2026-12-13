@@ -16,8 +16,13 @@ import {
   aiDraftText,
   agreementAction,
   courseLink,
+  invoiceLink,
 } from "./core.ts";
 process.env.TZ = "Europe/Berlin";
+test("native billing opens only hosted invoice URLs",()=>{
+  assert.equal(invoiceLink("https://invoice.stripe.com/i/test"),"https://invoice.stripe.com/i/test");
+  for(const url of ["https://checkout.stripe.com/x","http://invoice.stripe.com/i","https://invoice.stripe.com@evil.org","https://invoice.stripe.com.evil.org/i","https://invoice.stripe.com:444/i"])assert.equal(invoiceLink(url),null);
+});
 test("course links must be HTTPS without credentials or alternate ports",()=>{
   assert.equal(courseLink("https://learn.example.org/course"),"https://learn.example.org/course");
   for(const url of ["http://learn.example.org","https://learn.example.org@evil.org","https://learn.example.org:444/course","javascript:alert(1)","https://learn.example.org\\evil"])assert.equal(courseLink(url),null);

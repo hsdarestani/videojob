@@ -133,6 +133,31 @@ class BillingTests(TestCase):
         for code in (201, 403):
             self.assertEqual(self.e.post("/api/jobs/", payload, format="json").status_code, code)
 
+    @patch.dict(os.environ, VJ_TEST_FREE_POSTINGS="0", VJ_POSTING_PRICE="price_post")
+    def test_one_off_full_refund_replay_and_order(self):
+        from django.core import signing
+        from uuid import uuid4
+        from .billing_models import PostingCredit, PaymentState
+
+        def paid(payment):
+            return dict(payment_intent=payment, mode="payment", payment_status="paid",
+                        amount_total=100, metadata={"posting": signing.Signer(salt="posting").sign_object(
+                            [self.co.pk, "price_post", str(uuid4())])})
+
+        a, b = paid("pi_first"), paid("pi_second")
+        kind = "checkout.session.completed"
+        self.assertEqual(self.event(a, kind=kind), 204)
+        self.assertEqual(self.e.get(self.path.replace("billing/", "plan/")).data["credits"], 1)
+        for obj in (a, b):
+            for _ in range(2):
+                self.assertEqual(self.event({"payment_intent": obj["payment_intent"], "refunded": True},
+                                            kind="charge.refunded"), 204)
+                self.assertEqual(self.event(obj, kind=kind), 204)
+        self.assertEqual(PostingCredit.objects.count(), 1)
+        self.assertIsNotNone(PostingCredit.objects.get().refunded)
+        self.assertEqual(PaymentState.objects.filter(refunded__isnull=False).count(), 2)
+        self.assertEqual(self.e.get(self.path.replace("billing/", "plan/")).data["credits"], 0)
+
     @patch("jobs.billing_gateway.HTTPSConnection")
     def test_cancel(self, connection):
         from django.utils.timezone import now

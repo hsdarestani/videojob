@@ -73,8 +73,10 @@ export type Company = {
   logo?: string | null;
   description: string;
   approved: boolean;
+  premium?: boolean;
 };
 export type Job = {
+  sponsored?: boolean;
   id: number;
   title: string;
   city: string;
@@ -545,4 +547,10 @@ export function chooseAsset(current: string[], asset: Asset, all: Asset[]) {
       ? current.filter((id) => !photos.has(id))
       : current;
   return selected(keep, asset.id);
+}
+
+
+// Only provider-issued HTTPS invoice URLs are opened from the read-only native statement.
+export function invoiceLink(value:string){
+  try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="invoice.stripe.com"&&!u.username&&!u.password&&!u.port&&!/[\\\s]/.test(value)?u.href:null;}catch{return null;}
 }

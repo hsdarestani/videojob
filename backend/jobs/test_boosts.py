@@ -49,6 +49,16 @@ class VideoBoosts(test_billing.TestCase):
             for _ in range(2):
                 self.assertEqual(self.event(obj,kind=kind,key=f"evt_{i}"),204)
         self.assertEqual(labels(), [0,3])
+        order = VideoBoost.objects.filter(payment__isnull=False).first()
+        self.assertEqual(self.event({"payment_intent":order.payment, "refunded":True}, kind="charge.refunded"), 204)
+        order.refresh_from_db()
+        self.assertTrue(order.paused)
+        self.assertLessEqual(order.expires, now())
+        replay = {"metadata":{"boost":str(order.pk)}, "mode":"payment","payment_status":"paid",
+                  "id":order.session,"payment_intent":order.payment,"amount_total":10}
+        self.assertEqual(self.event(replay, kind="checkout.session.completed"), 204)
+        order.refresh_from_db()
+        self.assertTrue(order.paused)
         candidate.profile.profession="Accountant"
         self.assertEqual(labels(), [])
         candidate.profile.profession="Cook"

@@ -16,6 +16,7 @@ from rest_framework import serializers
 
 from .billing_gateway import StripeTest, enabled
 from .models import BillingEvent, Subscription, Membership, Profile
+from .billing_models import PaymentState, PostingCredit, VideoBoost
 from .views import require, one, audit
 
 
@@ -95,6 +96,16 @@ def apply_event(event):
     kind = event["type"]
     if kind == "charge.refunded":
         obj = event["data"]["object"]
+        if obj.get("refunded") is True and not obj.get("invoice") and obj.get("payment_intent"):
+            payment = reference(obj["payment_intent"], "pi")
+            receipt, _ = PaymentState.objects.select_for_update().get_or_create(payment=payment)
+            if receipt.refunded is None:
+                receipt.refunded = now()
+                receipt.save(update_fields=["refunded"])
+            VideoBoost.objects.filter(payment=payment).update(paused=True, expires=receipt.refunded)
+            PostingCredit.objects.filter(payment=payment, refunded=None).update(refunded=receipt.refunded)
+            # Previously used credits stay linked to their original job for manual reconciliation.
+            return
         if obj.get("invoice") and obj.get("refunded") is True:
             invoice = reference(obj["invoice"], "in")
             receipt = BillingEvent.objects.filter(invoice=invoice).first()
@@ -113,6 +124,14 @@ def apply_event(event):
     if kind in ("checkout.session.completed", "checkout.session.async_payment_succeeded"):
         obj = event["data"]["object"]
         if obj.get("payment_status") == "paid":
+            metadata = obj.get("metadata") or {}
+            if metadata.get("boost") or metadata.get("posting"):
+                if metadata.get("boost") and metadata.get("posting"):
+                    raise ValueError()
+                payment = reference(obj["payment_intent"], "pi")
+                receipt, _ = PaymentState.objects.select_for_update().get_or_create(payment=payment)
+                if receipt.refunded is not None:
+                    return
             boosts.settle(obj)
             paid_posting(obj)
         return

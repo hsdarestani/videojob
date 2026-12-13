@@ -25,6 +25,7 @@ import { swipe } from "./gestures";
 import { Assistant } from "./Assistant";
 import { Hiring } from "./Hiring";
 import { Community, ShiftPanel } from "./Community";
+import { Billing } from "./Billing";
 import type { AlertFeed } from "./core";
 import {
   client,
@@ -168,6 +169,7 @@ type Screen =
   | "assistant"
   | "alerts"
   | "community"
+  | "billing"
   | "support"
   | "documents"
   | "resumes"
@@ -374,7 +376,7 @@ function Workspace() {
       return Alert.alert(
         t("Koordinaten und Radius prüfen", "Check coordinates and radius"),
       );
-    const rows = await api<Job[]>(path);
+    const rows = await api<Job[]>(path + "&sponsor_labels=1");
     const result = appendJobs(items, rows, index);
     set(append ? result.items : rows);
     move(append ? result.index : 0);
@@ -780,6 +782,8 @@ function Workspace() {
   function screen() {
     if (!profile) return null;
     switch (page) {
+      case "billing":
+        return <Billing key={token} api={api} candidate={candidate} en={en} color={color}/>;
       case "community":
         return <Community key={token} api={api} jobs={items} candidate={candidate} en={en} color={color}/>;
       case "alerts":
@@ -1074,6 +1078,8 @@ function Workspace() {
         return (
           <>
             {txt(job.title, true)}
+            {job.sponsored&&txt(t("Anzeige","Sponsored"),true)}
+            {job.organization.premium&&txt(t("Premium-Unternehmensprofil","Premium company profile"),true)}
             {txt(
               [job.organization.name, job.city, job.country, job.industry]
                 .filter(Boolean)
@@ -1893,6 +1899,7 @@ function Workspace() {
                 button(t("Datenschutz", "Privacy"), () =>
                   run(() => privacyView()),
                 )}
+              {profile.adult&&!sandbox&&button(t("Abos und Rechnungen","Plans and invoices"),()=>go("billing"))}
               {profile.adult&&button(t("Community","Community"),()=>go("community"))}
               {candidate&&button(t("Mitteilungen","Notifications"),()=>go("alerts"))}
               {profile.adult &&
@@ -1937,7 +1944,7 @@ function Workspace() {
                     ))}
                     <View style={styles.caption}>
                       <Text style={styles.label}>
-                        {job.organization.name} · {job.city}
+                        {job.sponsored&&t("Anzeige · ","Sponsored · ")}{job.organization.name} · {job.city}
                         {job.salary
                           ? " · " +
                             job.salary +

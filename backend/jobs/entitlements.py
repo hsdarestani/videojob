@@ -40,7 +40,7 @@ def consume(job, actor):
     source = "basic" if basic else "contract"
     if not basic and not extra:
         credit = PostingCredit.objects.select_for_update().filter(
-            company=company, spent=None
+            company=company, spent=None, refunded=None
         ).order_by("created", "pk").first()
         if not credit:
             raise PermissionDenied("posting_limit")
@@ -86,7 +86,7 @@ def plan(r):
             audit(r.user, "voucher.redeem", credit.pk)
     basic, extra = remaining(company)
     return Response({"tier": "employer", "purchase": bool(posting_price()), "basic": basic, "contract": extra,
-                     "credits": PostingCredit.objects.filter(company=company, spent=None).count()})
+                     "credits": PostingCredit.objects.filter(company=company, spent=None, refunded=None).count()})
 
 
 def posting_price():
