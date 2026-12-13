@@ -21,14 +21,14 @@ rm "releases/$RELEASE/images.tgz"
 else
  docker image inspect "videojob-api:$RELEASE" "videojob-web:$RELEASE" >/dev/null
 fi
-project up -d --wait --wait-timeout 120 db queue
+project up -d --no-recreate --wait --wait-timeout 120 db queue
 project run --rm --no-deps api python manage.py migrate --noinput
 project run --rm --no-deps api python manage.py demo
 project run --rm --no-deps worker python manage.py clips
-if ! project up -d --wait --wait-timeout 150 || ! curl -fsS http://127.0.0.1:18431/api/health/ || ! curl -fsS http://127.0.0.1:18432/ >/dev/null; then
+if ! project up -d --no-deps --wait --wait-timeout 150 api worker web || ! curl -fsS http://127.0.0.1:18431/api/health/ || ! curl -fsS http://127.0.0.1:18432/ >/dev/null; then
  if test -s current; then
    export RELEASE="$(cat current)"
-   project up -d --wait
+   project up -d --no-deps --wait api worker web
  else
    project stop api web worker
  fi

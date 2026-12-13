@@ -1,3 +1,4 @@
+from jobs import insights
 from jobs import recruitment as rec
 from django.contrib import admin
 from django.urls import path
@@ -6,6 +7,13 @@ from jobs import views as v, media
 from jobs.sandbox import demo
 
 urlpatterns = [
+    path("api/companies/<int:pk>/", insights.company),
+    path("api/companies/<int:pk>/analytics/", insights.analytics),
+    path("api/notifications/", insights.notifications),
+    path("api/reset/", insights.reset),
+    path("api/salary-comparison/", insights.salaries),
+    path("api/calendar/", insights.calendar),
+    path("api/applications/<int:pk>/export/", insights.application_export),
     path("api/jobs/<int:pk>/candidates/", rec.candidates),
     path("api/jobs/<int:pk>/shifts/", rec.shifts),
     path("api/shifts/<int:pk>/reserve/", rec.reserve),

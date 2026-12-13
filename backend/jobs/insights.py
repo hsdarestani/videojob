@@ -1,0 +1,151 @@
+"""Purpose-specific read models. Never join personal fields into aggregate outputs."""
+
+from datetime import timezone
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.utils.timezone import now
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
+from drf_spectacular.utils import extend_schema
+from .models import Job, Company, Communication, Signal, Event
+from .views import role, permitted, one, require, audit
+from .discovery import available
+from .serializers import Organization, Vacancy
+
+
+@extend_schema(operation_id="company_page", responses=dict)
+@api_view(["GET"])
+def company(r, pk):
+    p = r.user.profile
+    c = one(
+        Company.objects.exclude(blocked_by=p), approved=True, sandbox=p.sandbox, pk=pk
+    )
+    jobs = (
+        available(p)
+        .filter(company=c)
+        .prefetch_related("videos")
+        .select_related("company")
+    )
+    return Response(
+        {
+            **Organization(c).data,
+            "followers": c.followers.count(),
+            "jobs": Vacancy(jobs.order_by("-publish")[:50], many=True).data,
+        }
+    )
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def analytics(r, pk):
+    role(r.user, "employer")
+    c = one(Company, membership__user=r.user, approved=True, pk=pk)
+    rows = Job.objects.filter(company=c).annotate(
+        unique_views=Count("signal", filter=Q(signal__kind="view"), distinct=True),
+        applications=Count("application", distinct=True),
+    )
+    return Response(list(rows.values("id", "title", "unique_views", "applications")))
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def salaries(r):
+    p = role(r.user, "candidate")
+    needed = ["currency", "period", "employment", "title"]
+    if not all(r.query_params.get(k) for k in needed):
+        raise ValidationError("Select currency, period, employment and title")
+    q = available(p).filter(
+        salary__isnull=False, **{k + "__iexact": r.query_params[k] for k in needed}
+    )
+    return Response(
+        list(
+            q.order_by("-salary", "pk").values(
+                "company__name", "city", "country", "salary", "currency", "period"
+            )[:100]
+        )
+    )
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def notifications(r):
+    role(r.user, "candidate")
+    q = Event.objects.filter(application__candidate=r.user).order_by("-created", "-pk")
+    return Response(
+        list(
+            q.values(
+                "id", "application_id", "application__job__title", "status", "created"
+            )[:100]
+        )
+    )
+
+
+@extend_schema(request=dict, responses={204: None})
+@api_view(["POST"])
+def reset(r):
+    p = role(r.user, "candidate")
+    require(r.data.get("consent") is True)
+    Signal.objects.filter(profile=p, kind__in=["skip", "view", "like"]).delete()
+    audit(r.user, "recommendations.reset", p.pk)
+    return Response(status=204)
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def calendar(r):
+    q = Communication.objects.filter(
+        application__in=permitted(r.user).exclude(
+            status__in=["rejected", "withdrawn", "closed"]
+        ),
+        accepted=True,
+        kind="interview",
+    ).order_by("starts")
+    if r.query_params.get("download") != "ics":
+        return Response(list(q.values("id", "application_id", "starts", "text")[:250]))
+    # Stable UTC events. No free text, participant names, links or private notes in external calendars.
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN"]
+
+    def utc(dt):
+        return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+    for item in q[:250]:
+        lines.extend(
+            [
+                "BEGIN:VEVENT",
+                f"UID:interview-{item.pk}@videojob.smarbiz.sbs",
+                "DTSTAMP:" + utc(now()),
+                "DTSTART:" + utc(item.starts),
+                "SUMMARY:VideoJob Interview",
+                "END:VEVENT",
+            ]
+        )
+    lines.append("END:VCALENDAR")
+    response = HttpResponse(
+        "\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8"
+    )
+    response["Content-Disposition"] = 'attachment; filename="interviews.ics"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def application_export(r, pk):
+    role(r.user, "employer")
+    a = one(
+        permitted(r.user).filter(anonymous=False).exclude(status="withdrawn"), pk=pk
+    )
+    audit(r.user, "ats.export", pk)
+    resp = Response(
+        dict(
+            job=a.job.title,
+            status=a.status,
+            profile=a.snapshot,
+            answers=a.answers,
+            message=a.message,
+        )
+    )
+    resp["Cache-Control"] = "private, no-store"
+    resp["Content-Disposition"] = 'attachment; filename="application.json"'
+    return resp

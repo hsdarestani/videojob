@@ -30,6 +30,7 @@ const fields = (e: FormEvent<HTMLFormElement>) => {
   >;
 };
 export default function Home() {
+  const [skill, setSkill] = useState("");
   const [en, language] = useState(false),
     [light, theme] = useState(false),
     [register, signUp] = useState(false),
@@ -94,7 +95,11 @@ export default function Home() {
   const load = async () =>
     setJobs(await api<Job[]>("jobs/?mode=" + mode + "&" + query));
   const inbox = async () => {
-    setApps(await api<Application[]>("applications/"));
+    setApps(
+      await api<Application[]>(
+        "applications/" + (skill ? "?skill=" + encodeURIComponent(skill) : ""),
+      ),
+    );
     if (thread)
       read(await api<Message[]>("applications/" + thread + "/messages/"));
   };
@@ -142,7 +147,7 @@ export default function Home() {
       clearInterval(interval);
       ws?.close();
     };
-  }, [me, thread, page]);
+  }, [me, thread, page, skill]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => tell(""), 5500);
@@ -918,6 +923,25 @@ export default function Home() {
                     </button>
                   </form>
                   {upload("cv")}
+                  <button
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          t(
+                            "Likes, Aufrufe und übersprungene Stellen löschen?",
+                            "Remove likes, views and skipped jobs?",
+                          ),
+                        )
+                      )
+                        run(async () => {
+                          await api("reset/", { consent: true });
+                          await load();
+                          tell(t("Zurückgesetzt", "Reset complete"));
+                        });
+                    }}
+                  >
+                    {t("Empfehlungen zurücksetzen", "Reset recommendations")}
+                  </button>
                 </>
               )}
               {sandbox && (
@@ -1051,7 +1075,9 @@ export default function Home() {
               )}
               {jobs.map((j) => (
                 <div className="tile" key={j.id}>
-                  {j.title} · {j.city}
+                  <span>
+                    {j.title} · {j.city}
+                  </span>
                   <Pipeline id={j.id} en={en} />
                 </div>
               ))}
@@ -1062,7 +1088,24 @@ export default function Home() {
               <h1>
                 {t("Bewerbungen", "Applications")} · {apps.length}
               </h1>
-              {!employer && <Requests en={en} refresh={inbox} />}
+              <a href="/api/calendar/?download=ics">
+                {t("Termine exportieren", "Export calendar")} · ICS
+              </a>
+              {employer ? (
+                <form
+                  onSubmit={(e) => setSkill(fields(e).skill)}
+                  className="grid"
+                >
+                  <input
+                    aria-label={t("Fähigkeit", "Skill")}
+                    placeholder={t("Nach Fähigkeit filtern", "Filter by skill")}
+                    name="skill"
+                  />
+                  <button>{t("Filtern", "Filter")}</button>
+                </form>
+              ) : (
+                <Requests en={en} refresh={inbox} />
+              )}
               {apps.map((a) => {
                 let base = "applications/" + a.id + "/";
                 const action = (path: string, data = {}) =>
@@ -1084,6 +1127,11 @@ export default function Home() {
                     <p>
                       {a.message} {a.answers.join(" · ")}
                     </p>
+                    {employer && !a.anonymous && a.status !== "withdrawn" && (
+                      <a href={"/api/" + base + "export/"}>
+                        {t("Bewerbung exportieren", "Export application")}
+                      </a>
+                    )}
                     {a.documents.map((id) => (
                       <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
                         PDF

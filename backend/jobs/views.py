@@ -328,7 +328,19 @@ def permitted(user):
 @api_view(["GET"])
 def applications(r):
     result = []
-    for a in permitted(r.user).order_by("-created")[:100]:
+    q = permitted(r.user)
+    skill = r.query_params.get("skill", "").strip().casefold()
+    if skill:
+        require(r.user.profile.role == "employer")
+        q = q.filter(anonymous=False).exclude(status="withdrawn")
+    for a in q.order_by("-created").iterator(chunk_size=100):
+        if len(result) >= 100:
+            break
+        if skill and not any(
+            skill == v.casefold()
+            for v in a.snapshot.get("preferences", {}).get("skills", [])
+        ):
+            continue
         hide = r.user != a.candidate and (a.anonymous or a.status == "withdrawn")
         result.append(
             dict(
@@ -384,6 +396,8 @@ def transition(r, pk, action):
         )
         if action == "hired":
             require(a.status == "offer" and not a.anonymous)
+    if action == a.status:
+        return Response({"status": action})
     a.status = action
     a.save()
     record(a, r.user)
@@ -405,9 +419,10 @@ def conversation(r, pk):
         )
     require(a.status not in ("withdrawn", "rejected", "closed"))
     if "accept" in r.data:
-        entry = one(
-            q, pk=r.data["accept"], kind="interview", accepted=False, starts__gt=now()
-        )
+        from rest_framework.serializers import IntegerField
+
+        event_id = IntegerField(min_value=1).run_validation(r.data["accept"])
+        entry = one(q, pk=event_id, kind="interview", accepted=False, starts__gt=now())
         require((entry.author_id == a.candidate_id) != candidate)
         entry.accepted = True
         entry.save()

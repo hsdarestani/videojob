@@ -54,20 +54,20 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-049 | AI-assisted applications (individual approval) | Visibility, jobs, snapshots, AI adapter | Cap daily proposals and require per-application approval | open | — | No identity leak, record consent and human decisions; no autonomous rejection |
 | F-050 | Direct chat | Applications, events, provider | Both parties exchange messages after unlock with isolation and reconnect | partial | messages | Participant checks, opt-out and revocation |
 | F-054 | Schedule interviews | Applications, events, provider | Both parties can propose and book each meeting type | partial | messages | Participant checks, opt-out and revocation |
-| F-055 | Integrated calendar | Applications, events, provider, external adapter | Calendar shows accepted times and provider sync avoids duplicates | partial | messages | Participant checks, opt-out and revocation |
+| F-055 | Integrated calendar | Applications, events, provider, external adapter | Calendar shows accepted times and provider sync avoids duplicates | partial | messages, calendar | Participant checks, opt-out and revocation |
 | F-056 | Automatic appointment reminders | Applications, events, provider, external adapter | Rescheduling cancels stale reminders | open | — | Participant checks, opt-out and revocation |
 | F-057 | Push notifications | Applications, events, provider, external adapter | Opt-out and invalid device tokens prevent delivery | open | — | Participant checks, opt-out and revocation |
 | F-058 | Notification when employer views profile | Applications, events, provider | Eligible view produces a deduplicated privacy-safe alert | open | — | Participant checks, opt-out and revocation |
-| F-060 | Dedicated company profile | Membership, operator review | Verified company page displays its own data | partial | company | Scope access by organization and office |
+| F-060 | Dedicated company profile | Membership, operator review | Verified company page displays its own data | partial | company, company_insights | Scope access by organization and office |
 | F-061 | Verification badge | Membership, operator review | Badge cannot be set by recruiter and disappears on revocation | partial | — | Scope access by organization and office |
 | F-062 | Logo and description | Membership, operator review | Logo and description persist with safe image handling | open | — | Scope access by organization and office |
 | F-063 | Multiple locations | Membership, operator review | Multiple offices are addressable and permission scoped | partial | — | Scope access by organization and office |
-| F-064 | Published job video overview | Membership, operator review | Only live videos for selected company appear | open | — | Scope access by organization and office |
+| F-064 | Published job video overview | Membership, operator review | Only live videos for selected company appear | partial | company_insights | Scope access by organization and office |
 | F-065 | Employee reviews | Membership, operator review | Moderated employee feedback can be reported | open | — | Scope access by organization and office |
 | F-066 | Application process reviews | Membership, operator review | Application feedback requires eligible participation | open | — | Scope access by organization and office |
 | F-067 | Company culture and benefits | Membership, operator review | Culture and benefits are editable per company | open | — | Scope access by organization and office |
 | F-068 | Multiple recruiters per account | Membership, operator review | Revoking recruiter access takes effect immediately across locations | partial | — | Scope access by organization and office |
-| F-069 | Company profile with followers | Membership, operator review | Followers count updates after following and blocking | open | — | Scope access by organization and office |
+| F-069 | Company profile with followers | Membership, operator review | Followers count updates after following and blocking | partial | company_insights | Scope access by organization and office |
 | F-070 | Employer web dashboard | Membership, operator review | Dashboard manages owned vacancies and applicants with no tenant leakage | partial | — | Scope access by organization and office |
 | F-071 | Upload short videos from gallery | Approval, storage, worker | Pick clip, reject over 180 seconds, scan and stream valid file | partial | media | Quarantine uploads, check ownership and limits |
 | F-073 | Integrated video editor | Approval, storage, worker | Trim, preview and save without changing source | open | — | Quarantine uploads, check ownership and limits |
@@ -83,18 +83,18 @@ Confirmed original IDs in source order. Acceptance checks are proposed engineeri
 | F-087 | Applicant overview | Applications, recruiter grants | Each recruiter sees only permitted applicants | built | application | Tenant filtering, redact anonymous data and audit |
 | F-088 | Swipe candidate profiles | Applications, recruiter grants | Swipe and accessible alternative select same candidate | open | — | Tenant filtering, redact anonymous data and audit |
 | F-089 | Accept or reject candidates | Applications, recruiter grants | Recruiter records decision and rejected candidate is notified | partial | application | Tenant filtering, redact anonymous data and audit |
-| F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | open | — | Tenant filtering, redact anonymous data and audit |
+| F-090 | Filter candidates by qualification | Applications, recruiter grants | Qualification filters respect consent and anonymity | built | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-091 | AI candidate recommendations | Applications, recruiter grants, AI adapter | Show explainable suggestions without auto rejection | open | — | Tenant filtering, redact anonymous data and audit; no autonomous rejection |
-| F-092 | Shortlist candidates | Applications, recruiter grants | Shortlist survives reload and is visible to authorized team | partial | — | Tenant filtering, redact anonymous data and audit |
+| F-092 | Shortlist candidates | Applications, recruiter grants | Shortlist survives reload and is visible to authorized team | built | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-093 | Internal notes | Applications, recruiter grants | Private notes never appear in candidate API or exports | built | messages | Tenant filtering, redact anonymous data and audit |
-| F-094 | Automatic application acknowledgement | Applications, recruiter grants | Exactly one acknowledgement per committed submission | partial | application | Tenant filtering, redact anonymous data and audit |
+| F-094 | Automatic application acknowledgement | Applications, recruiter grants | Exactly one acknowledgement per committed submission | partial | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-095 | Message templates | Applications, recruiter grants | Only authorized recruiters can reuse scoped templates | partial | templates | Tenant filtering, redact anonymous data and audit |
-| F-096 | Export candidate data | Applications, recruiter grants | Export contains only currently authorized fields and logs access | open | — | Tenant filtering, redact anonymous data and audit |
+| F-096 | Export candidate data | Applications, recruiter grants | Export contains only currently authorized fields and logs access | built | ats_export | Tenant filtering, redact anonymous data and audit |
 | F-097 | Integrate existing recruiting systems | Applications, recruiter grants, external adapter | Retry ATS sync without duplicate candidates | open | — | Tenant filtering, redact anonymous data and audit |
-| F-098 | Video view and application statistics | Applications, recruiter grants | Views and submissions match deduplicated source events | open | — | Tenant filtering, redact anonymous data and audit |
+| F-098 | Video view and application statistics | Applications, recruiter grants | Views and submissions match deduplicated source events | partial | company_insights | Tenant filtering, redact anonymous data and audit |
 | F-099 | Cost per application | Applications, recruiter grants | Show attributed spend per application with zero handling | open | — | Tenant filtering, redact anonymous data and audit |
 | F-100 | Collaborative CV and application management | Applications, recruiter grants | Shared edits preserve history and respect document revocation | open | — | Tenant filtering, redact anonymous data and audit |
-| F-101 | Salary comparison between companies | Matching, integrations, events | Compare equivalent currency and periods with privacy thresholds | open | — | Consent, human review and purpose limitation |
+| F-101 | Salary comparison between companies | Matching, integrations, events | Compare equivalent currency and periods with privacy thresholds | partial | comparison | Consent, human review and purpose limitation |
 | F-102 | AI career advisor | Matching, integrations, events, AI adapter | Advice can be corrected and deleted | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-103 | AI interview coaching | Matching, integrations, events, AI adapter | Coaching session gives editable private feedback | open | — | Consent, human review and purpose limitation; no autonomous rejection |
 | F-104 | AI alternative career suggestions | Matching, integrations, events, AI adapter | Suggest alternatives without changing preferences | open | — | Consent, human review and purpose limitation; no autonomous rejection |

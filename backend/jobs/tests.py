@@ -396,6 +396,65 @@ class Workflows(TestCase):
         )
         self.assertEqual(self.e.get("/api/support/").data, [])
 
+    def test_company_insights(self):
+        company = f"/api/companies/{self.org.pk}/"
+        self.c.post(company + "follow/")
+        self.assertEqual(self.c.get(company).data["followers"], 1)
+        for _ in range(2):
+            self.c.post(self.base + "view/")
+        self.submit()
+        self.assertEqual(self.out.get(company + "analytics/").status_code, 404)
+        item = self.e.get(company + "analytics/").data[0]
+        self.assertEqual((item["unique_views"], item["applications"]), (1, 1))
+        self.c.post(company + "block/")
+        self.assertEqual(self.c.get(company).status_code, 404)
+
+    def test_comparison(self):
+        url = "/api/salary-comparison/?currency=EUR&period=hour&employment=part&title=Barista"
+        self.assertEqual(self.c.get(url).data[0]["salary"], 19)
+        self.assertEqual(self.c.get(url.replace("EUR", "CHF")).data, [])
+        self.c.post(self.base + "skip/")
+        self.assertFalse(self.c.get("/api/jobs/").data)
+        self.c.post("/api/reset/", dict(consent=True), format="json")
+        self.assertTrue(self.c.get("/api/jobs/").data)
+
+    def test_ats_export(self):
+        Profile.objects.filter(user=self.users[0]).update(
+            preferences={"skills": ["Python"]}
+        )
+        path = self.submit(anonymous=True)
+        self.assertEqual(self.e.get(path + "export/").status_code, 404)
+        self.assertEqual(self.e.get("/api/applications/?skill=Python").data, [])
+        self.c.post(path + "reveal/", {"consent": True}, format="json")
+        self.assertEqual(len(self.e.get("/api/applications/?skill=python").data), 1)
+        self.assertEqual(self.e.get(path + "export/").status_code, 200)
+        self.assertEqual(self.out.get(path + "export/").status_code, 404)
+        self.e.post(path + "shortlist/")
+        self.e.post(path + "shortlist/")
+        self.assertEqual(
+            [x["status"] for x in self.c.get("/api/notifications/").data],
+            ["shortlist", "submitted"],
+        )
+        self.c.post(path + "withdrawn/")
+        self.assertEqual(self.e.get(path + "export/").status_code, 404)
+
+    def test_calendar(self):
+        path = self.submit() + "messages/"
+        result = self.e.post(
+            path,
+            {
+                "text": "private\r\nSUMMARY:spoof",
+                "kind": "interview",
+                "starts": (now() + timedelta(days=1)).isoformat(),
+            },
+        )
+        self.assertEqual(self.c.get("/api/calendar/").data, [])
+        self.c.post(path, {"accept": result.data["id"]})
+        self.assertEqual(self.out.get("/api/calendar/").data, [])
+        file = self.c.get("/api/calendar/?download=ics").content
+        self.assertEqual(file.count(b"BEGIN:VEVENT"), 1)
+        self.assertNotIn(b"spoof", file)
+
 
 @override_settings(SANDBOX=True)
 class Sandbox(TestCase):
