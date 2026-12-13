@@ -17,3 +17,7 @@ Continue through the existing BeOnMeet ops/videojob-readonly-20261213 branch onl
 ## Stage 07 confirmed
 
 Live baseline c9097438a94fb65f7c5dab8e782b6f0b22bf2efc through 0011. CI 49098644913 and deployment 49098695281 passed including three live scenarios. Publisher 49098539150 produced debug Android APK/AAB and an iOS simulator app. Disposable encrypted DB and media recovery passed in 49098639614. See RELEASE.md for limits. 31 built, 76 partial, 21 open and zero final acceptances. Rehearse the next upgrade from this baseline.
+
+## Stage 08 confirmed · 13 December 2026
+
+Live and previous markers were 13b132855fc47c4f90a08e4cbc1831978be55a1d and c9097438a94fb65f7c5dab8e782b6f0b22bf2efc. Upgrade rehearsal must use 13b1328 as the old application. 48 built, 80 partial, no open rows and no final cross-platform acceptances at that revision. See RELEASE.md. Preserve the existing public sandbox restrictions, lock, capacity checks and signing and backup gates.

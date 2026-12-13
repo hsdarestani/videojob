@@ -40,7 +40,7 @@ jobs:
       - run: python ops/verify_scope.py
       - uses: actions/checkout@v4
         with:
-          ref: c9097438a94fb65f7c5dab8e782b6f0b22bf2efc
+          ref: 13b132855fc47c4f90a08e4cbc1831978be55a1d
           path: previous
           persist-credentials: false
       - name: Exercise additive upgrade and previous binary compatibility
