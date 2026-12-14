@@ -82,6 +82,7 @@ class Choice(Record):
 
 
 class RecruiterLink(Record):
+    office_locations = m.JSONField(null=True, blank=True)
     company = m.ForeignKey(Company, m.CASCADE)
     issuer = m.ForeignKey(User, m.CASCADE)
     recipient = m.CharField(max_length=64)

@@ -17,6 +17,7 @@ type Card = {
   city: string | null;
   availability: string;
   requested: boolean;
+  recommendation?: string[];
 };
 type Metrics = {
   id: number;
@@ -136,6 +137,7 @@ function Discovery({ job, en }: { job: Job; en: boolean }) {
                   t("Beruf nicht angegeben", "Profession not specified")}
             </h3>
             {card.city && <p>{card.city}</p>}
+            {!!card.recommendation?.length && <p><strong>{t("Passende Berufsbegriffe","Relevant occupation terms")}</strong> · {card.recommendation.join(", ")} <small>{t("Empfehlung, keine Auswahlentscheidung.","Suggestion, not a selection decision.")}</small></p>}
             {card.verified_fixture && <b>{t("Testidentität bestätigt", "Test identity verified")}</b>}
             {card.requested && (
               <b role="status">

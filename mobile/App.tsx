@@ -30,6 +30,7 @@ import { Button, Input, Field, Tab, Theme, palette, lime } from "./ui";
 import { useVideoPlayer, VideoView } from "expo-video";
 import * as SecureStore from "expo-secure-store";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import { SafeAreaView, SafeAreaProvider } from "react-native-safe-area-context";
 import { swipe } from "./gestures";
 import { Assistant } from "./Assistant";
@@ -868,6 +869,19 @@ function Workspace() {
     if (kind === "intro" || kind === "job") { editClip({kind,item}); return; }
     await sendDocument(kind,item);
   }
+  async function pickGallery(kind:string) {
+    if (sandbox || !profile?.adult) return;
+    const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["videos"],allowsEditing:false,videoMaxDuration:kind==="intro"?90:180,quality:1});
+    if(result.canceled)return;
+    const a=result.assets[0];
+    if(a.fileSize!==undefined&&(a.fileSize<=0||a.fileSize>100*1024*1024)){
+      Alert.alert(t("Dateigröße prüfen","Check file size"));return;
+    }
+    if(a.duration!==undefined&&a.duration!==null&&a.duration>(kind==="intro"?90:180)*1000){
+      Alert.alert(t("Video ist zu lang","Video is too long"));return;
+    }
+    editClip({kind,item:{uri:a.uri,name:a.fileName||"video.mp4",mimeType:a.mimeType||"video/mp4",size:a.fileSize,lastModified:Date.now()}});
+  }
   async function sendDocument(kind:string,item:DocumentPicker.DocumentPickerAsset,recipe?:string) {
     const form = new FormData();
     if (recipe) form.append("recipe",recipe);
@@ -1001,6 +1015,7 @@ function Workspace() {
                     ? t("Offen", "Open to offers")
                     : t("Aktiv", "Active"),
                 )}
+                {!!c.recommendation?.length&&txt(t("Passende Berufsbegriffe","Relevant occupation terms")+" · "+c.recommendation.join(", "))}
                 {c.requested
                   ? txt(t("Angefragt", "Requested"))
                   : button(t("Einladen", "Invite"), () =>
@@ -1207,6 +1222,7 @@ function Workspace() {
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
           ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
+          {!clip&&!sandbox&&profile.adult&&button(t("Video aus Galerie","Video from gallery"),()=>run(()=>pickGallery(candidate?"intro":"job")))}
           {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + (a.created?stamp(a.created):String(ownAssets.indexOf(a)+1)), true)}

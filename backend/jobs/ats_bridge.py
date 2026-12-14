@@ -1,4 +1,4 @@
-"""Private, synthetic-only review suggestions and ATS connector."""
+"""Private local review suggestions and isolated synthetic ATS connector."""
 
 import math
 import re
@@ -121,8 +121,13 @@ def review(r, pk):
     )
     owner = grant(r.user, app.job.company).owner
     if not sandbox(p):
+        # Named, active application is already shared for recruitment.
+        # Do not transfer it to a provider or make a hiring decision.
         require(r.method == "GET")
-        return private({"available": False})
+        audit(r.user, "ats.advice", pk)
+        return private({"available": True, "terms": evidence(app), "model": "local-tfidf-v1",
+                        "owner": owner, "connected": False, "receipt": None,
+                        "current": False, "fixture": False})
     connection = SandboxConnection.objects.select_for_update().filter(
         company=app.job.company
     ).first()
@@ -141,7 +146,7 @@ def review(r, pk):
     ).first() if owner and connection else None
     audit(r.user, "ats.advice", pk)
     return private(dict(
-        available=True, terms=evidence(app), model="local-tfidf-v1", owner=owner,
+        available=True, terms=evidence(app), model="local-tfidf-v1", owner=owner, fixture=True,
         connected=bool(connection), receipt=last.pk if last else None,
         current=bool(last and last.status == app.status),
     ))

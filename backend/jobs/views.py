@@ -274,14 +274,17 @@ def jobs(r):
             one(Company.objects.select_for_update(), pk=form.validated_data["company"].pk,
                 approved=True, sandbox=p.sandbox, membership__user=r.user)
             obj = form.save()
+            from .offices import jobs_for
+            require(jobs_for(r.user).filter(pk=obj.pk).exists())
             from .entitlements import consume
             consume(obj, r.user)
         audit(r.user, "publish", obj.pk)
         return Response(Vacancy(obj).data, 201)
     if r.user.profile.role == "employer":
+        from .offices import jobs_for
         return Response(
             Vacancy(
-                Job.objects.filter(company__membership__user=r.user)
+                jobs_for(r.user)
                 .select_related("company")
                 .prefetch_related("videos__owner__profile")
                 .order_by("-created")[:100],
@@ -502,8 +505,9 @@ def permitted(user):
     blocked = Profile.objects.filter(
         user_id=OuterRef("candidate_id"), blocked=OuterRef("job__company_id")
     )
+    from .offices import jobs_for
     return q.filter(
-        job__company__membership__user=user, job__company__approved=True,
+        job__in=jobs_for(user), job__company__approved=True,
         job__company__sandbox=user.profile.sandbox,
         candidate__is_active=True, candidate__profile__sandbox=user.profile.sandbox,
     ).filter(~Exists(blocked))
@@ -853,6 +857,11 @@ def content(r, pk):
         for value in data["locations"]:
             locations.setdefault(value.casefold(), value)
         company.locations = list(locations.values())
+        from .models import OfficeGrant
+        # Removed offices immediately lose access. Existing broad grants remain.
+        for grant in OfficeGrant.objects.filter(membership__company=company):
+            if grant.city.casefold() not in locations:
+                grant.delete()
     company.save(update_fields=["description", "benefits", "logo", "locations"])
     audit(r.user, "company.content", pk)
     return Response(Organization(company).data)

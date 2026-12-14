@@ -23,7 +23,7 @@ type Privacy = {
 };
 type CV = { id: number; title: string; body: string; approved: boolean };
 type Team = {
-  members: { id: number; user__email: string }[];
+  members: { id: number; user__email: string; offices?:string[]|null }[];
   pending: { id: number; created: string }[];
   token?: string;
 };
@@ -394,6 +394,7 @@ function Members({
               change({
                 action: "invite",
                 email: new FormData(e.currentTarget).get("email"),
+                offices: new FormData(e.currentTarget).get("scope")==="limited" ? new FormData(e.currentTarget).getAll("offices") : null,
               });
             }}
           >
@@ -401,6 +402,8 @@ function Members({
               {t("E-Mail des Teammitglieds", "Recruiter email")}
               <input type="email" name="email" required />
             </label>
+            <label>{t("Berechtigung","Access")}<select name="scope" defaultValue="full"><option value="full">{t("Alle Standorte","All offices")}</option><option value="limited">{t("Nur gewählte Standorte","Selected offices only")}</option></select></label>
+            <label>{t("Standorte (Mehrfachauswahl)","Offices (multiple selection)")}<select multiple name="offices">{company.locations?.map(c=><option key={c}>{c}</option>)}</select></label>
             <button disabled={busy}>
               {t("Einladung erstellen", "Create invitation")}
             </button>
@@ -424,18 +427,15 @@ function Members({
               {new Date(p.created).toLocaleString(t("de-DE", "en-GB"))}
             </button>
           ))}
-          {team.members.map((m) => (
-            <button
-              disabled={busy}
-              key={m.id}
-              onClick={() =>
-                window.confirm(t("Zugang entziehen?", "Revoke access?")) &&
-                change({ action: "remove", id: m.id })
-              }
-            >
-              {t("Entfernen", "Remove")} · {m.user__email}
-            </button>
-          ))}
+          {team.members.map(m=><section key={m.id} className="stack">
+            <strong>{m.user__email}</strong>
+            <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);change({action:"scope",id:m.id,offices:f.get("scope")==="limited"?f.getAll("offices"):null})}}>
+              <label>{t("Berechtigung","Access")}<select name="scope" defaultValue={m.offices===null?"full":"limited"}><option value="full">{t("Alle Standorte","All offices")}</option><option value="limited">{t("Nur gewählte Standorte","Selected offices only")}</option></select></label>
+              <label>{t("Standorte","Offices")}<select name="offices" multiple defaultValue={m.offices||[]}>{company.locations?.map(c=><option key={c}>{c}</option>)}</select></label>
+              <button disabled={busy}>{t("Berechtigung speichern","Save access")}</button>
+            </form>
+            <button disabled={busy} onClick={()=>window.confirm(t("Zugang entziehen?","Revoke access?"))&&change({action:"remove",id:m.id})}>{t("Entfernen","Remove")}</button>
+          </section>)}
         </>
       )}
     </details>

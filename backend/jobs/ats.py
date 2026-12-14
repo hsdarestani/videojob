@@ -88,8 +88,9 @@ def collaboration(r, pk):
 def costs(r, pk):
     p = role(r.user, "employer")
     require(p.adult)
+    from .offices import jobs_for
     job = one(
-        Job.objects.select_for_update(of=("self",)),
+        jobs_for(r.user, Job.objects.select_for_update(of=("self",))),
         company__membership__user=r.user,
         company__approved=True,
         company__sandbox=p.sandbox,

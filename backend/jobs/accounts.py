@@ -257,7 +257,11 @@ def team(r):
             Audit.objects.filter(actor=r.user, action="email.verified").exists()
             and r.user.username == r.user.email
         )
-        Membership.objects.get_or_create(company=c, user=r.user)
+        member, created = Membership.objects.get_or_create(company=c, user=r.user)
+        if created and link.office_locations is not None:
+            from .offices import set_scope
+            allowed = {location.casefold() for location in c.locations}
+            set_scope(member, [location for location in link.office_locations if location.casefold() in allowed])
         link.delete()
         audit(r.user, "recruiter.join", c.pk)
         return Response({"company": c.name})
@@ -271,6 +275,7 @@ def team(r):
     )
     team = c.membership_set.filter(owner=False)
     links = c.recruiterlink_set.filter(created__gt=now() - timedelta(days=1))
+    from .offices import scope_locations, set_scope
     result = {}
     if cmd == "invite":
         email = s.EmailField(max_length=150).run_validation(d.get("email"))
@@ -278,11 +283,16 @@ def team(r):
         token = token_urlsafe(32)
         links.filter(recipient=address(email)).delete()
         RecruiterLink.objects.create(
-            company=c, issuer=r.user, recipient=address(email), digest=address(token)
+            company=c, issuer=r.user, recipient=address(email), digest=address(token),
+            office_locations=scope_locations(c, d.get("offices"))
         )
         result["token"] = token
     elif cmd == "cancel":
         one(links, pk=number(d, "id")).delete()
+    elif cmd == "scope":
+        require("offices" in d)
+        grant = one(team.select_for_update(), pk=number(d, "id"))
+        set_scope(grant, scope_locations(c, d["offices"]))
     elif cmd == "remove":
         grant = one(team.select_for_update(), pk=number(d, "id"))
         links.filter(recipient=address(grant.user.email)).delete()
@@ -293,7 +303,7 @@ def team(r):
     if cmd != "list":
         audit(r.user, "team." + cmd, c.pk)
     result.update(
-        members=list(team.values("id", "user__email")),
-        pending=list(links.values("id", "created")),
+        members=[dict(id=m.pk, user__email=m.user.email, offices=list(m.office_grants.values_list("city",flat=True)) if m.office_limited else None) for m in team.select_related("user")],
+        pending=list(links.values("id", "created", "office_locations")),
     )
     return Response(result)

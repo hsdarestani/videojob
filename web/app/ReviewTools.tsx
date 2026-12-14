@@ -3,6 +3,7 @@ import { api, Application } from "./api";
 
 type Result = {
   available: boolean;
+  fixture?: boolean;
   terms: string[];
   owner: boolean;
   connected: boolean;
@@ -63,7 +64,7 @@ export function ReviewTools({
     );
   return (
     <fieldset disabled={busy}>
-      <legend>{t("Lokaler Abgleich · Test", "Local matching · Test")}</legend>
+      <legend>{data.fixture ? t("Lokaler Abgleich · Test", "Local matching · Test") : t("Lokale Empfehlung", "Local recommendation")}</legend>
       <p>
         {data.terms.length
           ? t("Im Gespräch prüfen", "Explore in interview") +
@@ -80,7 +81,7 @@ export function ReviewTools({
           "Compared the submitted profession and skills with the vacancy. Review independently.",
         )}
       </small>
-      {data.owner && (
+      {data.owner && data.fixture && (
         <>
           <p>
             {t(

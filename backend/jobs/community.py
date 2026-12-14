@@ -40,7 +40,7 @@ def visible(p):
 
 def recruiter(p, pk):
     require(p.adult and p.role == "employer")
-    return one(visible(p), pk=pk, membership__user=p.user)
+    return one(visible(p), pk=pk, membership__user=p.user, membership__office_limited=False)
 
 
 def opted(p, c):
@@ -291,7 +291,7 @@ class EventForm(s.ModelSerializer):
 def programme(p):
     q = Programme.objects.filter(company__in=visible(p))
     if p.role == "employer":
-        return q.filter(company__membership__user=p.user)
+        return q.filter(company__membership__user=p.user, company__membership__office_limited=False)
     return q.filter(published=True, ends__gt=now()).filter(
         Q(fair=None) | Q(fair__published=True, fair__company__in=visible(p))
     )

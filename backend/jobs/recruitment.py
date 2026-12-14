@@ -35,6 +35,18 @@ def audience(company):
     ).exclude(blocked=company)
 
 
+def recommendation(candidate, job):
+    """Evidence only from the visible, intentionally disclosed profession.
+
+    Anonymous cards are not inferred from hidden details. No numeric scores,
+    autonomous ranking or rejection of real people.
+    """
+    if candidate.visibility != "visible":
+        return []
+    from .ats_bridge import tokens
+    return sorted(set(tokens(candidate.profession)) & set(tokens(job.title + " " + job.description)))[:5]
+
+
 def alias(p, c):
     return salted_hmac(
         "candidate-card", f"{c.pk}/{p.pk}", algorithm="sha256"
@@ -46,7 +58,8 @@ def alias(p, c):
 def candidates(r, pk):
     p = role(r.user, "employer")
     require(p.adult)
-    job = one(available(p), pk=pk, company__membership__user=r.user)
+    from .offices import jobs_for
+    job = one(jobs_for(r.user, available(p)), pk=pk)
     eligible = audience(job.company)
     # Cursor bound also limits the work needed to verify a company-specific alias.
     offset = s.IntegerField(min_value=0, max_value=1000000).run_validation(
@@ -69,6 +82,7 @@ def candidates(r, pk):
                 {
                     "alias": alias(a, job.company),
                     "availability": a.availability,
+                    "recommendation": recommendation(a, job),
                     **({"verified_fixture": True} if a.visibility == "visible" and a.pk in badges else {}),
                     "requested": a.user_id in requested,
                     "profession": a.profession if a.visibility == "visible" else None,
@@ -88,6 +102,7 @@ def candidates(r, pk):
                     company=job.company,
                     user=r.user,
                 )
+                require(jobs_for(r.user).filter(pk=job.pk).exists())
                 current = one(
                     audience(job.company).select_for_update(of=("self",)), pk=a.pk
                 )
@@ -179,9 +194,8 @@ def shifts(r, pk):
         return Response([{**ShiftForm(slot).data, "reserved": slot.pk in own,
                           "confirmed": own.get(slot.pk, False),
                           "occupied": counts.get(slot.pk, 0)} for slot in rows])
-    require(
-        p.adult and p.role == "employer" and j.company.membership_set.filter(user=r.user).exists()
-    )
+    from .offices import jobs_for
+    require(p.adult and p.role == "employer" and jobs_for(r.user).filter(pk=j.pk).exists())
     obj = valid(ShiftForm, r).save(job=j)
     audit(r.user, "shift.create", obj.pk)
     return Response(ShiftForm(obj).data, 201)
@@ -266,7 +280,8 @@ class ShiftDecision(s.Serializer):
 def shift_requests(r, pk):
     p = role(r.user, "employer")
     require(p.adult)
-    scope = Shift.objects.filter(job__in=available(p), job__company__membership__user=r.user,
+    from .offices import jobs_for
+    scope = Shift.objects.filter(job__in=jobs_for(r.user, available(p)),
                                  starts__gt=now())
     slot = one(scope, pk=pk)
     def eligible(query):
@@ -281,6 +296,7 @@ def shift_requests(r, pk):
         slot = one(scope.select_for_update(of=("self",)), pk=pk)
         from .models import Membership
         one(Membership, user=r.user, company=slot.job.company)
+        require(jobs_for(r.user).filter(pk=slot.job_id).exists())
         row = one(eligible(slot.reservation_set).select_for_update(of=("self",)), pk=row.pk)
         if data["action"] == "decline":
             require(not row.confirmed)

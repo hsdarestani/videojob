@@ -95,7 +95,7 @@ def behaviour_affinity(p):
     from .models import Choice
 
     grant = Choice.objects.filter(profile=p, purpose="learning", version=p.consent_version).order_by("-pk")
-    since = grant.values("created")[:1]
+    since = Choice.objects.filter(pk=Subquery(grant.values("pk")[:1]), enabled=True).values("created")
     recent = Signal.objects.filter(
         profile=p, job__in=available(p), job__industry=OuterRef("industry"),
         created__gte=Subquery(since),
@@ -260,9 +260,7 @@ def feed(p, params, *, digest_day=None):
         score += points(Q(public_likes=True, recent_public_likes__gte=3), 1)
     if p.adult and mode == "for-you" and digest_day is None:
         score += industry_affinity(p)
-        from .accounts import current
-        if current(p, "learning"):
-            score += behaviour_affinity(p)
+        score += behaviour_affinity(p)
     if digest_day is not None:
         # Only explicit positive signals on still-visible listings. No inferred
         # attributes, cross-candidate activity, or additional tracking.

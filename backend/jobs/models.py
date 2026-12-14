@@ -51,6 +51,7 @@ class Membership(Record):
     user = m.ForeignKey(User, m.CASCADE)
     company = m.ForeignKey(Company, m.CASCADE)
     owner = m.BooleanField(default=False)
+    office_limited = m.BooleanField(default=False)
 
     class Meta:
         unique_together = ("user", "company")
@@ -276,3 +277,11 @@ class EventRead(m.Model):
     created = m.DateTimeField(auto_now_add=True)
 
 from .demo_models import DemoPurchase, DemoInvoice, DemoIdentity  # noqa: E402,F401
+
+
+class OfficeGrant(Record):
+    membership = m.ForeignKey(Membership, m.CASCADE, related_name="office_grants")
+    city = m.CharField(max_length=100)
+
+    class Meta:
+        unique_together = ("membership", "city")

@@ -132,7 +132,8 @@ class TeamTests(TestCase):
             url = f"/api/companies/{self.org.pk}/ats/"
             path = self.api() + "review-tools/"
             self.assertEqual(self.e.post(url, {"action": "connect"}).status_code, 403)
-            self.assertFalse(self.e.get(path).data["available"])
+            self.assertFalse(self.e.get(path).data["fixture"])
+            self.assertTrue(self.e.get(path).data["available"])
             self.assertEqual(self.e.post(path, {"confirm": True}).status_code, 403)
 
     def test_scoped_template_send(self):

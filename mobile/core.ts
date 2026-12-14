@@ -490,6 +490,7 @@ export type Invitation = {
 };
 export type Card = {
   alias: string;
+  recommendation?:string[];
   availability: string;
   requested: boolean;
   profession: string | null;

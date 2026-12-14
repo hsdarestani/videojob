@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useState, useEffect, useRef } from "react";
 import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { Text, View } from "react-native";
@@ -21,6 +21,7 @@ export function ClipEditor({ uri, intro, en, busy, cancel, save }: Props) {
   const [from, start] = useState("0");
   const [to, end] = useState("");
   const [review, mark] = useState("");
+  const preview = useRef("");
   const player = useVideoPlayer(uri, p => { p.timeUpdateEventInterval = 0.1; });
   const { status } = useEvent(player, "statusChange", { status: player.status });
   const source = useEvent(player, "sourceLoad");
@@ -34,8 +35,12 @@ export function ClipEditor({ uri, intro, en, busy, cancel, save }: Props) {
   const recipe = JSON.stringify({source:"clip", template, caption:caption.trim(),
     start:first, end:last, licensed:true, reviewed:true});
   useEventListener(player, "timeUpdate", e => {
-    if (player.playing && e.currentTime >= last) player.pause();
+    if (preview.current===recipe && e.currentTime >= last-0.05) {
+      player.pause(); mark(recipe); preview.current="";
+    }
   });
+  useEffect(()=>{preview.current="";mark("");player.pause();},[recipe,player]);
+  useEventListener(player,"playToEnd",()=>{if(preview.current===recipe){mark(recipe);preview.current=""}});
   const sun = template === "sun";
   return <View style={{backgroundColor:c.panel, padding:16, gap:14, borderRadius:20}}>
     <Text accessibilityRole="header" style={{fontWeight:"700", fontSize:20,color:c.ink}}>
@@ -64,7 +69,7 @@ export function ClipEditor({ uri, intro, en, busy, cancel, save }: Props) {
       </View>
     </>}
     <Button label={t("Vorschau abspielen","Play preview")} disabled={!valid||busy}
-      action={()=>{player.currentTime=first;player.play();mark(recipe);}}/>
+      action={()=>{mark("");preview.current=recipe;player.currentTime=first;player.play();}}/>
     <Button variant="primary" label={t("Rechte bestätigen und hochladen","Confirm rights and upload")}
       disabled={!valid||review!==recipe||busy} action={()=>{player.pause();save(intro?undefined:recipe);}}/>
     <Button variant="ghost" label={t("Verwerfen","Discard")} disabled={busy} action={cancel}/>

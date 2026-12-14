@@ -53,7 +53,8 @@ def company(r, pk):
 def analytics(r, pk):
     p = role(r.user, "employer")
     c = one(Company, membership__user=r.user, approved=True, pk=pk, sandbox=p.sandbox)
-    rows = Job.objects.filter(company=c).annotate(
+    from .offices import jobs_for
+    rows = jobs_for(r.user, Job.objects.filter(company=c)).annotate(
         unique_views=Count("signal", filter=Q(signal__kind="view"), distinct=True),
         video_viewers=Count("signal", filter=Q(signal__kind="play"), distinct=True),
         applications=Count("application", distinct=True),

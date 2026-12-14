@@ -42,5 +42,5 @@ module.exports = {
     versionCode: Number(build),
     adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#0c0f16" },
   },
-  plugins: ["expo-secure-store", "expo-video"],
+  plugins: ["expo-secure-store", "expo-video", ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: false, microphonePermission: false }]],
 };

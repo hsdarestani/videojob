@@ -142,6 +142,8 @@ def participants(user, a, host_id):
         user_id=host_id,
         company_id=a.job.company_id,
     )
+    from .offices import jobs_for
+    require(jobs_for(host_id).filter(pk=a.job_id).exists())
 
 
 def interview_overlap(candidate_id, start, end, host=None):

@@ -1,3 +1,4 @@
+import {Offices} from "./Offices";
 import {DemoCommerce,DemoIdentity} from "./Demo";
 import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
@@ -40,6 +41,7 @@ export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:b
  {btn(t("Aktualisieren","Refresh"),()=>run(()=>load()),!candidate&&!company)}
  {candidate||company>0?<DemoCommerce key={company} api={api} en={en} color={color} company={candidate?undefined:company}/>:null}
  <DemoIdentity api={api} en={en} color={color}/>
+ {!candidate&&<Offices key={"offices:"+company} api={api} en={en} color={color} company={companies.find(c=>c.id===company)}/>}
  {statement&&<>
  {txt(t("Abonnement","Subscription"),true)}
  {txt(statement.until?t("Bezahlt bis ","Paid through ")+new Date(statement.until).toLocaleString():t("Kein aktives Abo","No active subscription"))}
