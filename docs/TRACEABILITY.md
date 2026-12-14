@@ -208,22 +208,22 @@ The 19 entries below supersede their earlier follow-up notes. The eight demo IDs
 
 | Requirement | Implemented | Release or acceptance condition |
 |---|---|---|
-| F-005 | All 18 approved ranking inputs, scoped feedback and reset, bilingual matching explanations | Observe ranking on the deployed feed |
-| F-025 | Google and Apple subject verification, browser and native sign-in, explicit account linking and single-use returns | Dedicated provider credentials and end-to-end account acceptance |
-| F-028 | Private upload, preview, attach, replace and revoke per application | Signed Android and iOS device verification |
-| F-055 | Private ICS exports and a revocable live subscription with stable appointment IDs | Verify at least one external calendar refresh and cancellation |
-| F-057 | Physical-device enrollment, scheduled Expo delivery, opt-out, invalidation and provider receipts | VideoJob Expo project, FCM and APNs credentials and physical-device receipt |
-| F-063 | Named vacancy offices, same-city isolation, revocation and legacy city fallbacks | Verify deployment migration 0032 |
-| F-071 | Native system gallery selection, editor preview and quarantined clip upload | Verify real gallery uploads on Android and iOS |
-| F-073 | Trim, framing, placement, mute, preview and independent export | Verify professional editor preview and output on signed devices |
-| F-078 | Multi-photo video composition with reviewed AI storyboard import, captions and private approval | Configure an approved AI model and exercise the real storyboard-to-video path |
-| F-079 | Customizable templates rendered into poster and video through shared FFmpeg export | Verify template appearance on both native platforms |
-| F-091 | Explainable recommendations for authorized recruiters, occupation matches and review evidence | Human review in production; no automatic hiring decision |
-| F-097 | Production ATS pull with company keys, candidate consent, stable upserts and revocation tombstones | Connect the employer's selected ATS to the published endpoint |
-| F-106 | VideoJob WebRTC broadcast, room admission, revocation and host moderation | Verify access from real devices and separate networks with VideoJob ICE/TURN configuration |
-| F-107 | Registered fair attendees can browse and join authorized booths, video sessions and Q&A | Verify a live fair with more than one exhibitor |
-| F-112 | Private versioned PDFs, country-scoped company templates, signing handoff link and signed callback evidence | Authorized signing service and approved contract use per jurisdiction |
-| F-127 | Request, quote, consent, operator upload, inspection and private delivery | Approved production-service terms, operator and actual fulfilment |
-| F-134 | Malware inspection, local bilingual OCR sampling and payment-solicitation holds, human appeal and readback | OCR is bounded to sampled frames. Full semantic coverage and production decision review are unverified |
-| F-139 | German and English controls and errors for the added workflows and persisted preference | Full multilingual acceptance across all pre-existing surfaces |
-| F-140 | Native vacancy management and the added candidate, recruitment, media and provider controls | Signed builds and device acceptance across the shared workflows |
+| **F-005** | All 18 approved ranking inputs, scoped feedback and reset, bilingual matching explanations | Observe ranking on the deployed feed |
+| **F-025** | Google and Apple subject verification, browser and native sign-in, explicit account linking and single-use returns | Dedicated provider credentials and end-to-end account acceptance |
+| **F-028** | Private upload, preview, attach, replace and revoke per application | Signed Android and iOS device verification |
+| **F-055** | Private ICS exports and a revocable live subscription with stable appointment IDs | Verify at least one external calendar refresh and cancellation |
+| **F-057** | Physical-device enrollment, scheduled Expo delivery, opt-out, invalidation and provider receipts | VideoJob Expo project, FCM and APNs credentials and physical-device receipt |
+| **F-063** | Named vacancy offices, same-city isolation, revocation and legacy city fallbacks | Verify deployment migration 0032 |
+| **F-071** | Native system gallery selection, editor preview and quarantined clip upload | Verify real gallery uploads on Android and iOS |
+| **F-073** | Trim, framing, placement, mute, preview and independent export | Verify professional editor preview and output on signed devices |
+| **F-078** | Multi-photo video composition with reviewed AI storyboard import, captions and private approval | Configure an approved AI model and exercise the real storyboard-to-video path |
+| **F-079** | Customizable templates rendered into poster and video through shared FFmpeg export | Verify template appearance on both native platforms |
+| **F-091** | Explainable recommendations for authorized recruiters, occupation matches and review evidence | Human review in production; no automatic hiring decision |
+| **F-097** | Production ATS pull with company keys, candidate consent, stable upserts and revocation tombstones | Connect the employer's selected ATS to the published endpoint |
+| **F-106** | VideoJob WebRTC broadcast, room admission, revocation and host moderation | Verify access from real devices and separate networks with VideoJob ICE/TURN configuration |
+| **F-107** | Registered fair attendees can browse and join authorized booths, video sessions and Q&A | Verify a live fair with more than one exhibitor |
+| **F-112** | Private versioned PDFs, country-scoped company templates, signing handoff link and signed callback evidence | Authorized signing service and approved contract use per jurisdiction |
+| **F-127** | Request, quote, consent, operator upload, inspection and private delivery | Approved production-service terms, operator and actual fulfilment |
+| **F-134** | Malware inspection, local bilingual OCR sampling and payment-solicitation holds, human appeal and readback | OCR is bounded to sampled frames. Full semantic coverage and production decision review are unverified |
+| **F-139** | German and English controls and errors for the added workflows and persisted preference | Full multilingual acceptance across all pre-existing surfaces |
+| **F-140** | Native vacancy management and the added candidate, recruitment, media and provider controls | Signed builds and device acceptance across the shared workflows |
