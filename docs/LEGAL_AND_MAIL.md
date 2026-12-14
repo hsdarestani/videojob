@@ -1,8 +1,8 @@
 # Legal review and transactional mail
 
-## Draft pack
+## Approved legal pages
 
-Version **1.0** is implemented at [/terms](https://videojob.smarbiz.sbs/terms), [/privacy](https://videojob.smarbiz.sbs/privacy) and [/impressum](https://videojob.smarbiz.sbs/impressum). The German and English texts are in [legalContent.ts](../web/app/legalContent.ts). Their on-screen approval marker defaults to draft. Initial registration records terms acceptance and privacy acknowledgment separately with the version and language. The same records can be renewed through authenticated account settings. Optional preferences, including application email updates, remain separate from acceptance of the terms.
+The operator approved version **1.0**, published at [/terms](https://videojob.smarbiz.sbs/terms), [/privacy](https://videojob.smarbiz.sbs/privacy) and [/impressum](https://videojob.smarbiz.sbs/impressum). The German and English texts are in [legalContent.ts](../web/app/legalContent.ts). Initial registration records terms acceptance and privacy acknowledgment separately with the version and language. The same records can be renewed through authenticated account settings. Optional preferences, including application email updates, remain separate from acceptance of the terms.
 
 The [company's legal notice](https://aplus-solution.de/impressum/), [commercial register entry](https://openregister.de/company/DE-HRB-M1201-128570) and [existing Smarbiz store listing](https://play.google.com/store/apps/details?id=de.aplussolution.smarbiz) corroborate the proposed operator's contact and company details. Confirm the operator and controller designation for VideoJob, the privacy contact, provider list and international transfers, retention schedule, and applicable dispute resolution information before setting `VJ_LEGAL_APPROVED_VERSION=1.0`. Confirm the country-specific employment, consumer, youth protection and paid-service terms against the actual launch configuration.
 
@@ -17,7 +17,7 @@ References for review: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)
 - The protected VideoJob environment reads `VJ_EMAIL_HOST`, `VJ_EMAIL_PORT`, `VJ_EMAIL_SECURITY`, `VJ_EMAIL_USER`, `VJ_EMAIL_PASSWORD` and `VJ_EMAIL_FROM`. Use the provider's submission settings. For STRATO, its mailbox setup uses port 465 with `ssl`, while an authorized server-side relay uses port 587 with `starttls`. Store the credential in the protected environment rather than in source or a deployment log. The worker must be allowed to connect to the approved submission endpoint. [STRATO ports and security](https://www.strato.de/faq/mail/e-mailserver-adressen-ports-ssl-tls/)
 - Publish SPF and DKIM values supplied by the approved provider and review DMARC policy with the domain owner before changing it. Then deliver verification, reset and one opted-in application update to an authorized mailbox and confirm `spf=pass`, `dkim=pass`, and `dmarc=pass` in the received authentication headers. [STRATO DKIM](https://www.strato.de/faq/mail/wie-kann-ich-fuer-meine-domain-die-dkim-einstellungen-aendern/) · [STRATO DMARC](https://www.strato.de/faq/hosting/DMARC-Policy/)
 
-VideoJob keeps public signup disabled during the legal and provider review. The verified enrollment link is time-limited, and password reset revokes native sessions. Application email updates are opt-in, rate-limited, and omit employer, vacancy, status and document details.
+Public signup remains disabled pending an authorized transactional sender and successful verification, reset and application update deliveries. The verified enrollment link is time-limited, and password reset revokes native sessions. Application email updates are opt-in, rate-limited, and omit employer, vacancy, status and document details.
 
 ## Deploying the approved configuration
 

@@ -225,3 +225,23 @@ class DiscoveryTests(TestCase):
         self.assertEqual(self.titles(), ["Designer", "Developer"])
         self.assertEqual(self.api.post("/api/reset/", {"consent":True}, format="json").status_code,204)
         self.assertEqual(self.titles(), baseline)
+
+    def test_reset_preserves_saved_jobs_and_applications_without_learning_from_them(self):
+        from .models import Application
+
+        Job.objects.filter(pk__in=[self.a.pk, self.b.pk]).update(industry="Media")
+        self.profile.city = ""
+        self.profile.save()
+        self.user.refresh_from_db()
+        consent = self.api.post("/api/privacy/", {"action": "learning", "enabled": True}, format="json")
+        self.assertTrue(consent.data["learning"])
+        bookmark = Signal.objects.create(profile=self.profile, kind="save", job=self.a, folder="Later")
+        application = Application.objects.create(job=self.a, candidate=self.user, anonymous=True, snapshot={})
+        self.assertEqual(self.titles(), ["Developer", "Designer"])
+
+        reset = self.api.post("/api/reset/", {"consent": True}, format="json")
+        self.assertEqual(reset.status_code, 204)
+        self.assertTrue(self.api.get("/api/privacy/").data["learning"])
+        self.assertTrue(Signal.objects.filter(pk=bookmark.pk, folder="Later").exists())
+        self.assertTrue(Application.objects.filter(pk=application.pk).exists())
+        self.assertEqual(self.titles(), ["Designer", "Developer"])

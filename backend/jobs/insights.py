@@ -1,6 +1,7 @@
 """Purpose-specific read models. Never join personal fields into aggregate outputs."""
 
 from datetime import timezone
+from django.db import transaction
 from django.db.models import Count, Q, Prefetch
 from django.http import HttpResponse
 from django.utils.timezone import now
@@ -8,7 +9,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
-from .models import Job, Company, Signal, Event, Asset, Review
+from .models import Job, Company, Signal, Event, Asset, Review, Choice, Profile
 from .views import role, permitted, one, require, audit
 from .discovery import available
 from .serializers import Organization, Vacancy
@@ -121,10 +122,16 @@ def notifications(r):
 
 @extend_schema(request=dict, responses={204: None})
 @api_view(["POST"])
+@transaction.atomic
 def reset(r):
-    p = role(r.user, "candidate")
+    from .accounts import current
+
+    p = one(Profile.objects.select_for_update(), pk=role(r.user, "candidate").pk)
     require(r.data.get("consent") is True)
     Signal.objects.filter(profile=p, kind__in=["skip", "view", "like", "play"]).delete()
+    if current(p, "learning"):
+        # Retain saved jobs and applications while resetting the learning window.
+        Choice.objects.create(profile=p, purpose="learning", enabled=True, version=p.consent_version)
     audit(r.user, "recommendations.reset", p.pk)
     return Response(status=204)
 

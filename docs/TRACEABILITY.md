@@ -168,15 +168,15 @@ Built counts working implementations, including the five below. This classificat
 |---|---|
 | **F-001** | Built. Chromium release test observed active playback, nonempty paused next buffer and playback after navigation on the existing restricted installation. Covering the player now pauses it. Native clipQueue checks do not prove device decoding. |
 | **F-003** | Built. discover.spec exercises confirmation and cancellation. workflows.spec swipes on an opted-in account and checks one POST, one application and immediate match. Server rechecks saved consent. |
-| **F-005** | Partial. Verify the complete 18-signal mapping, opt-out and exposure fairness. |
+| **F-005** | Partial. Ranking uses candidate preferences, recent public signals and consented saved-job and application history. Reset restarts the consented learning window while preserving bookmarks and applications. Watch time, distinct disinterest and exposure fairness still need coverage. |
 | **F-025** | Partial. Synthetic linking, consent and revocation passed in isolation. Real Apple and Google callbacks remain open. |
 | **F-028** | Partial. Real 91-second clip rejected in FFmpeg validation. Added preflight and owner preview. Protected upload and playback on devices still open. |
 | **F-036** | Partial. Badge and revocation fixture only. Real verification vendor and privacy review open. |
 | **F-046** | Built. Both interest paths exercised with real local accounts. Anonymous acceptance opens the conversation with disclosure locked. The employer receives an empty snapshot until consent. Reduced-motion styling applies to the match. |
-| **F-055** | Partial. Local scheduling and calendar export work. External calendar authorization and duplicate reconciliation remain open. |
+| **F-055** | Partial. Scheduled interviews export calendar files on web and share them on Android and iOS, with a stable event identifier. External calendar authorization and duplicate reconciliation remain open. |
 | **F-057** | Partial. Verify token rotation, opt-out and delivery over real push channels. |
 | **F-063** | Partial. Company locations are supported. Individual office access grants remain incomplete. |
-| **F-071** | Partial. Added size feedback and worker checks for 181-second clips. Live scanner and storage acceptance remain open. |
+| **F-071** | Partial. Added size feedback and worker checks for 181-second clips. The private production scanner accepted a clean file and rejected the standard antivirus test file. End-to-end gallery upload and storage acceptance remain open. |
 | **F-073** | Partial. Verify interactive editing, preview, export and original preservation on devices. |
 | **F-078** | Partial. Validate licensed inputs, provider output review and approval on a configured provider. |
 | **F-079** | Partial. Renderer tests cover templates. End-to-end customization and export acceptance still open. |
@@ -193,8 +193,8 @@ Built counts working implementations, including the five below. This classificat
 | **F-123** | Partial. Verify entitlement changes on live premium company profiles. |
 | **F-124** | Partial. Verify candidate purchase, restore and revocation. |
 | **F-126** | Partial. Verify metering and refunds against actual paid AI entitlements. |
-| **F-127** | Partial. Prove real quote, consent, fulfilment and delivery. |
-| **F-134** | Partial. Quarantine and appeal paths exist. Scanner health and real moderation decisions are outstanding. |
+| **F-127** | Partial. Employers can reach the video-production workflow from signed native builds and web when commercial terms are enabled. Verify real quote approval, fulfilment and delivery with the operator. |
+| **F-134** | Partial. Quarantine and appeal paths exist. The production scanner passed the isolated clean and standard-test probes without a public port. Live moderation decisions and public-policy cutover remain open. |
 | **F-136** | Partial. Verify authorized live invoices, receipts, failed payment recovery and cancellations. |
 | **F-139** | Partial. Language persistence and bilingual legal views tested. Remaining localized screens need full coverage. |
 | **F-140** | Partial. Expo exports and prebuild are insufficient for shared device acceptance. |
