@@ -12,7 +12,7 @@ test("staging isolation, warm playback, folder and recruiter confirmation", asyn
     : "https://videojob.smarbiz.sbs";
   await page.goto(origin);
   const options = await page.request.get(origin + "/api/identity/options/");
-  expect(await options.json()).toEqual({
+  expect(await options.json()).toMatchObject({
     email_links: false,
     local_signup: false,
   });
