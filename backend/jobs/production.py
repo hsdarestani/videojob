@@ -35,7 +35,13 @@ def owners():
 @api_view(["GET", "POST"])
 @transaction.atomic
 def requests(r, pk):
-    require(enabled() and role(r.user, "employer").adult)
+    profile = role(r.user, "employer")
+    if r.method == "GET" and r.query_params.get("availability") == "1":
+        one(Membership, user=r.user, owner=True, company_id=pk,
+            company__approved=True, company__sandbox=profile.sandbox)
+        return Response({"available": profile.adult and profile.sandbox is None and enabled(),
+                         "fixture": settings.DEV}, headers={"Cache-Control": "private, no-store"})
+    require(enabled() and profile.adult)
     one(owners().select_for_update(), user=r.user, company_id=pk)
     rows = ProductionRequest.objects.filter(owner=r.user, company_id=pk)
     if r.method == "POST":

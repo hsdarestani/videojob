@@ -1,10 +1,10 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db.models import Q, Count, Case, When, IntegerField, F, Value, Prefetch
 from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest
 from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
-from .models import Job, Signal, Asset
+from .models import Application, Asset, Job, Signal
 from .serializers import Vacancy
 
 
@@ -48,7 +48,7 @@ def industry_affinity(p):
     The update is private to one candidate. A new consent starts with a fresh
     prior. No pre-consent or other candidates' interactions enter the model.
     """
-    from django.db.models import FloatField, OuterRef, Subquery
+    from django.db.models import Exists, FloatField, OuterRef, Subquery
     from django.db.models.functions import Coalesce
     from .models import Choice
 
@@ -58,10 +58,10 @@ def industry_affinity(p):
     enabled_since = Choice.objects.filter(
         pk=Subquery(latest), enabled=True
     ).values("created")
-    # Keep one label per job. A skip overrides an older like.
+    # Keep one label per job. A skip overrides an earlier positive action.
     history = (
         Signal.objects.filter(
-            profile=p, kind__in=("like", "skip"), job__in=available(p),
+            profile=p, kind__in=("like", "save", "skip"), job__in=available(p),
             created__gte=Subquery(enabled_since),
             job__industry=OuterRef("industry"),
         )
@@ -75,7 +75,18 @@ def industry_affinity(p):
         .annotate(adjustment=3.0 * (F("total") - 2 * F("negatives")) / (F("total") + 2))
         .values("adjustment")[:1]
     )
-    return Coalesce(Subquery(history, output_field=FloatField()), Value(0.0))
+    applications = (
+        Application.objects.filter(
+            candidate=p.user, job__in=available(p),
+            job__industry=OuterRef("industry"), created__gte=enabled_since,
+        )
+        .filter(created__gte=now() - timedelta(days=30))
+        .exclude(Q(job__industry="") | Q(status="withdrawn"))
+    )
+    return Coalesce(Subquery(history, output_field=FloatField()), Value(0.0)) + Case(
+        When(Exists(applications), then=Value(0.5)), default=Value(0.0),
+        output_field=FloatField(),
+    )
 
 
 def feed(p, params, *, digest_day=None):
@@ -195,11 +206,35 @@ def feed(p, params, *, digest_day=None):
     for key, lookup in (("years", "experience__lte"), ("hours", "hours")):
         if key in pref:
             score += points(Q(**{lookup: pref[key]}), 2)
+    skill_match = Q()
+    for skill in pref.get("skills", [])[:12]:
+        if isinstance(skill, str) and len(skill.strip()) >= 2:
+            skill_match |= Q(description__icontains=skill.strip())
+    if skill_match:
+        score += points(skill_match, 2)
+    preferred_start = pref.get("start")
+    if isinstance(preferred_start, str) and p.availability in ("active", "open"):
+        try:
+            can_start_soon = date.fromisoformat(preferred_start) <= now().date() + timedelta(days=14)
+        except ValueError:
+            can_start_soon = False
+        if can_start_soon:
+            score += points(Q(immediate=True), 2)
     if {"salary", "period", "currency"} <= pref.keys():
         score += points(Q(salary__gte=pref["salary"], period=pref["period"],
                           currency=pref["currency"]), 2)
     if mode == "for-you":
         score += points(Q(company__in=p.following.all()), 1)
+        # Bound posting signals so they cannot outrank profile fit by themselves.
+        from django.db.models.functions import Length
+
+        q = q.annotate(
+            description_length=Length("description"),
+            recent_public_likes=Count("signal", filter=Q(signal__in=trending_likes(p)), distinct=True),
+        )
+        score += points(Q(publish__gte=now() - timedelta(days=14)), 1)
+        score += points(Q(description_length__gte=120) & ~Q(industry=""), 1)
+        score += points(Q(public_likes=True, recent_public_likes__gte=3), 1)
     if p.adult and mode == "for-you" and digest_day is None:
         score += industry_affinity(p)
     if digest_day is not None:

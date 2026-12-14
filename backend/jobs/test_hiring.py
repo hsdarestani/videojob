@@ -82,6 +82,9 @@ class HiringTests(TestCase):
         file = self.c.get(ics).content
         self.assertIn(b"DTEND:", file)
         self.assertIn(b"BEGIN:VALARM", file)
+        self.assertIn(f"UID:interview-{proposal}@videojob.smarbiz.sbs".encode(), file)
+        self.assertIn(b"CALSCALE:GREGORIAN", file)
+        self.assertEqual(self.c.get(ics).content, file)
         self.assertNotIn(b"Private", file)
         self.assertEqual(
             self.c.patch(reminders, {"enabled": False}, format="json").data["due"], []

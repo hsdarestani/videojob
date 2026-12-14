@@ -145,7 +145,7 @@ def calendar(r):
             )
         )
     # Stable UTC events. No free text, participant names, links or private notes in external calendars.
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN", "CALSCALE:GREGORIAN"]
 
     def utc(dt):
         return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -155,7 +155,7 @@ def calendar(r):
             [
                 "BEGIN:VEVENT",
                 f"UID:interview-{item.pk}@videojob.smarbiz.sbs",
-                "DTSTAMP:" + utc(now()),
+                "DTSTAMP:" + utc(item.created),
                 "DTSTART:" + utc(item.starts),
                 "DTEND:" + utc(item.ends or item.starts + LEGACY_LENGTH),
                 "SUMMARY:VideoJob Interview",

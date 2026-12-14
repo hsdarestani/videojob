@@ -87,6 +87,19 @@ class DiscoveryTests(TestCase):
         self.profile.save()
         self.assertEqual(self.titles()[0], "Editor")
 
+    def test_candidate_skill_and_start_date_are_soft_preferences(self):
+        from django.utils.timezone import now
+
+        self.profile.city = ""
+        self.profile.preferences = {"skills": ["motion graphics"], "start": now().date().isoformat()}
+        self.profile.save()
+        self.a.description = "Production includes motion graphics and sound editing."
+        self.a.immediate = True
+        self.a.save()
+        self.assertEqual(self.titles()[0], "Editor")
+        self.assertEqual(self.titles(mode="latest")[0], "Designer")
+        self.assertCountEqual(self.titles(), ["Designer", "Developer", "Editor"])
+
     def test_daily_digest_consent_explicit_interest_and_revocation(self):
         from datetime import date, timedelta
         from .discovery import feed

@@ -48,3 +48,13 @@ class ProductionTests(TestCase):
         cmd = {"action":"cancel","id":order.pk}
         self.assertEqual(outsider.post(path, cmd).status_code,404)
         self.assertTrue(self.e.post(path, cmd).data["orders"][0]["cancelled"])
+
+    def test_owner_can_read_runtime_capability_before_opening_orders(self):
+        path = f"/api/production/{self.org.pk}/?availability=1"
+        capability = self.e.get(path)
+        self.assertEqual(capability.data, {"available": True, "fixture": True})
+        self.assertEqual(capability.headers["Cache-Control"], "private, no-store")
+        _, outsider = self.user("other-business", False)
+        self.assertEqual(outsider.get(path).status_code, 404)
+        with self.settings(PRODUCTION_FIXTURE=False):
+            self.assertFalse(self.e.get(path).data["available"])

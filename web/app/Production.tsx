@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, Company } from "./api";
 type Order = {
   id: number;
@@ -12,13 +12,19 @@ type Order = {
 export function Production({ company, en }: { company: Company; en: boolean }) {
   const [rows, set] = useState<Order[]>(),
     [busy, wait] = useState(false),
-    [error, tell] = useState(false);
-  if (
-    !company.approved ||
-    !company.owner ||
-    (process.env.NEXT_PUBLIC_PRODUCTION_FIXTURE !== "1" && process.env.NEXT_PUBLIC_VIDEO_SERVICE !== "1")
-  )
-    return null;
+    [error, tell] = useState(false),
+    [access, setAccess] = useState<{ company: number; available: boolean; fixture: boolean }>();
+  useEffect(() => {
+    set(undefined);
+    tell(false);
+    if (!company.approved || !company.owner) return;
+    let active = true;
+    void api<{ available: boolean; fixture: boolean }>(`production/${company.id}/?availability=1`)
+      .then(result => { if (active) setAccess({ company: company.id, ...result }); })
+      .catch(() => { if (active) setAccess(undefined); });
+    return () => { active = false; };
+  }, [company.approved, company.owner, company.id]);
+  if (!company.approved || !company.owner || access?.company !== company.id || !access.available) return null;
   const t = (de: string, eng: string) => (en ? eng : de);
   async function run(body?: object) {
     wait(true);
@@ -44,9 +50,9 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
       <summary>
         {t("Videoproduktion", "Video production")} · {company.name}
       </summary>
-      <p>{process.env.NEXT_PUBLIC_VIDEO_SERVICE === "1"
-        ? t("Prüfe Leistungsumfang und Preis, bevor du das Angebot annimmst.", "Review the scope and price before accepting a quote.")
-        : t("Nur Testdaten. Keine Zahlung.", "Test data only. No charges.")}</p>
+      <p>{access.fixture
+        ? t("Nur Testdaten. Keine Zahlung.", "Test data only. No charges.")
+        : t("Prüfe Leistungsumfang und Preis, bevor du das Angebot annimmst.", "Review the scope and price before accepting a quote.")}</p>
       <button disabled={busy} onClick={() => run()}>
         {t("Aufträge aktualisieren", "Refresh orders")}
       </button>
