@@ -1039,3 +1039,16 @@ body {
     flex-shrink: 0;
   }
 }
+.liveRoom {
+  width: min(100% - 2rem, 62rem);
+  margin: 2rem auto;
+  display: grid;
+  gap: 1rem;
+}
+.liveRoom video {
+  width: 100%;
+  min-height: 10rem;
+  max-height: 70vh;
+  background: #070a0f;
+  border-radius: 0.9rem;
+}

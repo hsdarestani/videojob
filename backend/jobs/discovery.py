@@ -5,6 +5,7 @@ from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest,
 from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
 from .models import Application, Asset, Job, Signal
+from .occupations import pattern, related
 from .serializers import Vacancy
 
 
@@ -208,16 +209,20 @@ def feed(p, params, *, digest_day=None):
     def points(test, n):
         return Case(When(test, then=n), default=0, output_field=IntegerField())
 
-    score = (
-        points(Q(salary__isnull=False), 1)
-        + points(Q(employment=p.employment), 2)
-    )
+    score = points(Q(salary__isnull=False), 1)
+    if p.employment:
+        score += points(Q(employment=p.employment), 2)
     if locations:
         score += points(locations, 3)
     if radius_search:
         score += points(Q(distance__lte=10), 2) + points(Q(distance__lte=30), 1)
-    if p.profession:
-        score += points(Q(title__icontains=p.profession), 6)
+    profession = p.profession.strip()
+    if profession:
+        equivalent = related(profession)
+        direct = Q(title__icontains=profession)
+        score += points(direct, 6)
+        if equivalent:
+            score += points(Q(title__iregex=pattern(equivalent)) & ~direct, 5)
     # Candidate-controlled, deterministic preferences. No identity fields,
     # inferred protected attributes, employer-side rejection or filtering.
     pref = p.preferences
@@ -243,6 +248,8 @@ def feed(p, params, *, digest_day=None):
             can_start_soon = False
         if can_start_soon:
             score += points(Q(immediate=True), 2)
+    elif p.availability == "active":
+        score += points(Q(immediate=True), 1)
     if {"salary", "period", "currency"} <= pref.keys():
         score += points(Q(salary__gte=pref["salary"], period=pref["period"],
                           currency=pref["currency"]), 2)

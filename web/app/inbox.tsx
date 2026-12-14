@@ -13,6 +13,7 @@ import { api, Application, Asset, Company } from "./api";
 import { Requests } from "./controls";
 import { Shifts, MyShifts } from "./Shifts";
 import { IntroductionPreview } from "./video";
+import { AtsConsent } from "./AtsConnection";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
 export function localInstant(value: string) {
@@ -578,6 +579,8 @@ export function Inbox({
                 {!employer && !a.anonymous && !["withdrawn", "closed", "rejected", "hired"].includes(a.status) && (
                   <ShareIntroduction key={a.intro ?? "empty"} application={a} en={en} run={run} refresh={inbox} />
                 )}
+                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected"].includes(a.status)
+                  && <AtsConsent application={a.id} en={en} />}
                 {a.documents.map((id, i) => (
                   <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
                     {t("Dokument", "Document")} {i + 1} · PDF

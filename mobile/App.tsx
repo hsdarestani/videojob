@@ -1,4 +1,8 @@
 import { ClipEditor } from "./ClipEditor";
+import { ProviderLogin } from "./ProviderLogin";
+import { PushReminders } from "./PushReminders";
+import { AtsConsent } from "./AtsConnection";
+import { Vacancies } from "./Vacancies";
 import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
 import {InterviewTime} from "./InterviewTime";
@@ -229,6 +233,7 @@ type Screen =
   | "resumes"
   | "privacy"
   | "calendar"
+  | "vacancies"
   | "candidates"
   | "details"
   | "feed"
@@ -306,6 +311,7 @@ function Workspace() {
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
+    [deckJob, setDeckJob] = useState<Job>(),
     [offset, setOffset] = useState(0),
     [updates, setUpdates] = useState<Updates>(),
     [index, move] = useState(0),
@@ -756,10 +762,11 @@ function Workspace() {
     seenMessage.current=latest.id
     void api("applications/"+thread.id+"/messages/",{read:latest.id}).catch(()=>{seenMessage.current=0})
   },[chatting,messages,thread])
-  async function deck(start: number) {
+  async function deck(start: number, vacancy = job) {
     const rows = await api<Card[]>(
-      "jobs/" + job.id + "/candidates/?offset=" + start,
+      "jobs/" + vacancy.id + "/candidates/?offset=" + start,
     );
+    setDeckJob(vacancy);
     setCards(rows);
     setOffset(start);
     go("candidates");
@@ -995,10 +1002,14 @@ function Workspace() {
             set(old=>old.map(j=>j.id===id?rows[0]:j));move(pos);
             choose([]);answer(rows[0].questions.map(()=>""));write(text.slice(0,1500));go("apply");
           }}/>; 
+      case "vacancies":
+        return <Vacancies key={token} api={api} en={en} run={run}
+          videos={() => run(ownDocuments)} candidates={(vacancy) => run(() => deck(0, vacancy))} />;
       case "candidates":
+        if (!deckJob) return null;
         return (
           <>
-            {txt(job.title, true)}
+            {txt(deckJob.title, true)}
             {!cards.length &&
               txt(t("Keine weiteren Profile", "No further profiles"))}
             {cards.map((c, i) => (
@@ -1021,13 +1032,13 @@ function Workspace() {
                   : button(t("Einladen", "Invite"), () =>
                       confirm(
                         t("Einladen", "Invite"),
-                        job.title + " · #" + (offset + i + 1),
+                        deckJob.title + " · #" + (offset + i + 1),
                         async () => {
                           await api(
-                            "jobs/" + job.id + "/candidates/?offset=" + offset,
+                            "jobs/" + deckJob.id + "/candidates/?offset=" + offset,
                             { alias: c.alias },
                           );
-                          await deck(offset);
+                          await deck(offset, deckJob);
                         },
                       ),
                     )}
@@ -1035,10 +1046,10 @@ function Workspace() {
             ))}
             {offset > 0 &&
               button(t("Vorherige", "Previous"), () =>
-                run(() => deck(offset - 50)),
+                run(() => deck(offset - 50, deckJob)),
               )}
             {cards.length === 50 &&
-              button(t("Weitere", "More"), () => run(() => deck(offset + 50)))}
+              button(t("Weitere", "More"), () => run(() => deck(offset + 50, deckJob)))}
           </>
         );
       case "calendar":
@@ -1051,6 +1062,7 @@ function Workspace() {
                 () => run(() => shareCalendarCopy(root, token)),
               )}
               {profile.adult && !sandbox && <CalendarSubscription api={api} en={en} run={run} />}
+              {profile.adult && !sandbox && <PushReminders api={api} en={en} run={run} />}
               {button(
                 (schedule.enabled ? "✓ " : "") +
                   t("Erinnerungen für 24 Stunden", "24-hour reminders"),
@@ -1096,6 +1108,7 @@ function Workspace() {
           privacy && (
             <>
               {txt(t("Datenschutz", "Privacy"), true)}
+              {profile.adult && !sandbox && <ProviderLogin api={api} en={en} signedIn onLogin={start} run={run} />}
               {profile.adult && typeof privacy.application_mail === "boolean" &&
                 button(
                   (privacy.application_mail ? "✓ " : "") + t("Bewerbungsupdates per E-Mail", "Application updates by email"),
@@ -1885,6 +1898,9 @@ function Workspace() {
                     )}
                   </View>
                 ))}
+              {candidate && profile.adult && !sandbox && !thread.anonymous
+                && !["withdrawn", "closed", "rejected"].includes(thread.status)
+                && <AtsConsent key={thread.id} application={thread.id} api={api} en={en} run={run} />}
               {candidate && profile.adult && !thread.anonymous && ["hired","closed","rejected"].includes(thread.status) && <>
                 {txt(t("Bewertung abgeben","Submit review"),true)}
                 {field(t("Bewertung (1–5)","Rating (1–5)"),reviewScore,setReviewScore,1)}
@@ -2162,6 +2178,7 @@ function Workspace() {
                     await start(d.token);
                   }),
                 )}
+                <ProviderLogin api={api} en={en} onLogin={start} run={run} />
                 {legalLinks()}
               </>
             )}
@@ -2236,8 +2253,9 @@ function Workspace() {
               </ScrollView>
             )}
             <View style={[styles.tabs,{backgroundColor:colors.panel}]}>
-              <Tab label="Jobs" icon="compass" selected={["feed","details","apply","candidates"].includes(page)}
-                action={()=>run(()=>load())} disabled={busy}/>
+              <Tab label={candidate ? "Jobs" : t("Stellen", "Vacancies")} icon={candidate ? "compass" : "briefcase"}
+                selected={["feed","details","apply","candidates","vacancies"].includes(page)}
+                action={()=>candidate ? run(()=>load()) : go("vacancies")} disabled={busy}/>
               {candidate && <Tab label={t("Suche","Search")} icon="search" selected={page==="search"} disabled={busy}
                 action={()=>{const {job: selectedJob,...rest}=filters;edit(rest);go("search");}}/>}
               <Tab label={t("Postfach","Inbox")} accessibilityLabel={t("Bewerbungen","Applications")} icon="inbox"
@@ -2265,7 +2283,7 @@ function Workspace() {
                 }}/>}
               {!candidate && profile.adult && <Tab label={t("Kalender","Calendar")} icon="calendar" selected={page==="calendar"}
                 action={()=>run(()=>bookings())} disabled={busy}/>}
-              <Tab label={t("Mehr","More")} icon="grid" selected={menu||!["feed","details","apply","candidates","search","inbox","thread","profile",...(!candidate?["calendar"]:[])].includes(page)}
+              <Tab label={t("Mehr","More")} icon="grid" selected={menu||!["feed","details","apply","candidates","vacancies","search","inbox","thread","profile",...(!candidate?["calendar"]:[])].includes(page)}
                 action={()=>{Keyboard.dismiss();setMenu(true);}}/>
             </View>
             <Modal visible={menu} transparent animationType="slide" onRequestClose={()=>setMenu(false)}>

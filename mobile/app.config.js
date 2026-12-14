@@ -7,6 +7,8 @@ if (!["sandbox", "production"].includes(variant)) {
   throw new Error("APP_VARIANT must be sandbox or production");
 }
 const production = variant === "production";
+const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+const googleServicesFile = process.env.VIDEOJOB_GOOGLE_SERVICES_FILE;
 const id = production ? productionId : sandboxId;
 if (process.env.APP_IDENTIFIER && process.env.APP_IDENTIFIER !== id) {
   throw new Error("APP_IDENTIFIER must match the VideoJob build variant");
@@ -41,6 +43,12 @@ module.exports = {
     package: id,
     versionCode: Number(build),
     adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#0c0f16" },
+    ...(googleServicesFile ? { googleServicesFile } : {}),
   },
-  plugins: ["expo-secure-store", "expo-video", ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: false, microphonePermission: false }]],
+  ...(projectId ? { extra: { eas: { projectId } } } : {}),
+  plugins: [
+    "expo-secure-store", "expo-video", "expo-web-browser",
+    ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: false, microphonePermission: false }],
+    ...(projectId ? [["expo-notifications", { defaultChannel: "interviews" }]] : []),
+  ],
 };

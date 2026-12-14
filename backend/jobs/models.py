@@ -75,6 +75,7 @@ class Job(Record):
     title = m.CharField(max_length=150)
     description = m.TextField()
     city = m.CharField(max_length=100)
+    office = m.CharField(max_length=100, blank=True, default="", db_default="")
     country = m.CharField(max_length=2)
     employment = m.CharField(max_length=30)
     industry = m.CharField(max_length=80, blank=True)
@@ -290,3 +291,40 @@ class OfficeGrant(Record):
 class CalendarSubscription(Record):
     profile = m.OneToOneField(Profile, m.CASCADE)
     digest = m.CharField(max_length=64, unique=True)
+
+
+class PushEndpoint(Record):
+    device = m.OneToOneField(Device, m.CASCADE)
+    token = m.CharField(max_length=160, unique=True)
+    language = m.CharField(max_length=2)
+    invalid = m.BooleanField(default=False)
+    checked = m.DateTimeField(null=True)
+
+
+class PushDelivery(Record):
+    endpoint = m.ForeignKey(PushEndpoint, m.CASCADE)
+    meeting = m.ForeignKey(Communication, m.CASCADE)
+    receipt = m.CharField(max_length=64, blank=True)
+    token_digest = m.CharField(max_length=64)
+    resolved = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("endpoint", "meeting")
+
+
+class AtsAccess(Record):
+    company = m.OneToOneField(Company, m.CASCADE)
+    issuer = m.ForeignKey(User, m.SET_NULL, null=True)
+    destination = m.CharField(max_length=100)
+    digest = m.CharField(max_length=64, unique=True)
+    reference = m.UUIDField(default=uuid4, unique=True)
+
+
+class AtsRelease(Record):
+    access = m.ForeignKey(AtsAccess, m.CASCADE)
+    application = m.ForeignKey(Application, m.SET_NULL, null=True)
+    reference = m.UUIDField(default=uuid4, unique=True)
+    consented = m.BooleanField(default=False)
+
+    class Meta:
+        unique_together = ("access", "application")

@@ -241,14 +241,14 @@ export function Studio({
             </label>
             <label>
               {t("Bildausschnitt", "Framing")}
-              <select value={framing} onChange={(e) => { frame(e.target.value); invalidatePreview(); }}>
+              <select aria-label={t("Bildausschnitt", "Framing")} value={framing} onChange={(e) => { frame(e.target.value); invalidatePreview(); }}>
                 <option value="fit">{t("Ganzes Bild", "Fit entire image")}</option>
                 <option value="fill">{t("Hochformat ausfüllen", "Fill portrait frame")}</option>
               </select>
             </label>
             <label>
               {t("Titelposition", "Title placement")}
-              <select value={placement} onChange={(e) => { place(e.target.value); invalidatePreview(); }}>
+              <select aria-label={t("Titelposition", "Title placement")} value={placement} onChange={(e) => { place(e.target.value); invalidatePreview(); }}>
                 <option value="template">{t("Wie Vorlage", "Match template")}</option>
                 <option value="top">{t("Oben", "Top")}</option>
                 <option value="bottom">{t("Unten", "Bottom")}</option>

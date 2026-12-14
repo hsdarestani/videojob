@@ -19,6 +19,8 @@ type EventRow = {
   provider?: string;
   fair?: number;
   fair_title?: string;
+  video_live?: boolean;
+  manageable?: boolean;
   company__name?: string;
 };
 type Question = { id: number; body: string; answer: string };
@@ -42,6 +44,7 @@ type Network = {
   reviews: Review[];
 };
 type Card = { card: string; profession: string; city: string };
+type Agenda = {title: string; registered: boolean; sessions: EventRow[]};
 function values(e: FormEvent<HTMLFormElement>) {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget)) as Record<
@@ -74,7 +77,8 @@ export function Community({
     [questions, read] = useState<Question[]>([]),
     [kind, choose] = useState("live");
   const [filter, filterBy] = useState("all");
-  const visible = events.filter(ev => filter === "all" ||
+  const [agenda, showAgenda] = useState<{id: number; data: Agenda}>();
+  const visible = agenda?.data.sessions ?? events.filter(ev => filter === "all" ||
     (filter === "mine" ? ev.registered : ev.kind === filter));
   const [busy, lock] = useState(false);
   const kinds: Record<string, string> = {
@@ -104,6 +108,7 @@ export function Community({
     setEvents(rows);
     if (host) setFairs(await api<EventRow[]>("programmes/?fairs=1"));
     else setNetwork(await api<Network>("network/"));
+    if (agenda) showAgenda({id: agenda.id, data: await api<Agenda>(`programmes/${agenda.id}/agenda/`)});
   }
   useEffect(() => {
     void run(load);
@@ -332,8 +337,9 @@ export function Community({
             </details>
           </>
         )}
-        <h2>{t("Messen, Kurse & Live-Fragen", "Fairs, courses & live Q&A")}</h2>
-        {events.length > 0 && <div className="row eventTabs">
+        <h2>{agenda?.data.title ?? t("Messen, Kurse & Live-Veranstaltungen", "Fairs, courses & live events")}</h2>
+        {agenda && <button onClick={() => { enter(0); read([]); showAgenda(undefined); }}>{t("Alle Veranstaltungen", "All events")}</button>}
+        {!agenda && events.length > 0 && <div className="row eventTabs">
           {Object.entries({all:t("Alle","All"), ...kinds, ...(!host ? {mine:t("Angemeldet","Registered")}:{})}).map(([key,label]) =>
             <button type="button" key={key} aria-pressed={key===filter} onClick={()=>filterBy(key)}>{label}</button>)}
         </div>}
@@ -355,6 +361,10 @@ export function Community({
             </div>
             <p>{date(ev.starts)} – {date(ev.ends)}</p>
             <p>{ev.description}</p>
+            {ev.kind === "fair" && ev.published && <button onClick={() => run(async () => {
+              enter(0); read([]);
+              showAgenda({id: ev.id, data: await api<Agenda>(`programmes/${ev.id}/agenda/`)});
+            })}>{t("Messeprogramm öffnen", "Open fair agenda")}</button>}
             {ev.provider && (
               <a
                 style={{ color: "var(--pop)" }}
@@ -367,19 +377,19 @@ export function Community({
               </a>
             )}
             {host ? (
-              ev.published ? (
+              ev.published && ev.manageable !== false ? (
                 <button onClick={() => room(ev.id, "close")}>
                   {t("Veröffentlichung beenden", "Unpublish")}
                 </button>
-              ) : (
+              ) : !ev.published ? (
                 <p>{t("Nicht veröffentlicht", "Unpublished")}</p>
-              )
+              ) : null
             ) : ev.registered ? (
               <button onClick={() => room(ev.id, "cancel")}>
                 {t("Abmelden und Fragen löschen", "Cancel and erase questions")}
               </button>
             ) : ev.fair &&
-              !events.some((f) => f.id === ev.fair && f.registered) ? (
+              !(agenda?.id === ev.fair ? agenda?.data.registered : events.some((f) => f.id === ev.fair && f.registered)) ? (
               <p>
                 {t("Zuerst zur Messe anmelden", "Register for the fair first")}
               </p>
@@ -398,11 +408,14 @@ export function Community({
                 </button>
               </form>
             )}
-            {(host || ev.registered) &&
+            {((host && ev.manageable !== false) || ev.registered) &&
               ev.published &&
               Date.parse(ev.starts) <= Date.now() &&
               Date.now() < Date.parse(ev.ends) && (
                 <>
+                  {ev.video_live && <a className="primary" href={`/live/${ev.id}`}>
+                    {host ? t("Livevideo starten", "Start live video") : t("Livevideo ansehen", "Watch live video")}
+                  </a>}
                   <button className="primary" onClick={() => room(ev.id)}>
                     {t("Fragen laden", "Load questions")}
                   </button>

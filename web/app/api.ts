@@ -1,5 +1,6 @@
 export type Profile = {
   role: string;
+  adult?: boolean;
   legal_version?: string;
   email: string;
   profession: string;
@@ -29,6 +30,7 @@ export type Company = {
   description: string;
 };
 export type Job = {
+  office?: string;
   sponsored?: boolean;
   publication_state?: string;
   id: number;

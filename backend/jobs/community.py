@@ -3,6 +3,7 @@
 from datetime import timedelta
 import os
 from urllib.parse import urlsplit
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils.timezone import now
@@ -297,6 +298,43 @@ def programme(p):
     )
 
 
+def programme_rows(q, p, *, include_management=False):
+    q = q.select_related("company", "fair").annotate(
+        occupied=Count("attendance", filter=Q(attendance__banned=False)),
+        registered=Exists(Attendance.objects.filter(candidate=p, event_id=OuterRef("pk"), banned=False)),
+    )
+    if include_management:
+        q = q.annotate(manageable=Exists(
+            Membership.objects.filter(user=p.user, company_id=OuterRef("company_id"), office_limited=False),
+        ))
+    return [
+        dict(
+            EventForm(e).data, organization=e.company.name,
+            provider=e.provider if provider_allowed(e.provider) else None,
+            fair_title=e.fair.title if e.fair_id else None, occupied=e.occupied,
+            registered=e.registered,
+            video_live=e.kind == "live" and not settings.SANDBOX and p.sandbox is None,
+            **({"manageable": e.manageable} if include_management else {}),
+        )
+        for e in q.order_by("starts", "pk")[:100]
+    ]
+
+
+@extend_schema(responses=dict)
+@api_view(["GET"])
+def agenda(r, pk):
+    p = r.user.profile
+    require(p.adult)
+    fair = one(Programme, pk=pk, kind="fair", published=True,
+               company__in=visible(p), ends__gt=now())
+    booths = Programme.objects.filter(fair=fair, published=True, company__in=visible(p), ends__gt=now())
+    registered = fair.attendance_set.filter(candidate=p, banned=False).exists()
+    return Response({
+        "title": fair.title, "registered": registered,
+        "sessions": programme_rows(booths, p, include_management=p.role == "employer"),
+    }, headers={"Cache-Control": "private, no-store"})
+
+
 @extend_schema(
     operation_id="programme_list", methods=["GET"], responses=EventForm(many=True)
 )
@@ -324,31 +362,7 @@ def events(r):
         return Response(list(Programme.objects.filter(
             company__in=visible(p), kind="fair", published=True, ends__gt=now()
         ).order_by("starts").values("id", "title", "company__name", "starts", "ends")[:100]))
-    q = (
-        programme(p)
-        .select_related("company", "fair")
-        .annotate(
-            occupied=Count("attendance", filter=Q(attendance__banned=False)),
-            registered=Exists(
-                Attendance.objects.filter(
-                    candidate=p, event_id=OuterRef("pk"), banned=False
-                )
-            ),
-        )
-    )
-    return Response(
-        [
-            dict(
-                EventForm(e).data,
-                organization=e.company.name,
-                provider=e.provider if provider_allowed(e.provider) else None,
-                fair_title=e.fair.title if e.fair_id else None,
-                occupied=e.occupied,
-                registered=e.registered,
-            )
-            for e in q.order_by("starts")[:100]
-        ]
-    )
+    return Response(programme_rows(programme(p), p))
 
 
 @extend_schema(request=dict, responses=dict)

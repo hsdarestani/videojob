@@ -15,6 +15,7 @@ from django.core.files import File
 from .asset_store import delete_files, derivative
 from .content_review import inspect_video
 from .models import Asset, Audit
+from .push import dispatch_interview_push  # noqa: F401
 
 HERE = Path(__file__).resolve().parent
 MIB = 1024**2

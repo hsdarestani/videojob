@@ -2,7 +2,9 @@
 import { Heading, Skeleton } from "./surfaces";
 import { Building2, Search, Play, RefreshCw } from "lucide-react";
 import { Production } from "./Production";
+import { AtsConnection } from "./AtsConnection";
 import { Federation } from "./Federation";
+import { ProviderLogin, redeemProviderReturn } from "./ProviderLogin";
 import { useEffect, useRef, useState, FormEvent } from "react";
 import {
   ArrowUpRight,
@@ -83,6 +85,7 @@ export default function Home() {
   const [started, ready] = useState(false);
   const [storyboard, setStoryboard] = useState("");
   const [vacancyDraft, setVacancyDraft] = useState<{company:number;text:string}>();
+  const [officeCompany, selectOfficeCompany] = useState<number>();
   const [applicationDraft, setApplicationDraft] = useState<{job:number;text:string}>();
   const loadKey = JSON.stringify([
     mode,
@@ -165,6 +168,13 @@ export default function Home() {
     }
   }
   const files = async () => setAssets(await api<Asset[]>("assets/"));
+  useEffect(() => {
+    void redeemProviderReturn().then((done) => {
+      if (done) location.reload();
+    }).catch(() => tell(localStorage.lang === "en"
+      ? "Sign-in failed. Link Apple or Google from your VideoJob account first."
+      : "Anmeldung fehlgeschlagen. Verbinde Apple oder Google zuerst in deinem VideoJob-Konto."));
+  }, []);
   useEffect(() => {
     language(localStorage.lang === "en");
     theme(localStorage.theme === "light");
@@ -593,6 +603,7 @@ export default function Home() {
                   </button>
                 </form>
                 {!register && <Federation en={en} login={refresh} />}
+                {!register && <ProviderLogin en={en} />}
                 <Mailbox
                   en={en}
                   local={() => allowLocal(true)}
@@ -1217,7 +1228,7 @@ export default function Home() {
                 onStoryboard={!sandbox && employer ? setStoryboard : undefined}
                 onVacancy={employer&&!sandbox?(id,text)=>{
                   if(!companies.some(c=>c.id===id&&c.approved))return tell(t("Unternehmen nicht verfügbar","Company unavailable"));
-                  setVacancyDraft({company:id,text});change("feed");
+                  selectOfficeCompany(id);setVacancyDraft({company:id,text});change("feed");
                 }:undefined}
                 onApplication={!employer&&!sandbox?(id,text)=>{
                   const pos=jobs.findIndex(j=>j.id===id);
@@ -1238,6 +1249,12 @@ export default function Home() {
                 refresh={refresh}
               />
               {employer && companies.map(c => <Production key={"production:" + c.id} company={c} en={en} />)}
+              {employer && !sandbox && companies.filter(c => c.owner && c.approved).map(c => (
+                <section key={"ats:" + c.id} className="card">
+                  <h3>{c.name}</h3>
+                  <AtsConnection company={c.id} en={en} />
+                </section>
+              ))}
               <Billing
                 key={me.email + me.role}
                 en={en}
@@ -1519,7 +1536,8 @@ export default function Home() {
                   <h2>{t("Neue Stelle", "New vacancy")}</h2>
                   <label>
                     {t("Firma", "Company")}
-                    <select name="company" defaultValue={vacancyDraft?.company}>
+                    <select name="company" value={officeCompany ?? companies.find((c) => c.approved)?.id ?? ""}
+                      onChange={(event) => selectOfficeCompany(Number(event.target.value))}>
                       {companies
                         .filter((c) => c.approved)
                         .map((c) => (
@@ -1527,6 +1545,15 @@ export default function Home() {
                             {c.name}
                           </option>
                         ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t("Niederlassung", "Office")}
+                    <select name="office" key={officeCompany}>
+                      <option value="">{t("Wie Arbeitsort", "Same as job city")}</option>
+                      {(companies.find((c) => c.id === officeCompany) ?? companies.find((c) => c.approved))?.locations.map(
+                        (location) => <option key={location} value={location}>{location}</option>,
+                      )}
                     </select>
                   </label>
                   <label>

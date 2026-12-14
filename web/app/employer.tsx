@@ -287,7 +287,8 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
             </small>
             <h2>{j.title}</h2>
             <p>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
-            {owners.has(j.company) && <VacancyEditor job={j} videos={videos} en={en} refresh={refresh}/>}
+            {owners.has(j.company) && <VacancyEditor job={j} videos={videos} en={en} refresh={refresh}
+              offices={companies.find(company => company.id === j.company)?.locations ?? []}/>}
             <Shifts job={j.id} en={en} employer={true}/>
             {metric && (
               <p>
@@ -425,7 +426,7 @@ export function CompanyEditor({
 }
 
 
-function VacancyEditor({job,videos,en,refresh}:{job:Job;videos:string[];en:boolean;refresh:()=>Promise<void>}) {
+function VacancyEditor({job,videos,en,refresh,offices}:{job:Job;videos:string[];en:boolean;refresh:()=>Promise<void>;offices:string[]}) {
   const t=(de:string,eng:string)=>en?eng:de;
   const [busy,wait]=useState(false),[message,setMessage]=useState("");
   async function change(data:object) {
@@ -437,9 +438,23 @@ function VacancyEditor({job,videos,en,refresh}:{job:Job;videos:string[];en:boole
   }
   return <details>
     <summary>{t("Stelle verwalten","Manage vacancy")}</summary>
-    <form onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void change({title:d.get("title"),description:d.get("description"),videos:["clip1","clip2","clip3"].map(key=>String(d.get(key)||"")).filter(Boolean)});}}>
+    <form onSubmit={e=>{
+      e.preventDefault();
+      const d=new FormData(e.currentTarget);
+      const office = String(d.get("office") ?? "");
+      void change({title:d.get("title"),description:d.get("description"),
+        ...(office !== (job.office ?? "") ? {office} : {}),
+        videos:["clip1","clip2","clip3"].map(key=>String(d.get(key)||"")).filter(Boolean)});
+    }}>
       <label>{t("Stellentitel","Vacancy title")}<input name="title" defaultValue={job.title} required maxLength={140}/></label>
       <label>{t("Stellenbeschreibung","Vacancy description")}<textarea name="description" defaultValue={job.description} required maxLength={10000}/></label>
+      <label>{t("Niederlassung", "Office")}
+        <select name="office" defaultValue={job.office ?? ""} key={job.office}>
+          <option value="">{t("Wie Arbeitsort", "Same as job city")}</option>
+          {!!job.office && !offices.includes(job.office) && <option value={job.office}>{job.office}</option>}
+          {offices.map(office => <option key={office} value={office}>{office}</option>)}
+        </select>
+      </label>
       {[0,1,2].map(i=><label key={i}>{i===0?t("Hauptvideo","Primary video"):t("Weiteres Video","Additional video")+" "+i}
         <select name={"clip"+(i+1)} defaultValue={job.videos[i]||""} key={job.videos.join(",")+":"+i}>
           <option value="">{t("Ohne Video","No video")}</option>

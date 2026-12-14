@@ -25,13 +25,24 @@ services:
       VJ_AI_POLICY: ${VJ_AI_POLICY:-}
       VJ_AI_OPENAI_KEY: ${VJ_AI_OPENAI_KEY:-}
       VJ_AI_ANTHROPIC_KEY: ${VJ_AI_ANTHROPIC_KEY:-}
+      VJ_LOGIN_GOOGLE_ID: ${VJ_LOGIN_GOOGLE_ID:-}
+      VJ_LOGIN_GOOGLE_SECRET: ${VJ_LOGIN_GOOGLE_SECRET:-}
+      VJ_LOGIN_APPLE_ID: ${VJ_LOGIN_APPLE_ID:-}
+      VJ_LOGIN_APPLE_TEAM: ${VJ_LOGIN_APPLE_TEAM:-}
+      VJ_LOGIN_APPLE_KEY_ID: ${VJ_LOGIN_APPLE_KEY_ID:-}
+      VJ_LOGIN_APPLE_PRIVATE_KEY_B64: ${VJ_LOGIN_APPLE_PRIVATE_KEY_B64:-}
+      VJ_EXPO_PUSH_ACCESS: ${VJ_EXPO_PUSH_ACCESS:-}
+      VJ_LIVE_ICE_URLS: ${VJ_LIVE_ICE_URLS:-}
+      VJ_LIVE_TURN_SECRET: ${VJ_LIVE_TURN_SECRET:-}
     depends_on:
       scanner: {condition: service_healthy}
   worker:
     networks: [private, inspection]
+    command: ["sh", "-ec", "set --; if [ -n \"$$VJ_EXPO_PUSH_ACCESS\" ]; then set -- --beat --schedule=/tmp/videojob-celerybeat; fi; exec celery -A config worker --concurrency=1 --pool=solo --without-mingle --without-gossip \"$$@\""]
     environment:
       VJ_PRIVATE_SCANNER: '1'
       VJ_MODERATION_OCR: '1'
+      VJ_EXPO_PUSH_ACCESS: ${VJ_EXPO_PUSH_ACCESS:-}
       VJ_SANDBOX: '0'
     depends_on:
       scanner: {condition: service_healthy}
