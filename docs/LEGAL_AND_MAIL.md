@@ -10,6 +10,24 @@ References for review: [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng)
 
 ## Email setup
 
+### Selected sender · Resend
+
+Create a Resend Free account and add the sending domain `mail.videojob.smarbiz.sbs`. Publish the domain verification records Resend supplies in the existing `smarbiz.sbs` DNS zone. Create a Sending access API key restricted to that subdomain. The Free plan allows 100 messages per day and 3,000 per month. [Resend pricing](https://resend.com/pricing?product=transactional) · [SMTP configuration](https://resend.com/changelog/smtp-service)
+
+| Protected setting | Value |
+|---|---|
+| `VJ_EMAIL_HOST` | `smtp.resend.com` |
+| `VJ_EMAIL_PORT` | `465` |
+| `VJ_EMAIL_SECURITY` | `ssl` |
+| `VJ_EMAIL_USER` | `resend` |
+| `VJ_EMAIL_PASSWORD` | Domain-scoped Resend Sending access API key |
+| `VJ_EMAIL_FROM` | `noreply@mail.videojob.smarbiz.sbs` |
+| `VJ_EMAIL_TEST_TO` | Authorized mailbox for the isolated transport probe |
+
+Configure the key and probe recipient in the protected [BeOnMeet deployment environment](https://github.com/hsdarestani/beonmeet/settings/environments). The [SMTP probe](https://github.com/hsdarestani/beonmeet/actions/runs/49247652959) uses the network configuration of the public worker and an ephemeral container. It sends a single message when both inputs are configured. After receipt and sender alignment are verified, configure the existing VideoJob deployment and test the verification and reset routes before opening signup. Keep `VJ_BOOST_PRICE` unset for the ads-free mobile launch.
+
+### Prior sender discovery
+
 - The VideoJob installation had no configured SMTP sender. Publisher's Reimflow workflow uses separately scoped `REIMFLOW_SMTP_*` entries. No VideoJob-specific permission or credential for that account was found.
 - Public DNS for `smarbiz.sbs` lists Cloudflare nameservers and returned no MX or SPF answer and no DMARC record at `_dmarc.smarbiz.sbs`. The STRATO selector checked was absent. The approved provider's actual DKIM selector and an authenticated delivery are required to verify DKIM and DMARC alignment. [Cloudflare dashboard](https://dash.cloudflare.com/)
 - The published company domain `aplus-solution.de` has STRATO inbound MX, SPF delegated to STRATO and DMARC `p=reject`. An included VideoJob-only mailbox on the existing company mail plan is the first fallback if Smarbiz has no included sender. Mailbox entitlement and actual DKIM alignment are still unverified. [STRATO customer login](https://www.strato.de/apps/CustomerService)

@@ -4,7 +4,8 @@
   "description": "",
   "scripts": {
     "start": "expo start",
-    "test": "tsc --noEmit && node --test *.test.mjs"
+    "test": "tsc --noEmit && node --test *.test.mjs",
+    "postinstall": "node scripts/patch-expo-ios-records.mjs"
   },
   "keywords": [],
   "dependencies": {

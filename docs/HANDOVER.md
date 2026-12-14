@@ -2,9 +2,9 @@
 
 ## Current checkpoint · 14 December 2026
 
-- Production and `main` reached `b2812f075148d8b5a10aa08265e311a12b9a0753`. Its previous revision was `e633befbcd5b79e0e9cb3eb175c95f14d8024baa`. [Production evidence](https://github.com/hsdarestani/beonmeet/actions/runs/49243665964).
-- Continue from [PR #2](https://github.com/hsdarestani/videojob/pull/2) for the web and API closure batch. The first implementation commit was `bfee20ac4771defd17bc0bf90080f065b6447ca2`. Read the pull request head and CI before deployment. Use the existing protected BeOnMeet deployment workflow and pinned controller. Keep the installation restricted while SMTP and the public cutover are pending.
-- [Publisher release 81](https://publisher.smarbiz.sbs/releases/81/) holds the already uploaded Build 5 binaries. [Apple and Google readback](https://github.com/hsdarestani/publisher/actions/runs/49227069387) confirmed both drafts. [Apple App Review credentials](https://github.com/hsdarestani/publisher/actions/runs/49245222348) were attached through Publisher. [iPhone captures](https://github.com/hsdarestani/publisher/actions/runs/49243706768) use a simulator-only build of the same source. Reuse the signed builds for these web and API changes.
+- Production is at `93e7ae6b44edc59b39596244f23b26f599bd858c`, with previous `b2812f075148d8b5a10aa08265e311a12b9a0753`. [Production evidence](https://github.com/hsdarestani/beonmeet/actions/runs/49246130165).
+- Release 81 still holds both uploaded Build 5 binaries. [Apple reviewer access](https://github.com/hsdarestani/publisher/actions/runs/49245222348), [review contact](https://github.com/hsdarestani/publisher/actions/runs/49246422149) and the [Business category](https://github.com/hsdarestani/publisher/actions/runs/49185084267) were verified. Keep Android Build 5 for the Swift-only fix.
+- [iOS capture 49243706768](https://github.com/hsdarestani/publisher/actions/runs/49243706768) found a concurrent field-key mutation in the signed-source Expo stack during video loading. Verify that playback and navigation survive the patched simulator run before releasing the replacement iOS build. Continue through the existing Publisher app 6 and the App Store 1.0 draft.
 - Remaining store and enrollment steps are listed at the top of [Final delivery status](FINAL_DELIVERY_STATUS.md). The source of scope remains the original v0.1 and the 128-row [requirements matrix](TRACEABILITY.md). Run `python ops/verify_scope.py` to validate it.
 
 ## Stage 06 · 13 December 2026

@@ -32,7 +32,11 @@ module.exports = {
   version,
   orientation: "portrait",
   icon: "./assets/icon.png",
-  ios: { bundleIdentifier: id, buildNumber: build },
+  ios: {
+    bundleIdentifier: id,
+    buildNumber: build,
+    ...(production ? { infoPlist: { ITSAppUsesNonExemptEncryption: false } } : {}),
+  },
   android: {
     package: id,
     versionCode: Number(build),
