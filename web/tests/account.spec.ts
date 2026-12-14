@@ -71,6 +71,8 @@ test("private CV approval, profile use, privacy and revocation persist across re
   await expect(page.getByRole("heading", { name:"Delete your account" })).toBeVisible();
 
   await page.goto("/account-deletion");
+  await expect(page.getByRole("heading", { name: "Delete your account" })).toBeVisible();
+  await page.getByRole("link", { name: "Deutsch", exact: true }).click();
   await page.getByRole("link", { name: /Zur Kontolöschung/ }).click();
   await page.getByLabel("Aktuelles Passwort").fill("Fixture-Not-Real-127!");
   await page.getByLabel("Ich bestätige die Kontolöschung.").check();
