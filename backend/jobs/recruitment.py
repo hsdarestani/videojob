@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema
 """Recruiter discovery and independent interest. Anonymous cards never include free text."""
 
 from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils.timezone import now
 from django.utils.crypto import salted_hmac, constant_time_compare
 from rest_framework import serializers as s
@@ -22,6 +23,7 @@ from .models import (
 )
 from .views import role, require, one, valid, audit, record
 from .discovery import available
+from .occupations import pattern, related
 
 
 def audience(company):
@@ -44,7 +46,23 @@ def recommendation(candidate, job):
     if candidate.visibility != "visible":
         return []
     from .ats_bridge import tokens
-    return sorted(set(tokens(candidate.profession)) & set(tokens(job.title + " " + job.description)))[:5]
+    matches = sorted(set(tokens(candidate.profession)) & set(tokens(job.title + " " + job.description)))
+    equivalent = related(candidate.profession)
+    if equivalent and set(equivalent).intersection(related(job.title)):
+        matches.insert(0, candidate.profession)
+    return list(dict.fromkeys(matches))[:5]
+
+
+def discovery_order(eligible, job):
+    from .ats_bridge import tokens
+
+    terms = tuple(dict.fromkeys([*related(job.title), *tokens(job.title)]))[:20]
+    if not terms:
+        return eligible.order_by("pk")
+    role_fit = Q(visibility="visible", profession__iregex=pattern(terms))
+    return eligible.annotate(
+        occupational_fit=Case(When(role_fit, then=Value(1)), default=Value(0), output_field=IntegerField()),
+    ).order_by("-occupational_fit", "pk")
 
 
 def alias(p, c):
@@ -65,7 +83,7 @@ def candidates(r, pk):
     offset = s.IntegerField(min_value=0, max_value=1000000).run_validation(
         r.query_params.get("offset", 0)
     )
-    rows = list(eligible.order_by("pk")[offset : offset + 50])
+    rows = list(discovery_order(eligible, job)[offset : offset + 50])
     if r.method == "GET":
         from .federation import enabled
         from .models import IdentityCheck

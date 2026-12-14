@@ -70,7 +70,7 @@ test("video studio requires a new preview after template or caption changes", as
   const studio = page.locator("details").filter({ has: page.getByText("Videostudio", { exact: true }) });
   await studio.locator('input[type="file"]').setInputFiles(clip);
   const preview = studio.getByRole("button", { name: "Vorschau prüfen" });
-  const rights = studio.getByRole("checkbox");
+  const rights = studio.getByRole("checkbox", { name: /Ich habe die Nutzungsrechte/ });
   const save = studio.getByRole("button", { name: "Als Kopie speichern" });
   await expect(preview).toBeEnabled();
   await preview.click();

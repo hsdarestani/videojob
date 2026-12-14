@@ -5,6 +5,7 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory, TemporaryFile
+from zipfile import ZIP_STORED, ZipFile
 
 from celery import shared_task
 from os import environ
@@ -13,7 +14,9 @@ from django.conf import settings
 from django.core.files import File
 
 from .asset_store import delete_files, derivative
-from .models import Asset
+from .content_review import inspect_video
+from .models import Asset, Audit
+from .push import dispatch_interview_push  # noqa: F401
 
 HERE = Path(__file__).resolve().parent
 MIB = 1024**2
@@ -71,17 +74,34 @@ def overlay(recipe, path, width):
     if not recipe:
         return ""
     style = recipe["template"]
-    y = "h*0.12" if style == "sun" else "h*0.76"
+    placement = recipe.get("placement", "template")
+    top = placement == "top" or (placement == "template" and style == "sun")
+    position = 0.12 if top else 0.76
     color = {"sun": "0xf9cb47", "night": "0x0d2151", "plain": "black"}[style]
     ink = "black" if style == "sun" else "white"
-    prefix = f",drawbox=x=0:y=ih*{0.12 if style == 'sun' else 0.76}:w=iw:h=ih*0.09:color={color}@0.9:t=fill"
+    prefix = f",drawbox=x=0:y=ih*{position}:w=iw:h=ih*0.09:color={color}@0.9:t=fill"
     if not recipe["caption"]:
         return "" if style == "plain" else prefix
     # Caption stays outside the filter expression and cannot expand FFmpeg directives.
     (path.parent / "caption.txt").write_text(recipe["caption"], encoding="utf-8")
     return prefix + (",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
                      f"textfile={path.parent}/caption.txt:expansion=none:fontsize={width // 24}:"
-                     f"fontcolor={ink}:x=(w-tw)/2:y={y}+(h*0.09-th)/2")
+                     f"fontcolor={ink}:x=(w-tw)/2:y=h*{position}+(h*0.09-th)/2")
+
+
+def portrait(recipe, path, width, *, motion=False):
+    height = width * 16 // 9
+    fill = recipe and recipe.get("framing") == "fill"
+    aspect = "increase" if fill else "decrease"
+    shape = f"crop={width}:{height}" if fill else f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+    filters = [
+        f"scale={width}:{height}:force_original_aspect_ratio={aspect}:force_divisible_by=2",
+        shape,
+        "setsar=1",
+    ]
+    if motion:
+        filters.insert(0, "fps=24")
+    return ",".join(filters) + overlay(recipe, path, width)
 
 
 def transcode(path, out, limit, recipe=None):
@@ -184,7 +204,7 @@ def transcode(path, out, limit, recipe=None):
     run(
         *command,
         "-vf",
-        "scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, 360),
+        portrait(recipe, path, 360),
         "-threads",
         "1",
         "-frames:v",
@@ -201,10 +221,9 @@ def transcode(path, out, limit, recipe=None):
             *command,
             "-t",
             str(limit),
-            "-map",
-            "0:a:0?",
+            *(["-an"] if recipe and recipe.get("muted") else ["-map", "0:a:0?"]),
             "-vf",
-            f"fps=24,scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, width),
+            portrait(recipe, path, width, motion=True),
             "-pix_fmt",
             "yuv420p",
             "-c:v",
@@ -253,9 +272,65 @@ def transcode(path, out, limit, recipe=None):
     return seconds
 
 
+def decode_image(path, target, size):
+    with path.open("rb") as src:
+        header = src.read(8)
+    codec = "png" if header == b"\x89PNG\r\n\x1a\n" else "mjpeg" if header.startswith(b"\xff\xd8\xff") else None
+    if not codec:
+        raise ValueError("Expected JPEG or PNG")
+    opts = ["-max_alloc", str(48 * MIB), "-protocol_whitelist", "file",
+            "-threads", "1", "-f", "png_pipe" if codec == "png" else "jpeg_pipe",
+            "-codec_whitelist", codec, "-i", str(path)]
+    info = json.loads(run("ffprobe", "-v", "error", "-show_entries",
+                          "stream=width,height", "-of", "json", *opts, timeout=8))
+    stream, = info["streams"]
+    if not 0 < stream["width"] * stream["height"] <= 8_000_000:
+        raise ValueError("Image too large")
+    run("ffmpeg", "-v", "error", "-xerror", "-nostdin", "-filter_threads", "1", *opts,
+        "-map_metadata", "-1", "-frames:v", "1", "-threads", "1", "-vf",
+        f"scale={size}:{size}:force_original_aspect_ratio=decrease", "-update", "1", str(target), timeout=12)
+    if not target.stat().st_size:
+        raise ValueError("Missing image")
+
+
+def build_slideshow(source, tmp, recipe):
+    scenes = recipe["captions"]
+    duration = recipe["seconds"]
+    if not 2 <= len(scenes) <= 6 or not 2 <= duration <= 6:
+        raise ValueError("Invalid story")
+    filenames = []
+    with ZipFile(source) as archive:
+        members = archive.infolist()
+        if len(members) != len(scenes):
+            raise ValueError("Unexpected archive entries")
+        for index, (member, caption) in enumerate(zip(members, scenes)):
+            if member.filename != f"{index}.image" or member.compress_type != ZIP_STORED or not 0 < member.file_size <= 4 * MIB:
+                raise ValueError("Invalid image archive")
+            path = tmp / member.filename
+            with archive.open(member) as original:
+                path.write_bytes(original.read(4 * MIB + 1))
+            scan(path)
+            image = tmp / f"{index}.jpg"
+            decode_image(path, image, 1280)
+            filename = f"scene_{index}.mp4"
+            run("ffmpeg", "-v", "error", "-xerror", "-nostdin", "-filter_threads", "1", "-loop", "1",
+                "-framerate", "24", "-threads", "1", "-i", str(image), "-t", str(duration),
+                "-map_metadata", "-1", "-vf", portrait({**recipe, "caption": caption}, path, 720, motion=True),
+                "-c:v", "libx264", "-threads", "1", "-preset", "veryfast", "-crf", "24", "-maxrate", "700k",
+                "-bufsize", "1400k", "-pix_fmt", "yuv420p", "-an", str(tmp / filename), timeout=45)
+            filenames.append(filename)
+    playlist = tmp / "scenes.txt"
+    playlist.write_text("".join(f"file {filename}\n" for filename in filenames), encoding="ascii")
+    movie = tmp / "story.mp4"
+    run("ffmpeg", "-v", "error", "-xerror", "-nostdin", "-protocol_whitelist", "file", "-f", "concat",
+        "-safe", "1", "-i", str(playlist), "-map_metadata", "-1", "-c", "copy", str(movie), timeout=15)
+    return movie
+
+
 def prepare(asset, tmp):
     document = asset.kind in ("cv", "certificate")
     still = asset.recipe and asset.recipe["source"] == "still"
+    slideshow = asset.recipe and asset.recipe["source"] == "slideshow"
     image = asset.kind in ("photo", "logo") or still
     if not document and not image and asset.kind not in ("intro", "job"):
         raise ValueError("Unsupported upload kind")
@@ -264,30 +339,18 @@ def prepare(asset, tmp):
     out.mkdir()
     with asset.file.open("rb") as src, path.open("xb") as dest:
         while chunk := src.read(256 * 1024):
-            if dest.tell() + len(chunk) > (4 if image else 10 if document else 100) * MIB:
+            if dest.tell() + len(chunk) > (4 if image else 10 if document else 25 if slideshow else 100) * MIB:
                 raise ValueError("Source too large")
             dest.write(chunk)
-    scan(path)
-    if image:
-        with path.open("rb") as src:
-            header = src.read(8)
-        codec = "png" if header == b"\x89PNG\r\n\x1a\n" else "mjpeg" if header.startswith(b"\xff\xd8\xff") else None
-        if not codec:
-            raise ValueError("Expected JPEG or PNG")
-        opts = ["-max_alloc", str(48 * MIB), "-protocol_whitelist", "file",
-                "-threads", "1", "-f", codec + "_pipe" if codec == "png" else "jpeg_pipe",
-                "-codec_whitelist", codec, "-i", str(path)]
-        info = json.loads(run("ffprobe", "-v", "error", "-show_entries",
-                              "stream=width,height", "-of", "json", *opts, timeout=8))
-        stream, = info["streams"]
-        if not 0 < stream["width"] * stream["height"] <= 8_000_000:
-            raise ValueError("Image too large")
+    if not slideshow:
+        scan(path)
+    if slideshow:
+        if asset.kind != "job":
+            raise ValueError("Invalid video kind for a story")
+        asset.duration = transcode(build_slideshow(path, tmp, asset.recipe), out, 37)
+    elif image:
         target = out / "image.jpg"
-        run("ffmpeg", "-v", "error", "-xerror", "-nostdin", "-filter_threads", "1", *opts,
-            "-map_metadata", "-1", "-frames:v", "1", "-threads", "1", "-vf",
-            "scale=512:512:force_original_aspect_ratio=decrease", "-update", "1", str(target), timeout=12)
-        if not target.stat().st_size:
-            raise ValueError("Missing image")
+        decode_image(path, target, 512)
         if still:
             movie = tmp / "still.mp4"
             run("ffmpeg", "-v", "error", "-nostdin", "-loop", "1", "-framerate", "24",
@@ -325,6 +388,7 @@ def process(pk):
     try:
         with TemporaryDirectory() as tmp:
             out = prepare(a, Path(tmp))
+            reason = inspect_video(a, out, run, use_ocr=environ.get("VJ_MODERATION_OCR") == "1")
             for path in out.iterdir():
                 key = derivative(a.pk, path.name)
                 with path.open("rb") as src:
@@ -332,10 +396,16 @@ def process(pk):
                     if stored != key:
                         storage.delete(stored)
                         raise ValueError("Storage collision")
-            if Asset.objects.filter(pk=a.pk, state="processing").update(
-                state="ready", duration=a.duration
-            ):
-                return
+            from django.db import transaction
+
+            with transaction.atomic():
+                if Asset.objects.filter(pk=a.pk, state="processing").update(
+                    state="held" if reason else "ready",
+                    duration=a.duration, moderation_note=reason,
+                ):
+                    if reason:
+                        Audit.objects.create(action="asset.review.automated_hold", reference=str(a.pk), reason=reason)
+                    return
     except Exception:
         Asset.objects.filter(pk=a.pk, state="processing").update(
             state="quarantine", approved=False

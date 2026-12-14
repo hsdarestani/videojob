@@ -39,9 +39,15 @@ class Toggle(s.Serializer):
     reason = s.CharField(required=False)
 
 
-class EditRecipe(s.Serializer):
-    source = s.ChoiceField(choices=["clip", "still"])
+class VideoStyle(s.Serializer):
     template = s.ChoiceField(choices=["plain", "night", "sun"])
+    framing = s.ChoiceField(choices=["fit", "fill"], required=False)
+    placement = s.ChoiceField(choices=["template", "top", "bottom"], required=False)
+
+
+class EditRecipe(VideoStyle):
+    source = s.ChoiceField(choices=["clip", "still"])
+    muted = s.BooleanField(required=False)
     caption = s.RegexField(r"^[^\x00-\x1f\x7f]+$", allow_blank=True, max_length=23)
     start = s.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=179)
     end = s.DecimalField(max_digits=5, decimal_places=2, min_value=1, max_value=180)
@@ -62,6 +68,26 @@ class Upload(s.Serializer):
     recipe = s.JSONField(required=False)
     kind = s.ChoiceField(choices=["job", "intro", "cv", "certificate", "logo", "photo"])
     file = s.FileField()
+
+
+class StoryRecipe(VideoStyle):
+    captions = s.ListField(
+        child=s.RegexField(r"^[^\x00-\x1f\x7f]+$", allow_blank=True, max_length=23),
+        min_length=2, max_length=6,
+    )
+    seconds = s.IntegerField(min_value=2, max_value=6)
+    licensed = s.BooleanField()
+    reviewed = s.BooleanField()
+
+    def validate(self, data):
+        if not (data["licensed"] and data["reviewed"]) or not any(data["captions"]):
+            raise s.ValidationError("Review and license all scenes and add a title")
+        return data
+
+
+class StoryUpload(s.Serializer):
+    recipe = s.JSONField()
+    images = s.ListField(child=s.FileField(), min_length=2, max_length=6)
 
 
 class CandidateAlias(s.Serializer):

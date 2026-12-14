@@ -18,6 +18,9 @@ export function Studio({
     [duration, limit] = useState(0);
   const [caption, write] = useState(""),
     [template, style] = useState("night");
+  const [framing, frame] = useState("fit");
+  const [placement, place] = useState("template");
+  const [muted, mute] = useState(false);
   const [reviewed, review] = useState(false),
     [licensed, license] = useState(false);
   const [busy, wait] = useState(false),
@@ -37,6 +40,8 @@ export function Studio({
     review(true);
   }
   const still = file?.type.startsWith("image/");
+  const titleAtTop = placement === "top" || (placement === "template" && template === "sun");
+  const objectFit = framing === "fill" ? "cover" : "contain";
   const valid =
     !!file &&
     duration > 0 &&
@@ -65,6 +70,9 @@ export function Studio({
           end,
           source: still ? "still" : "clip",
           template,
+          framing,
+          placement,
+          muted,
           caption,
           licensed,
           reviewed,
@@ -107,7 +115,7 @@ export function Studio({
           )}
           <input
             type="file"
-            accept="image/jpeg,image/png,video/mp4,video/webm"
+            accept="image/jpeg,image/png,video/mp4,video/webm,video/quicktime,.mov"
             onChange={(e) => {
               const f = e.target.files?.[0];
               source("");
@@ -145,16 +153,17 @@ export function Studio({
                   style={{
                     width: "100%",
                     height: "100%",
-                    objectFit: "contain",
+                    objectFit,
                   }}
                   onLoad={() => limit(15)}
                 />
               ) : (
                 <video
                   key={url}
-                  style={{ objectFit: "contain", zIndex: 0 }}
+                  style={{ width: "100%", height: "100%", objectFit, zIndex: 0 }}
                   ref={video}
                   playsInline
+                  muted={muted}
                   src={url}
                   onLoadedMetadata={(e) => {
                     const d = Math.floor(e.currentTarget.duration * 100) / 100;
@@ -180,7 +189,8 @@ export function Studio({
                 <div
                   style={{
                     position: "absolute",
-                    top: template === "sun" ? "12%" : "76%",
+                    zIndex: 1,
+                    top: titleAtTop ? "12%" : "76%",
                     width: "100%",
                     height: "9%",
                     background:
@@ -192,6 +202,8 @@ export function Studio({
                     color: template === "sun" ? "black" : "white",
                     textAlign: "center",
                     font: "bold 4.1cqw/16cqw sans-serif",
+                    overflow: "hidden",
+                    whiteSpace: "nowrap",
                   }}
                 >
                   {caption}
@@ -228,6 +240,27 @@ export function Studio({
                 }}
               />
             </label>
+            <label>
+              {t("Bildausschnitt", "Framing")}
+              <select aria-label={t("Bildausschnitt", "Framing")} value={framing} onChange={(e) => { frame(e.target.value); invalidatePreview(); }}>
+                <option value="fit">{t("Ganzes Bild", "Fit entire image")}</option>
+                <option value="fill">{t("Hochformat ausfüllen", "Fill portrait frame")}</option>
+              </select>
+            </label>
+            <label>
+              {t("Titelposition", "Title placement")}
+              <select aria-label={t("Titelposition", "Title placement")} value={placement} onChange={(e) => { place(e.target.value); invalidatePreview(); }}>
+                <option value="template">{t("Wie Vorlage", "Match template")}</option>
+                <option value="top">{t("Oben", "Top")}</option>
+                <option value="bottom">{t("Unten", "Bottom")}</option>
+              </select>
+            </label>
+            {!still && (
+              <label>
+                <input type="checkbox" checked={muted} onChange={(e) => { mute(e.target.checked); invalidatePreview(); }} />
+                {t("Ton entfernen", "Remove audio")}
+              </label>
+            )}
             <label>
               {t("Vorlage", "Template")}
               <select

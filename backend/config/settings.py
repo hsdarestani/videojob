@@ -141,6 +141,14 @@ CELERY_BROKER_URL = REDIS or "memory://"
 CELERY_TASK_ALWAYS_EAGER = not REDIS and DEV
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+if env.get("VJ_EXPO_PUSH_ACCESS"):
+    CELERY_BEAT_SCHEDULE = {
+        "interview-push": {
+            "task": "jobs.push.dispatch_interview_push",
+            "schedule": 60,
+            "options": {"expires": 55},
+        },
+    }
 CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 if REDIS:
     CHANNEL_LAYERS = {

@@ -1,4 +1,9 @@
 import { ClipEditor } from "./ClipEditor";
+import { ProviderLogin } from "./ProviderLogin";
+import { PushReminders } from "./PushReminders";
+import { AtsConsent } from "./AtsConnection";
+import { Vacancies } from "./Vacancies";
+import { StoryStudio } from "./StoryStudio";
 import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
 import {InterviewTime} from "./InterviewTime";
@@ -229,6 +234,7 @@ type Screen =
   | "resumes"
   | "privacy"
   | "calendar"
+  | "vacancies"
   | "candidates"
   | "details"
   | "feed"
@@ -306,6 +312,7 @@ function Workspace() {
     [invites, setInvites] = useState<Invitation[]>([]),
     [schedule, setSchedule] = useState<Awaited<ReturnType<typeof calendar>>>(),
     [cards, setCards] = useState<Card[]>([]),
+    [deckJob, setDeckJob] = useState<Job>(),
     [offset, setOffset] = useState(0),
     [updates, setUpdates] = useState<Updates>(),
     [index, move] = useState(0),
@@ -320,6 +327,7 @@ function Workspace() {
     [menu, setMenu] = useState(false),
     [more, canLoad] = useState(false),
     [assets, files] = useState<Asset[]>([]),
+    [storyboard, setStoryboard] = useState(""),
     [documents, choose] = useState<string[]>([]),
     [answers, answer] = useState<string[]>([]),
     [message, write] = useState(""),
@@ -352,6 +360,8 @@ function Workspace() {
     auth("");
     setInvites([]);
     setCards([]);
+    setDeckJob(undefined);
+    setStoryboard("");
     setOffset(0);
     setSchedule(undefined);
     setResumes([]);
@@ -756,10 +766,11 @@ function Workspace() {
     seenMessage.current=latest.id
     void api("applications/"+thread.id+"/messages/",{read:latest.id}).catch(()=>{seenMessage.current=0})
   },[chatting,messages,thread])
-  async function deck(start: number) {
+  async function deck(start: number, vacancy = job) {
     const rows = await api<Card[]>(
-      "jobs/" + job.id + "/candidates/?offset=" + start,
+      "jobs/" + vacancy.id + "/candidates/?offset=" + start,
     );
+    setDeckJob(vacancy);
     setCards(rows);
     setOffset(start);
     go("candidates");
@@ -916,6 +927,7 @@ function Workspace() {
           <>
             {txt(t("Rechtliche Informationen", "Legal information"), true)}
             {legalLinks()}
+            {profile.adult && !sandbox && <ProviderLogin api={api} en={en} signedIn onLogin={start} run={run} />}
             {legalPolicy && legalPolicy.version !== profile.legal_version &&
               primary(t("Version bestätigen", "Confirm version") + " " + legalPolicy.version, () => confirm(
                 t("Version bestätigen", "Confirm version") + " " + legalPolicy.version,
@@ -984,6 +996,7 @@ function Workspace() {
         return <AlertsScreen status={status} key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
       case "assistant":
         return <Assistant key={token} api={api} profile={profile} jobs={items} en={en} color={color}
+          onStoryboard={candidate ? undefined : (text) => {setStoryboard(text);run(ownDocuments);}}
           onResume={()=>run(()=>resumeView())}
           onApplication={async(id,text)=>{
             if (!candidate||!profile.adult||!profile.profession.trim()||!profile.city.trim()) throw Error();
@@ -995,10 +1008,14 @@ function Workspace() {
             set(old=>old.map(j=>j.id===id?rows[0]:j));move(pos);
             choose([]);answer(rows[0].questions.map(()=>""));write(text.slice(0,1500));go("apply");
           }}/>; 
+      case "vacancies":
+        return <Vacancies key={token} api={api} en={en} run={run}
+          videos={() => run(ownDocuments)} candidates={(vacancy) => run(() => deck(0, vacancy))} />;
       case "candidates":
+        if (!deckJob) return null;
         return (
           <>
-            {txt(job.title, true)}
+            {txt(deckJob.title, true)}
             {!cards.length &&
               txt(t("Keine weiteren Profile", "No further profiles"))}
             {cards.map((c, i) => (
@@ -1021,13 +1038,13 @@ function Workspace() {
                   : button(t("Einladen", "Invite"), () =>
                       confirm(
                         t("Einladen", "Invite"),
-                        job.title + " · #" + (offset + i + 1),
+                        deckJob.title + " · #" + (offset + i + 1),
                         async () => {
                           await api(
-                            "jobs/" + job.id + "/candidates/?offset=" + offset,
+                            "jobs/" + deckJob.id + "/candidates/?offset=" + offset,
                             { alias: c.alias },
                           );
-                          await deck(offset);
+                          await deck(offset, deckJob);
                         },
                       ),
                     )}
@@ -1035,10 +1052,10 @@ function Workspace() {
             ))}
             {offset > 0 &&
               button(t("Vorherige", "Previous"), () =>
-                run(() => deck(offset - 50)),
+                run(() => deck(offset - 50, deckJob)),
               )}
             {cards.length === 50 &&
-              button(t("Weitere", "More"), () => run(() => deck(offset + 50)))}
+              button(t("Weitere", "More"), () => run(() => deck(offset + 50, deckJob)))}
           </>
         );
       case "calendar":
@@ -1050,6 +1067,8 @@ function Workspace() {
                 t("Interviews als Kalenderdatei teilen", "Share interviews as a calendar file"),
                 () => run(() => shareCalendarCopy(root, token)),
               )}
+              {profile.adult && !sandbox && <CalendarSubscription api={api} en={en} run={run} />}
+              {profile.adult && !sandbox && <PushReminders api={api} en={en} run={run} />}
               {button(
                 (schedule.enabled ? "✓ " : "") +
                   t("Erinnerungen für 24 Stunden", "24-hour reminders"),
@@ -1218,6 +1237,8 @@ function Workspace() {
           {clip && profile.adult && !sandbox && <ClipEditor key={clip.item.uri} uri={clip.item.uri}
             intro={clip.kind==="intro"} en={en} busy={busy} cancel={()=>editClip(undefined)}
             save={recipe=>run(()=>sendDocument(clip.kind,clip.item,recipe))}/>}
+          {!clip && !candidate && !sandbox && profile.adult && <StoryStudio api={api} en={en}
+            storyboard={storyboard} run={run} refresh={ownDocuments} />}
           {!clip && !sandbox && profile.adult && row(...(candidate ? [
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
@@ -1227,7 +1248,10 @@ function Workspace() {
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + (a.created?stamp(a.created):String(ownAssets.indexOf(a)+1)), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
-            {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+a.moderation_note)}
+            {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+
+              (a.moderation_note === "recruitment_payment_request"
+                ? t("Mögliche Zahlungsaufforderung erkannt. Du kannst eine Prüfung beantragen.", "Possible payment solicitation detected. You can request a review.")
+                : a.moderation_note))}
             {a.state==="held"&&a.appeal&&txt(t("Einspruch eingereicht","Appeal submitted"))}
             {a.state==="held"&&!a.appeal&&!sandbox&&profile.adult&&<>
               {field(t("Begründung des Einspruchs","Appeal reason"),appealDraft[a.id]||"",value=>setAppealDraft(old=>({...old,[a.id]:value})),1000)}
@@ -1329,6 +1353,12 @@ function Workspace() {
                 .join(" · "),
             )}
             {txt(job.description)}
+            {!!job.match_reasons?.length && txt(
+              t("Warum diese Stelle?", "Why this vacancy?") + " · " + job.match_reasons.map((reason) => ({
+                occupation:t("Wunschberuf","Preferred role"), location:t("Gewünschter Arbeitsort","Preferred location"),
+                pay:t("Gehaltswunsch","Pay preference"), schedule:t("Arbeitsmodell","Work preference"),
+              } as Record<string,string>)[reason]).filter(Boolean).join(" · "),
+            )}
             {candidate&&<SalaryComparison key={job.id} api={api} job={job} en={en} color={color}/>}
             {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
             {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
@@ -1828,6 +1858,32 @@ function Workspace() {
                   )}
                 </>
               )}
+              {candidate && profile.adult && active && !thread.anonymous && button(
+                thread.intro ? t("Video ersetzen", "Replace video") : t("Vorstellungsvideo teilen", "Share introduction video"),
+                () => run(async () => {
+                  const videos = (await api<Asset[]>("assets/")).filter(
+                    (a) => a.kind === "intro" && a.state === "ready" && a.approved && a.id !== thread.intro,
+                  );
+                  if (!videos.length) {
+                    Alert.alert(t("Kein Video verfügbar", "No video available"),
+                      t("Lade ein Vorstellungsvideo in deinem Profil hoch und gib es frei.", "Upload and approve an introduction video in your profile."));
+                    return;
+                  }
+                  const shareVideo = (video: Asset) => confirm(t("Video teilen", "Share video"), thread.company,
+                    async () => {
+                      await api(`applications/${thread.id}/introduction/`, { asset: video.id, consent: true });
+                      setAssetPreview("");
+                      await view(thread, false);
+                    });
+                  if (videos.length === 1) shareVideo(videos[0]);
+                  else Alert.alert(t("Video auswählen", "Choose video"), "", [
+                    ...videos.slice(0, 3).map((v, index) => ({
+                      text: v.created ? stamp(v.created) : t("Video", "Video") + " " + (index + 1),
+                      onPress: () => shareVideo(v),
+                    })),
+                  ]);
+                }),
+              )}
               {candidate &&
                 [...thread.documents, thread.photo, thread.intro].filter(
                   (asset): asset is string => !!asset,
@@ -1855,6 +1911,9 @@ function Workspace() {
                     )}
                   </View>
                 ))}
+              {candidate && profile.adult && !sandbox && !thread.anonymous
+                && !["withdrawn", "closed", "rejected"].includes(thread.status)
+                && <AtsConsent key={thread.id} application={thread.id} api={api} en={en} run={run} />}
               {candidate && profile.adult && !thread.anonymous && ["hired","closed","rejected"].includes(thread.status) && <>
                 {txt(t("Bewertung abgeben","Submit review"),true)}
                 {field(t("Bewertung (1–5)","Rating (1–5)"),reviewScore,setReviewScore,1)}
@@ -2132,6 +2191,7 @@ function Workspace() {
                     await start(d.token);
                   }),
                 )}
+                <ProviderLogin api={api} en={en} onLogin={start} run={run} />
                 {legalLinks()}
               </>
             )}
@@ -2206,8 +2266,9 @@ function Workspace() {
               </ScrollView>
             )}
             <View style={[styles.tabs,{backgroundColor:colors.panel}]}>
-              <Tab label="Jobs" icon="compass" selected={["feed","details","apply","candidates"].includes(page)}
-                action={()=>run(()=>load())} disabled={busy}/>
+              <Tab label={candidate ? "Jobs" : t("Stellen", "Vacancies")} icon={candidate ? "compass" : "briefcase"}
+                selected={["feed","details","apply","candidates","vacancies"].includes(page)}
+                action={()=>candidate ? run(()=>load()) : go("vacancies")} disabled={busy}/>
               {candidate && <Tab label={t("Suche","Search")} icon="search" selected={page==="search"} disabled={busy}
                 action={()=>{const {job: selectedJob,...rest}=filters;edit(rest);go("search");}}/>}
               <Tab label={t("Postfach","Inbox")} accessibilityLabel={t("Bewerbungen","Applications")} icon="inbox"
@@ -2235,7 +2296,7 @@ function Workspace() {
                 }}/>}
               {!candidate && profile.adult && <Tab label={t("Kalender","Calendar")} icon="calendar" selected={page==="calendar"}
                 action={()=>run(()=>bookings())} disabled={busy}/>}
-              <Tab label={t("Mehr","More")} icon="grid" selected={menu||!["feed","details","apply","candidates","search","inbox","thread","profile",...(!candidate?["calendar"]:[])].includes(page)}
+              <Tab label={t("Mehr","More")} icon="grid" selected={menu||!["feed","details","apply","candidates","vacancies","search","inbox","thread","profile",...(!candidate?["calendar"]:[])].includes(page)}
                 action={()=>{Keyboard.dismiss();setMenu(true);}}/>
             </View>
             <Modal visible={menu} transparent animationType="slide" onRequestClose={()=>setMenu(false)}>
@@ -2310,6 +2371,44 @@ const styles = StyleSheet.create({
   actions:{flexDirection:"row",gap:6,alignItems:"center"},
   steps:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"},
 });
+
+function CalendarSubscription({ api, en, run }: {
+  api: import("./core").Api;
+  en: boolean;
+  run: (fn: () => Promise<void>) => void;
+}) {
+  const t = (de: string, english: string) => en ? english : de;
+  const colors = React.useContext(Theme);
+  const [state, set] = useState<{ available: boolean; enabled: boolean; url?: string }>();
+  const [open, toggle] = useState(false);
+  const path = "calendar/subscription/";
+
+  function create() {
+    run(async () => set(await api(path, { consent: true })));
+  }
+  return <View style={{gap: 8}}>
+    <Button label={t("Kalender abonnieren", "Subscribe to calendar")} action={() => {
+      if (open) toggle(false);
+      else run(async () => { set(await api(path)); toggle(true); });
+    }} />
+    {open && state?.available && <>
+      <Text style={{color: colors.ink}}>{t(
+        "Füge die private URL deinem Kalender als Abonnement hinzu. Wer den Link hat, kann Zeitpunkt und Dauer lesen.",
+        "Add the private URL to your calendar as a subscription. Anyone with the link can read appointment times and durations.",
+      )}</Text>
+      <Button label={state.enabled ? t("Link erneuern", "Replace link") : t("Privaten Link erstellen", "Create private link")}
+        action={() => state.enabled ? Alert.alert(
+          t("Link erneuern", "Replace link"),
+          t("Der bisherige Link wird widerrufen.", "The previous link will be revoked."),
+          [{text:t("Abbrechen","Cancel"),style:"cancel"},{text:t("Erneuern","Replace"),onPress:create}],
+        ) : create()} />
+      {!!state.url && <Button label={t("Privaten Link teilen", "Share private link")}
+        action={() => run(async () => { await Share.share({ message: state.url! }); })} />}
+      {state.enabled && <Button label={t("Link widerrufen", "Revoke link")}
+        variant="ghost" action={() => run(async () => set(await api(path, undefined, "DELETE")))} />}
+    </>}
+  </View>;
+}
 
 function AlertsScreen({api,en,color,openApplication,status}:{status:(key:string)=>string;api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
   const t=(de:string,eng:string)=>en?eng:de;

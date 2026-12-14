@@ -1,5 +1,5 @@
 """Office-specific authorization. Legacy memberships retain existing access."""
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Case, Exists, F, OuterRef, Q, When
 from rest_framework import serializers as s
 from .models import Membership, OfficeGrant, Job
 from .views import require
@@ -11,9 +11,21 @@ def jobs_for(user, queryset=None):
     member = Membership.objects.filter(user=user, company_id=OuterRef("company_id"))
     full = member.filter(Q(owner=True) | Q(office_limited=False))
     scoped = OfficeGrant.objects.filter(
-        membership__user=user, membership__company_id=OuterRef("company_id"), city__iexact=OuterRef("city")
+        membership__user=user, membership__company_id=OuterRef("company_id"), city__iexact=OuterRef("assigned_office")
     )
-    return queryset.filter(Exists(full) | Exists(scoped))
+    return queryset.alias(
+        assigned_office=Case(When(office="", then=F("city")), default=F("office")),
+    ).filter(Exists(full) | Exists(scoped))
+
+
+def office_name(company, value):
+    if not value:
+        return ""
+    names = {location.casefold(): location for location in company.locations}
+    chosen = names.get(value.casefold())
+    if not chosen:
+        raise s.ValidationError({"office": "Select a registered office."})
+    return chosen
 
 
 def scope_locations(company, data):

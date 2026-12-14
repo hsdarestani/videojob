@@ -98,6 +98,32 @@ class HiringTests(TestCase):
         client.post(self.api(second) + "withdrawn/")
         self.assertEqual(self.e.get(reminders).data["due"], [])
 
+    def test_calendar_subscription_rotation_cancellation_and_revocation(self):
+        from urllib.parse import urlparse
+
+        route = "/api/calendar/subscription/"
+        anonymous = APIClient()
+        proposal = self.proposal(self.e)
+        self.assertEqual(self.c.post(self.msg, {"accept": proposal}).status_code, 200)
+
+        def create():
+            response = self.c.post(route, {"consent": True}, format="json")
+            self.assertEqual(response.status_code, 201)
+            return urlparse(response.data["url"]).path
+
+        old = create()
+        active = create()
+        self.assertNotEqual(old, active)
+        self.assertEqual(anonymous.get(old).status_code, 404)
+        feed = anonymous.get(active)
+        self.assertIn(f"UID:interview-{proposal}@videojob.smarbiz.sbs".encode(), feed.content)
+        self.assertNotIn(b"Private interview details", feed.content)
+        self.assertNotIn("url", self.c.get(route).data)
+        self.assertEqual(self.c.post(self.msg, {"cancel": proposal}).status_code, 200)
+        self.assertNotIn(b"BEGIN:VEVENT", anonymous.get(active).content)
+        self.assertEqual(self.c.delete(route).status_code, 200)
+        self.assertEqual(anonymous.get(active).status_code, 404)
+
     def test_touching_times_and_shift_conflict(self):
         for offset, result in [(0, 200), (44, 409), (45, 200)]:
             meeting = self.proposal(self.c, offset=offset)
@@ -208,16 +234,21 @@ class HiringTests(TestCase):
     @override_settings(SANDBOX=False)
     @patch.dict(
         os.environ,
-        {"VJ_SIGNATURE_CALLBACK_KEY": "test" * 10, "VJ_SIGNATURE_COUNTRIES": "DE"},
+        {"VJ_SIGNATURE_CALLBACK_KEY": "test" * 10, "VJ_SIGNATURE_COUNTRIES": "DE",
+         "VJ_SIGNATURE_HOSTS": "sign.example.invalid"},
     )
     def test_verified_signature_and_private_feedback(self):
         ident = self.draft()
         self.post(self.e, "deliver", **ident)
         self.post(self.c, "acknowledge", **ident)
         self.post(self.c, "authorize", **ident)
+        self.assertEqual(self.post(self.e, "link", envelope="external-1",
+                                   signing_url="https://elsewhere.example.invalid/flow", **ident).status_code, 403)
         self.assertEqual(
-            self.post(self.e, "link", envelope="external-1", **ident).status_code, 200
+            self.post(self.e, "link", envelope="external-1", signing_url="https://sign.example.invalid/flow",
+                      **ident).status_code, 200
         )
+        self.assertEqual(self.c.get(self.endpoint).data["agreement"]["signing_url"], "https://sign.example.invalid/flow")
 
         def callback(key, age=0, evidence="1" * 64):
             data = json.dumps(

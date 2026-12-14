@@ -28,3 +28,19 @@ class OfficePermissions(TestCase):
         self.assertEqual(client.get("/api/jobs/").data,[])
         self.assertEqual(self.e.post("/api/team/",dict(action="scope",company=self.org.pk,id=grant.pk,offices=None),format="json").status_code,200)
         self.assertEqual(len(client.get("/api/jobs/").data),2)
+
+    def test_same_city_offices_do_not_share_recruiter_access(self):
+        self.org.locations = ["Berlin Mitte", "Berlin Süd"]
+        self.org.save(update_fields=["locations"])
+        self.job.city = "Berlin"
+        self.job.office = "Berlin Mitte"
+        self.job.save(update_fields=["city", "office"])
+        other = Job.objects.create(company=self.org, city="Berlin", office="Berlin Süd", title="Different office")
+        member, client = self.user("office-recruiter", False)
+        grant = Membership.objects.create(user=member, company=self.org)
+        result = self.e.post("/api/team/", {
+            "action": "scope", "company": self.org.pk, "id": grant.pk, "offices": ["Berlin Mitte"],
+        }, format="json")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual([j["id"] for j in client.get("/api/jobs/").data], [self.job.pk])
+        self.assertEqual(client.get(f"/api/jobs/{other.pk}/candidates/").status_code, 404)

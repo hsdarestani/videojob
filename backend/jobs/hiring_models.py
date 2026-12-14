@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 from django.db import models as m
-from .models import Application, Record, User
+from .models import Application, Company, Record, User
 
 
 class InterviewOptOut(Record):
@@ -21,8 +21,19 @@ class Agreement(Record):
     consented = m.DateTimeField(null=True)
     voided = m.DateTimeField(null=True)
     envelope = m.CharField(max_length=128, unique=True, null=True)
+    signing_url = m.URLField(max_length=800, blank=True, default="", db_default="")
     signed = m.DateTimeField(null=True)
     evidence_digest = m.CharField(max_length=64, blank=True)
+
+
+class ContractTemplate(Record):
+    company = m.ForeignKey(Company, m.CASCADE)
+    country = m.CharField(max_length=2)
+    title = m.CharField(max_length=100)
+    body = m.TextField(max_length=16000)
+
+    class Meta:
+        unique_together = ("company", "country", "title")
 
 
 class HireFeedback(Record):

@@ -9,10 +9,11 @@ import { Heading, Blank, Skeleton } from "./surfaces";
 import { useEffect, useRef, useState } from "react";
 import { Hiring, Reminders } from "./Hiring";
 import { ATS } from "./ATS";
-import { api, Application, Company } from "./api";
+import { api, Application, Asset, Company } from "./api";
 import { Requests } from "./controls";
 import { Shifts, MyShifts } from "./Shifts";
 import { IntroductionPreview } from "./video";
+import { AtsConsent } from "./AtsConnection";
 
 // Reject missing and repeated civil minutes at DACH clock changes.
 export function localInstant(value: string) {
@@ -575,6 +576,11 @@ export function Inbox({
                     )}
                   </>
                 )}
+                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected", "hired"].includes(a.status) && (
+                  <ShareIntroduction key={a.intro ?? "empty"} application={a} en={en} run={run} refresh={inbox} />
+                )}
+                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected"].includes(a.status)
+                  && <AtsConsent application={a.id} en={en} />}
                 {a.documents.map((id, i) => (
                   <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
                     {t("Dokument", "Document")} {i + 1} · PDF
@@ -770,6 +776,7 @@ function CalendarPanel({
       <button onClick={() => void reload()}>
         {t("Aktualisieren", "Refresh")}
       </button>
+      {items && <CalendarSubscription en={en} />}
       {error && (
         <p role="status">
           {t("Kalender nicht verfügbar", "Calendar unavailable")}
@@ -802,6 +809,95 @@ function CalendarPanel({
     </details>
   );
 }
+function CalendarSubscription({ en }: { en: boolean }) {
+  const t = (de: string, english: string) => en ? english : de;
+  type Subscription = { available: boolean; enabled: boolean; url?: string };
+  const [state, set] = useState<Subscription>();
+  const [error, fail] = useState(false);
+  const [busy, wait] = useState(false);
+  const [copied, mark] = useState(false);
+
+  async function change(method: "GET" | "POST" | "DELETE") {
+    wait(true);
+    fail(false);
+    mark(false);
+    try {
+      set(await api<Subscription>("calendar/subscription/", method === "POST" ? { consent: true } : undefined, method));
+    } catch {
+      fail(true);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <details onToggle={(e) => { if (e.currentTarget.open && !state) void change("GET"); }}>
+      <summary>{t("Kalender abonnieren", "Subscribe to calendar")}</summary>
+      {state?.available && <>
+        <p>{t(
+          "Füge die private URL deinem Kalender als Abonnement hinzu. Geteilt werden nur Zeitpunkt und Dauer. Wer den Link hat, kann diese Daten lesen.",
+          "Add the private URL to your calendar as a subscription. It shares appointment times and durations. Anyone with the link can read them.",
+        )}</p>
+        <div className="row">
+          <button disabled={busy} onClick={() => {
+            if (!state.enabled || window.confirm(t("Bisherigen Link widerrufen und ersetzen?", "Revoke and replace the old link?"))) void change("POST");
+          }}>{state.enabled ? t("Link erneuern", "Replace link") : t("Privaten Link erstellen", "Create private link")}</button>
+          {state.enabled && <button disabled={busy} onClick={() => void change("DELETE")}>{t("Link widerrufen", "Revoke link")}</button>}
+        </div>
+        {state.url && <label>
+          {t("Private Kalender-URL", "Private calendar URL")}
+          <input readOnly value={state.url} onFocus={(event) => event.target.select()} />
+          <button type="button" onClick={async () => {
+            try { await navigator.clipboard.writeText(state.url!); mark(true); }
+            catch { mark(false); }
+          }}>{copied ? t("Kopiert", "Copied") : t("Link kopieren", "Copy link")}</button>
+        </label>}
+      </>}
+      {state && !state.available && <p>{t("Abonnements sind hier nicht verfügbar.", "Subscriptions are unavailable here.")}</p>}
+      {error && <button disabled={busy} onClick={() => void change("GET")}>{t("Erneut versuchen", "Retry")}</button>}
+    </details>
+  );
+}
+
+function ShareIntroduction({ application, en, run, refresh }: {
+  application: Application;
+  en: boolean;
+  run: (fn: () => Promise<void>) => void;
+  refresh: () => Promise<void>;
+}) {
+  const t = (de: string, english: string) => en ? english : de;
+  const [videos, setVideos] = useState<Asset[]>();
+  const [asset, choose] = useState("");
+
+  return (
+    <details onToggle={(e) => {
+      if (e.currentTarget.open) run(async () => {
+        const assets = await api<Asset[]>("assets/");
+        setVideos(assets.filter((a) => a.kind === "intro" && a.state === "ready" && a.approved && a.id !== application.intro));
+      });
+    }}>
+      <summary>{application.intro ? t("Video ersetzen", "Replace video") : t("Vorstellungsvideo teilen", "Share introduction video")}</summary>
+      {videos?.length === 0 && <p>{t("Lade ein Vorstellungsvideo in deinem Profil hoch und gib es frei.", "Upload and approve an introduction video in your profile.")}</p>}
+      {!!videos?.length && <>
+        <label>
+          {t("Freigegebenes Video", "Approved video")}
+          <select value={asset} onChange={(e) => choose(e.target.value)}>
+            <option value="">{t("Video auswählen", "Choose video")}</option>
+            {videos.map((v, index) => <option key={v.id} value={v.id}>
+              {v.created ? new Date(v.created).toLocaleString(en ? "en-GB" : "de-DE") : index + 1}
+            </option>)}
+          </select>
+        </label>
+        {asset && <IntroductionPreview key={asset} id={asset} en={en} />}
+        <button disabled={!asset} onClick={() => run(async () => {
+          if (!window.confirm(t(`Video mit ${application.company} teilen?`, `Share this video with ${application.company}?`))) return;
+          await api(`applications/${application.id}/introduction/`, { asset, consent: true });
+          await refresh();
+        })}>{t("Mit diesem Arbeitgeber teilen", "Share with this employer")}</button>
+      </>}
+    </details>
+  );
+}
+
 function AlertPanel({
   en,
   visit,

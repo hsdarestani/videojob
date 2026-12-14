@@ -6,6 +6,7 @@ import os
 import re
 import time
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -18,7 +19,7 @@ from rest_framework.decorators import (
     authentication_classes,
     permission_classes,
 )
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -27,6 +28,7 @@ from .models import (
     Agreement,
     Application,
     Communication,
+    ContractTemplate,
     HireFeedback,
     InterviewOptOut,
     Membership,
@@ -231,6 +233,18 @@ def gate(country):
     )
 
 
+def signing_link(value):
+    try:
+        uri = urlsplit(value)
+        hosts = {name.strip().lower() for name in os.getenv("VJ_SIGNATURE_HOSTS", "").split(",") if name.strip()}
+        require(uri.scheme == "https" and uri.hostname in hosts and uri.port in (None, 443)
+                and re.fullmatch(r"[a-zA-Z0-9.-]+(?::443)?", uri.netloc)
+                and "\\" not in value and all(32 < ord(char) != 127 for char in value))
+    except ValueError:
+        raise ValidationError("Invalid signing URL")
+    return value
+
+
 def terms(template, a):
     fields = {
         "company": a.job.company.name,
@@ -248,6 +262,7 @@ class AgreementForm(s.Serializer):
     reference = s.UUIDField(required=False)
     digest = s.RegexField(r"\A[0-9a-f]{64}\Z", required=False)
     envelope = s.RegexField(r"\A[A-Za-z0-9_-]{1,128}\Z", required=False)
+    signing_url = s.URLField(max_length=800, required=False, allow_blank=True)
     consent = s.BooleanField(default=False)
 
 
@@ -408,6 +423,8 @@ def hiring(r, pk):
                     and d.get("envelope")
                 )
                 doc.envelope = d["envelope"]
+                if d.get("signing_url"):
+                    doc.signing_url = signing_link(d["signing_url"])
             try:
                 with transaction.atomic():
                     doc.save()
@@ -422,15 +439,47 @@ def hiring(r, pk):
     visible = doc and not doc.voided and (not candidate or doc.delivered)
     if visible and r.method == "GET":
         audit(r.user, "agreement.view", doc.reference)
+    payload = agreement_payload(doc) if visible else None
+    if payload is not None and enabled and candidate and doc.consented and not doc.signed and doc.signing_url:
+        try:
+            payload["signing_url"] = signing_link(doc.signing_url)
+        except (ValidationError, PermissionDenied):
+            pass
     return private(
         {
-            "agreement": agreement_payload(doc) if visible else None,
+            "agreement": payload,
             "external": enabled,
             "status": a.status,
             "feedback": candidate
             and HireFeedback.objects.filter(application=a).exists(),
         }
     )
+
+
+class ContractTemplateForm(s.Serializer):
+    title = s.CharField(max_length=100)
+    body = s.CharField(max_length=16000)
+
+
+@extend_schema(request=ContractTemplateForm, responses=dict)
+@api_view(["GET", "POST", "DELETE"])
+@transaction.atomic
+def templates(r, pk):
+    app, candidate = context(r.user, pk)
+    require(not candidate and app.status in ("offer", "negotiation"))
+    rows = ContractTemplate.objects.filter(company_id=app.job.company_id, country=app.job.country)
+    if r.method == "POST":
+        data = valid(ContractTemplateForm, r).validated_data
+        if not rows.filter(title=data["title"]).exists() and rows.count() >= 30:
+            raise ValidationError("Template limit reached")
+        obj, _ = rows.update_or_create(title=data["title"], defaults={"body": data["body"]})
+        audit(r.user, "agreement.template_save", obj.pk)
+    elif r.method == "DELETE":
+        template_id = s.IntegerField(min_value=1, max_value=2**63-1).run_validation(r.query_params.get("id"))
+        row = one(rows, pk=template_id)
+        audit(r.user, "agreement.template_delete", row.pk)
+        row.delete()
+    return private({"country": app.job.country, "templates": list(rows.order_by("title").values("id", "title", "body")[:30])})
 
 
 class SignatureResult(s.Serializer):

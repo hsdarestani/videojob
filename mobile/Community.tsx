@@ -3,7 +3,8 @@ import { Button, Field, Theme } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Linking,Share,Text,View} from "react-native";
 import {Api,Company,Job,Shift,instant,courseLink} from "./core";
-type Programme={id:number;kind:string;title:string;description:string;organization:string;starts:string;ends:string;capacity:number;occupied:number;registered:boolean;published:boolean;fair?:number|null;fair_title?:string;provider?:string};
+type Programme={id:number;kind:string;title:string;description:string;organization:string;starts:string;ends:string;capacity:number;occupied:number;registered:boolean;published:boolean;fair?:number|null;fair_title?:string;provider?:string;video_live?:boolean;manageable?:boolean};
+type Agenda={title:string;registered:boolean;sessions:Programme[]};
 type Question={id:number;body:string;answer:string};
 type Network={companies:{id:number;name:string}[];pool:{company_id:number;company__name:string}[]};
 type Card={card:string;profession:string;city:string};
@@ -25,6 +26,7 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
  const [editing,edit]=useState(false),[offices,setOffices]=useState("");
  const locations=offices.split("\n").map(v=>v.trim()).filter(Boolean);
  const [events,setEvents]=useState<Programme[]>([]),[network,setNetwork]=useState<Network>();
+ const [agenda,setAgenda]=useState<{id:number;data:Agenda}>();
  const [companies,setCompanies]=useState<Company[]>([]),[fairs,setFairs]=useState<Programme[]>([]);
  const [selected,select]=useState(0),[room,setRoom]=useState(0),[questions,setQuestions]=useState<Question[]>([]);
  const owner=companies.find(c=>c.id===selected && c.owner);
@@ -34,7 +36,7 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
  const [kind,setKind]=useState("live"),[title,setTitle]=useState(""),[description,setDescription]=useState("");
  const [starts,setStarts]=useState(""),[ends,setEnds]=useState(""),[capacity,setCapacity]=useState("20");
  const [fair,setFair]=useState(0),[provider,setProvider]=useState("");
- async function load(){setEvents(await api<Programme[]>("programmes/"));if(candidate)setNetwork(await api<Network>("network/"));else{setCompanies((await api<Company[]>("companies/")).filter(c=>c.approved));setFairs(await api<Programme[]>("programmes/?fairs=1"));}}
+ async function load(){setEvents(await api<Programme[]>("programmes/"));if(candidate)setNetwork(await api<Network>("network/"));else{setCompanies((await api<Company[]>("companies/")).filter(c=>c.approved));setFairs(await api<Programme[]>("programmes/?fairs=1"));}if(agenda)setAgenda({id:agenda.id,data:await api<Agenda>(`programmes/${agenda.id}/agenda/`)});}
  useEffect(()=>{void run(load);},[]);
  async function networkAction(action:string,data:object){setNetwork(await api<Network>("network/",{action,...data}));}
  async function roomAction(id:number,action?:string,data:object={}){setRoom(0);setQuestions([]);const rows=await api<Question[]>("programmes/"+id+"/",action?{action,...data}:undefined);if(Array.isArray(rows)){setRoom(id);setQuestions(rows);}else await load();}
@@ -86,18 +88,29 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
  {kind==="course"&&field(t("Zugelassener HTTPS-Link (optional)","Approved HTTPS link (optional)"),provider,setProvider,500)}
  {btn(t("Zur Prüfung einreichen","Submit for review"),()=>run(async()=>{const a=instant(starts),b=instant(ends),n=Number(capacity);if(!a||!b||Date.parse(a)>=Date.parse(b)||!Number.isInteger(n)||n<1||n>500)throw Error();await api("programmes/",{company:selected,kind,title:title.trim(),description:description.trim(),starts:a,ends:b,capacity:n,fair:fair||null,provider:provider.trim()||null});setTitle("");setDescription("");setStarts("");setEnds("");await load();tell(t("Zur Prüfung eingereicht","Pending review"));}),!selected||!title.trim()||!description.trim())}
  </>}
- {txt(t("Veranstaltungen und Kurse","Events and courses"),true)}
- {!events.length&&!notice&&txt(t("Hier erscheinen neue Termine und Karrieremessen.","New sessions and career fairs will appear here."))}
- {events.map(e=><View key={e.id} style={{gap:10,padding:16,borderRadius:18,backgroundColor:theme.panel,borderWidth:1,borderColor:theme.line}}>
+ {txt(agenda?.data.title||t("Veranstaltungen und Kurse","Events and courses"),true)}
+ {agenda&&btn(t("Alle Veranstaltungen","All events"),()=>{setRoom(0);setQuestions([]);setAgenda(undefined);})}
+ {!(agenda?.data.sessions??events).length&&!notice&&txt(t("Keine Veranstaltungen verfügbar.","No events available."))}
+ {(agenda?.data.sessions??events).map(e=><View key={e.id} style={{gap:10,padding:16,borderRadius:18,backgroundColor:theme.panel,borderWidth:1,borderColor:theme.line}}>
  <Text style={{color:theme.accent,fontWeight:"700"}}>{e.registered?t("Angemeldet","Registered"):kinds[e.kind]}</Text>
  <View accessibilityRole="progressbar" accessibilityValue={{min:0,max:e.capacity,now:e.occupied}} style={{height:5,borderRadius:4,backgroundColor:theme.line}}>
    <View style={{height:5,borderRadius:4,width:(Math.min(100,100*e.occupied/Math.max(1,e.capacity))+"%") as `${number}%`,backgroundColor:theme.accent}}/>
  </View>
  {txt((e.fair_title?e.fair_title+" / ":"")+e.title,true)}
  {txt(kinds[e.kind]+" · "+e.organization+" · "+e.occupied+"/"+e.capacity)}{txt(stamp(e.starts)+" – "+stamp(e.ends))}{txt(e.description)}
+ {e.kind==="fair"&&e.published&&btn(t("Messeprogramm öffnen","Open fair agenda"),()=>run(async()=>{
+   setRoom(0);setQuestions([]);setAgenda({id:e.id,data:await api<Agenda>(`programmes/${e.id}/agenda/`)});
+ }))}
  {!!e.provider&&!!courseLink(e.provider)&&btn(t("Kurs öffnen","Open course"),()=>confirm(t("Externe Kursseite öffnen","Open external course site"),async()=>{await Linking.openURL(courseLink(e.provider!)!);}))}
- {!candidate?(e.published?btn(t("Veröffentlichung beenden","Unpublish"),()=>confirm(t("Veröffentlichung beenden","Unpublish"),()=>roomAction(e.id,"close"))):txt(t("Nicht veröffentlicht","Unpublished"))):e.registered?btn(t("Abmelden","Cancel attendance"),()=>confirm(t("Abmelden und Fragen löschen","Cancel and erase questions"),()=>roomAction(e.id,"cancel"))):e.fair&&!events.some(f=>f.id===e.fair&&f.registered)?txt(t("Zuerst zur Messe anmelden","Register for the fair first")):btn(t("Anmelden","Register"),()=>confirm(t("Teilnahme bestätigen","Consent to attendance"),()=>roomAction(e.id,"register",{consent:true})),e.occupied>=e.capacity)}
- {(!candidate||e.registered)&&e.published&&Date.parse(e.starts)<=Date.now()&&Date.now()<Date.parse(e.ends)&&btn(t("Fragen laden","Load questions"),()=>run(()=>roomAction(e.id)))}
+ {!candidate?(e.published ? (e.manageable!==false&&btn(t("Veröffentlichung beenden","Unpublish"),()=>confirm(t("Veröffentlichung beenden","Unpublish"),()=>roomAction(e.id,"close")))) : txt(t("Nicht veröffentlicht","Unpublished"))):e.registered?btn(t("Abmelden","Cancel attendance"),()=>confirm(t("Abmelden und Fragen löschen","Cancel and erase questions"),()=>roomAction(e.id,"cancel"))):e.fair&&!(agenda?.id===e.fair?agenda?.data.registered:events.some(f=>f.id===e.fair&&f.registered))?txt(t("Zuerst zur Messe anmelden","Register for the fair first")):btn(t("Anmelden","Register"),()=>confirm(t("Teilnahme bestätigen","Consent to attendance"),()=>roomAction(e.id,"register",{consent:true})),e.occupied>=e.capacity)}
+ {((!candidate&&e.manageable!==false)||e.registered)&&e.published&&Date.parse(e.starts)<=Date.now()&&Date.now()<Date.parse(e.ends)&&<>
+   {e.video_live&&btn(candidate?t("Livevideo ansehen","Watch live video"):t("Livevideo starten","Start live video"),()=>run(async()=>{
+     const {url}=await api<{url:string}>(`programmes/${e.id}/live/ticket/`,{consent:true});
+     if(!/^https:\/\/videojob\.smarbiz\.sbs\/live\/\d+#access=[A-Za-z0-9_-]{43}$/.test(url))throw Error();
+     await Linking.openURL(url.replace("#access=", `?lang=${en?"en":"de"}#access=`));
+   }))}
+   {btn(t("Fragen laden","Load questions"),()=>run(()=>roomAction(e.id)))}
+ </>}
  {room===e.id&&<>
  {candidate&&<>{field(t("Frage","Question"),question,setQuestion,500,true)}{btn(t("Fragen","Ask"),()=>run(async()=>{await roomAction(e.id,"ask",{body:question.trim()});setQuestion("");}),!question.trim())}</>}
  {questions.map(q=><View key={q.id}>{txt(q.body,true)}{txt(q.answer)}

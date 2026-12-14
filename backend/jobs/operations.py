@@ -8,6 +8,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.template.response import TemplateResponse
 from django.utils.timezone import now
+from django.utils.html import format_html
 
 from .models import Asset, Audit, Company, Device, Job, Membership, Profile, Report, Ticket
 from .events import signal_update
@@ -191,8 +192,14 @@ class AssetReviews(NoCreateDelete):
     form = AssetForm
     list_display = ["id", "kind", "state", "approved", "created"]
     list_filter = ["kind", "state", "approved"]
-    fields = ["id", "kind", "state", "approved", "moderation_note", "appeal", "operation", "decision_reason"]
+    fields = ["id", "kind", "state", "approved", "moderation_note", "appeal", "preview", "operation", "decision_reason"]
     readonly_fields = fields[:-2]
+
+    @admin.display(description="Private video preview")
+    def preview(self, obj):
+        if obj.state != "held" or obj.kind not in ("intro", "job"):
+            return "—"
+        return format_html('<a href="/moderation/{}" target="_blank" rel="noopener">Open held video</a>', obj.pk)
 
     def get_queryset(self, request):
         return super().get_queryset(request).filter(owner__profile__isnull=False, owner__profile__sandbox=None)

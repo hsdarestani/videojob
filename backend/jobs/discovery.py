@@ -5,6 +5,7 @@ from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest,
 from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
 from .models import Application, Asset, Job, Signal
+from .occupations import pattern, related
 from .serializers import Vacancy
 
 
@@ -110,6 +111,27 @@ def behaviour_affinity(p):
     return score
 
 
+def explanation(job, profile, cities):
+    """Present visible profile matches without disclosing learned history."""
+    prefs = profile.preferences
+    title = job.title.casefold()
+    profession = profile.profession.strip().casefold()
+    reasons = []
+    if profession and (profession in title or set(related(profession)).intersection(related(title))):
+        reasons.append("occupation")
+    if job.city.casefold() in cities:
+        reasons.append("location")
+    if (prefs.get("salary") is not None and job.salary is not None
+            and prefs.get("period") == job.period and prefs.get("currency") == job.currency
+            and job.salary >= prefs["salary"]):
+        reasons.append("pay")
+    if (prefs.get("hours") is not None and prefs["hours"] == job.hours) or (
+        profile.employment and profile.employment == job.employment
+    ):
+        reasons.append("schedule")
+    return reasons
+
+
 def feed(p, params, *, digest_day=None):
     q = available(p).exclude(application__candidate=p.user)
     signals = Signal.objects.filter(profile=p)
@@ -133,7 +155,8 @@ def feed(p, params, *, digest_day=None):
         mode == "nearby" and bool(params.get("lat") or params.get("lon"))
     )
     locations = Q()
-    for city in [p.city, *p.preferences.get("cities", [])]:
+    cities = [p.city, *p.preferences.get("cities", [])]
+    for city in cities:
         if city:
             locations |= Q(city__iexact=city)
     if mode == "nearby" and not radius_search and not params.get("city"):
@@ -208,16 +231,23 @@ def feed(p, params, *, digest_day=None):
     def points(test, n):
         return Case(When(test, then=n), default=0, output_field=IntegerField())
 
-    score = (
-        points(Q(salary__isnull=False), 1)
-        + points(Q(employment=p.employment), 2)
-    )
+    score = points(Q(salary__isnull=False), 1)
+    if p.employment:
+        score += points(Q(employment=p.employment), 2)
     if locations:
         score += points(locations, 3)
     if radius_search:
         score += points(Q(distance__lte=10), 2) + points(Q(distance__lte=30), 1)
-    if p.profession:
-        score += points(Q(title__icontains=p.profession), 6)
+        commute = p.preferences.get("distance")
+        if isinstance(commute, int) and commute > 0:
+            score += points(Q(distance__lte=commute), 1)
+    profession = p.profession.strip()
+    if profession:
+        equivalent = related(profession)
+        direct = Q(title__icontains=profession)
+        score += points(direct, 6)
+        if equivalent:
+            score += points(Q(title__iregex=pattern(equivalent)) & ~direct, 5)
     # Candidate-controlled, deterministic preferences. No identity fields,
     # inferred protected attributes, employer-side rejection or filtering.
     pref = p.preferences
@@ -243,6 +273,8 @@ def feed(p, params, *, digest_day=None):
             can_start_soon = False
         if can_start_soon:
             score += points(Q(immediate=True), 2)
+    elif p.availability == "active":
+        score += points(Q(immediate=True), 1)
     if {"salary", "period", "currency"} <= pref.keys():
         score += points(Q(salary__gte=pref["salary"], period=pref["period"],
                           currency=pref["currency"]), 2)
@@ -310,6 +342,7 @@ def feed(p, params, *, digest_day=None):
             "job_id", "kind", "folder"
         )
     }
+    preferred_cities = {city.casefold() for city in cities if city}
     return [
         {
             **Vacancy(j).data,
@@ -318,6 +351,7 @@ def feed(p, params, *, digest_day=None):
             "saved": (j.pk, "save") in active,
             "folder": active.get((j.pk, "save"), ""),
             "likes": j.likes if j.public_likes else None,
+            "match_reasons": explanation(j, p, preferred_cities) if mode == "for-you" and not digest_day else [],
         }
         for j in rows
     ]

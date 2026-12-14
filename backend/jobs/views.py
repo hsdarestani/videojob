@@ -271,10 +271,10 @@ def jobs(r):
         require(p.adult)
         with transaction.atomic():
             form = valid(Vacancy, r, context={"user": r.user})
-            one(Company.objects.select_for_update(), pk=form.validated_data["company"].pk,
+            company = one(Company.objects.select_for_update(), pk=form.validated_data["company"].pk,
                 approved=True, sandbox=p.sandbox, membership__user=r.user)
-            obj = form.save()
-            from .offices import jobs_for
+            from .offices import jobs_for, office_name
+            obj = form.save(office=office_name(company, form.validated_data.get("office", "")))
             require(jobs_for(r.user).filter(pk=obj.pk).exists())
             from .entitlements import consume
             consume(obj, r.user)
@@ -297,6 +297,7 @@ def jobs(r):
 class VacancyManagement(serializers.Serializer):
     title = serializers.CharField(max_length=140, required=False)
     description = serializers.CharField(max_length=10000, required=False)
+    office = serializers.CharField(max_length=100, allow_blank=True, required=False)
     close = serializers.BooleanField(default=False)
     videos = serializers.ListField(child=serializers.UUIDField(), max_length=3, required=False)
     consent = serializers.BooleanField(default=False)
@@ -304,7 +305,7 @@ class VacancyManagement(serializers.Serializer):
     def validate(self, data):
         if data["close"] and not data["consent"]:
             raise serializers.ValidationError("Confirm closing the vacancy")
-        if not data["close"] and not any(k in data for k in ("title", "description", "videos")):
+        if not data["close"] and not any(k in data for k in ("title", "description", "office", "videos")):
             raise serializers.ValidationError("No changes")
         return data
 
@@ -318,7 +319,7 @@ def manage_vacancy(r, pk):
     data = valid(VacancyManagement, r).validated_data
     scope = Job.objects.filter(company__sandbox=p.sandbox, company__approved=True,
                               company__membership__user=r.user, company__membership__owner=True)
-    one(scope, pk=pk)
+    existing = one(scope, pk=pk)
     clips = None
     if "videos" in data:
         ids = data["videos"]
@@ -330,9 +331,14 @@ def manage_vacancy(r, pk):
         ).filter(Q(owner=r.user) | Q(pk__in=existing_ids)).order_by("pk"))
         if len(clips) != len(ids) or len(set(ids)) != len(ids):
             raise ValidationError("Video unavailable")
+    if "office" in data:
+        from .offices import office_name
+
+        company = one(Company.objects.select_for_update(), pk=existing.company_id, approved=True)
+        data["office"] = office_name(company, data["office"])
     job = one(scope.select_for_update(of=("self",)), pk=pk)
     changes = []
-    for key in ("title", "description"):
+    for key in ("title", "description", "office"):
         if key in data:
             setattr(job, key, data[key])
             changes.append(key)

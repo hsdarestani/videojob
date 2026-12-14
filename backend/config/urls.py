@@ -1,6 +1,10 @@
 from jobs import production, operations, demo_commerce
 from jobs import federation
+from jobs import provider_login
+from jobs import push
+from jobs import live_rooms
 from jobs import ats_bridge
+from jobs import ats_sync
 from jobs import ats
 from jobs import identity, accounts, community
 from jobs import insights
@@ -22,9 +26,13 @@ urlpatterns = (
     + [
         path("api/applications/<int:pk>/review-tools/", ats_bridge.review),
         path("api/companies/<int:pk>/ats/", ats_bridge.connector),
+        path("api/companies/<int:pk>/ats-connection/", ats_sync.manage),
+        path("api/applications/<int:pk>/ats-consent/", ats_sync.consent),
+        path("api/ats/feed/", ats_sync.feed, name="ats_feed"),
         path("api/applications/<int:pk>/collaboration/", ats.collaboration),
         path("api/jobs/<int:pk>/costs/", ats.costs),
         path("api/production/<int:pk>/", production.requests),
+        path("api/production/delivery/<int:pk>/<str:name>", production.working_media),
         path("api/privacy/", accounts.privacy),
         path("api/privacy/companies/", accounts.companies_to_block),
         path("api/cvs/", accounts.cvs),
@@ -32,6 +40,9 @@ urlpatterns = (
         path("api/network/", community.network),
         path("api/programmes/", community.events),
         path("api/programmes/<int:pk>/", community.room),
+        path("api/programmes/<int:pk>/agenda/", community.agenda),
+        path("api/programmes/<int:pk>/live/ticket/", live_rooms.ticket),
+        path("api/programmes/<int:pk>/live/signals/", live_rooms.signals),
         path("api/companies/<int:pk>/content/", v.content),
         path("api/companies/<int:pk>/", insights.company),
         path("api/companies/<int:pk>/analytics/", insights.analytics),
@@ -39,6 +50,9 @@ urlpatterns = (
         path("api/reset/", insights.reset),
         path("api/salary-comparison/", insights.salaries),
         path("api/calendar/", insights.calendar),
+        path("api/calendar/subscription/", insights.calendar_subscription),
+        path("api/calendar/feed/<str:token>.ics", insights.calendar_subscription_feed, name="calendar_subscription_feed"),
+        path("api/hiring/push/", push.enrollment),
         path("api/applications/<int:pk>/export/", insights.application_export),
         path("api/jobs/<int:pk>/candidates/", rec.candidates),
         path("api/jobs/<int:pk>/shifts/", rec.shifts),
@@ -58,6 +72,10 @@ urlpatterns = (
         path("api/health/", v.health),
         path("api/csrf/", v.csrf),
         path("api/identity/fixture/", federation.federation),
+        path("api/identity/providers/", provider_login.start),
+        path("api/identity/providers/finish/", provider_login.finish),
+        path("api/identity/providers/unlink/", provider_login.unlink),
+        path("api/identity/providers/<str:provider>/callback/", provider_login.callback),
         path("api/identity/options/", identity.options),
         path("api/identity/request/", identity.request_link),
         path("api/identity/complete/", identity.complete),

@@ -147,6 +147,23 @@ class MediaAccess(TestCase):
         b.save()
         self.assertEqual(self.employer.get(self.url).status_code, 403)
 
+    def test_share_and_replace_introduction_for_one_application(self):
+        first, second = self.submit(), self.submit()
+        clips = [
+            Asset.objects.create(owner=self.users[0], kind="intro", state="ready", approved=True)
+            for _ in range(2)
+        ]
+        endpoint = f"/api/applications/{first.pk}/introduction/"
+        for clip in clips:
+            data = {"asset": str(clip.pk), "consent": True}
+            self.assertEqual(self.employer.post(endpoint, data).status_code, 404)
+            self.assertEqual(self.candidate.post(endpoint, data).status_code, 204)
+        self.assertEqual(list(first.documents.filter(kind="intro")), [clips[1]])
+        self.assertFalse(second.documents.filter(kind="intro").exists())
+        first.anonymous = True
+        first.save(update_fields=["anonymous"])
+        self.assertEqual(self.candidate.post(endpoint, {"asset": str(clips[0].pk), "consent": True}).status_code, 404)
+
     def test_read_checks_current_permissions(self):
         a = self.submit()
         self.users[0].profile.blocked.add(self.org)
@@ -260,6 +277,36 @@ class MediaAccess(TestCase):
         self.employer.post(f"/api/assets/{logo.pk}/approve/", {"consent": False}, format="json")
         self.org.refresh_from_db()
         self.assertIsNone(self.org.logo)
+
+    def test_slideshow_renders_ordered_private_scenes(self):
+        import json
+        from .tasks import process, run
+
+        images = []
+        for color in ("red", "blue"):
+            file = self.root / f"{color}.png"
+            run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:s=180x320",
+                "-frames:v", "1", "-threads", "1", str(file))
+            images.append(SimpleUploadedFile(file.name, file.read_bytes()))
+        with patch("jobs.media.enqueue", side_effect=process), patch("jobs.tasks.scan") as scan:
+            with self.captureOnCommitCallbacks(execute=True):
+                result = self.employer.post("/api/assets/slideshow/", {
+                    "images": images,
+                    "recipe": json.dumps({"template": "night", "framing": "fill", "seconds": 2,
+                                          "captions": ["First", "Second"], "licensed": True, "reviewed": True}),
+                })
+        self.assertEqual(result.status_code, 202, result.data)
+        self.assertEqual(scan.call_count, 2)
+        asset = Asset.objects.get(pk=result.data["id"])
+        self.assertEqual(asset.state, "ready")
+        self.assertEqual(asset.duration, 4)
+        self.assertFalse(asset.approved)
+        root = self.root / "hls" / str(asset.pk)
+        for when, channel in (("0.5", 0), ("2.5", 2)):
+            pixel = run("ffmpeg", "-v", "error", "-i", str(root / "360.m3u8"), "-ss", when,
+                        "-vf", "crop=2:2:10:90", "-frames:v", "1", "-threads", "1",
+                        "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+            self.assertGreater(pixel[channel], 150)
 
     def test_upload_limits(self):
         def upload():

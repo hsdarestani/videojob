@@ -1,5 +1,6 @@
 import { DemoIdentity } from "./Demo";
 import { Federation } from "./Federation";
+import { ProviderLogin } from "./ProviderLogin";
 import { useState, useEffect } from "react";
 import { api, Profile, Company } from "./api";
 
@@ -74,6 +75,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
     <>
       <Support en={en} />
       {!sandbox && <DemoIdentity en={en} />}
+      {!sandbox && me.adult && <ProviderLogin en={en} settings />}
       {candidate && !sandbox && <Federation en={en} />}
       {candidate && (
         <details

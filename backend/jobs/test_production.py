@@ -1,4 +1,6 @@
 from django.test import TestCase, override_settings, Client
+from django.core.files.uploadedfile import SimpleUploadedFile
+from unittest.mock import patch
 from . import test_hiring
 from .models import Asset, ProductionRequest, User, Membership
 
@@ -48,6 +50,33 @@ class ProductionTests(TestCase):
         cmd = {"action":"cancel","id":order.pk}
         self.assertEqual(outsider.post(path, cmd).status_code,404)
         self.assertTrue(self.e.post(path, cmd).data["orders"][0]["cancelled"])
+
+    def test_operator_uploads_working_delivery_then_transfers_ready_clip(self):
+        from django.utils.timezone import now
+
+        order = ProductionRequest.objects.create(owner=self.owner, company=self.org, brief="Example",
+                                                 quote="Scope", quoted=now(), accepted=now())
+        operator = User.objects.create_superuser("delivery-operator")
+        client = Client()
+        client.force_login(operator)
+        path = f"/admin/jobs/productionrequest/{order.pk}/change/"
+        with self.settings(STORAGES={"default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
+                                     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}):
+            with patch("jobs.media.enqueue") as queued:
+                with self.captureOnCommitCallbacks(execute=True):
+                    submitted = client.post(path, {"upload": SimpleUploadedFile("clip.mp4", b"private upload")})
+                self.assertEqual(submitted.status_code, 302)
+                order.refresh_from_db()
+                queued.assert_called_once_with(order.working_video_id)
+            self.assertNotEqual(client.post(path, {"publish_delivery": True}).status_code, 302)
+            video = order.working_video
+            video.state = "ready"
+            video.save(update_fields=["state"])
+            self.assertEqual(client.post(path, {"publish_delivery": True}).status_code, 302)
+            order.refresh_from_db()
+            self.assertEqual(order.video_id, video.pk)
+            self.assertIsNone(order.working_video_id)
+            self.assertEqual(order.video.owner, self.owner)
 
     def test_owner_can_read_runtime_capability_before_opening_orders(self):
         path = f"/api/production/{self.org.pk}/?availability=1"

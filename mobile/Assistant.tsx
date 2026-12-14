@@ -3,9 +3,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { View, Text, Switch } from "react-native";
 import { Api, Job, Profile, Company, AIOptions, AIDraft, aiRequest, aiDraftText, aiTarget, aiStaff } from "./core";
 
-type Props={api:Api;profile:Profile;jobs:Job[];en:boolean;color:string;onApplication:(job:number,text:string)=>Promise<void>;onResume:()=>void};
+type Props={api:Api;profile:Profile;jobs:Job[];en:boolean;color:string;onApplication:(job:number,text:string)=>Promise<void>;onResume:()=>void;onStoryboard?:(text:string)=>void};
 type Attempt={id:string;purpose:string;created:string;state:string;vendor:string;model:string;input_tokens?:number;output_tokens?:number};
-export function Assistant({api,profile,jobs,en,color,onApplication,onResume}:Props) {
+export function Assistant({api,profile,jobs,en,color,onApplication,onResume,onStoryboard}:Props) {
   const t=(de:string,eng:string)=>en?eng:de;
   const labels:Record<string,string>={
     career:t("Berufsberatung","Career advice"),alternatives:t("Neue Berufswege","Alternative careers"),
@@ -98,6 +98,7 @@ export function Assistant({api,profile,jobs,en,color,onApplication,onResume}:Pro
         </>}
         {saved&&btn(t("Lebensläufe öffnen","Open CVs"),onResume)}
         {purpose==="application"&&btn(t("Bewerbungsformular öffnen","Open application form"),()=>run(()=>onApplication(job,text)))}
+        {purpose==="storyboard"&&onStoryboard&&btn(t("An Videostudio übergeben","Send to video studio"),()=>onStoryboard(text))}
         {btn(t("Editor leeren","Clear editor"),clear)}
       </>}
     </View>}
