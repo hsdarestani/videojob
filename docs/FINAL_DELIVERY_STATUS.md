@@ -1,6 +1,27 @@
 # VideoJob final delivery status
 
-## Release continuation · 14 December 2026
+## Public launch checkpoint · 14 December 2026
+
+| Area | Verified status |
+|---|---|
+| Production | `1920ed996448814cb716ec3d5929a1a5464672a0` is live in restricted mode. `93e7ae6` is the rollback revision. Exact-revision CI, the live browser checks, migrations, worker health and the colocated service checks passed. [Application CI](https://github.com/hsdarestani/videojob/actions/runs/49249216373) · [Production promotion](https://github.com/hsdarestani/beonmeet/actions/runs/49254213624) |
+| Apple | Publisher build job `1636` succeeded for signed iOS Build 6. The existing IPA was queued for upload as job `1637`. All six native screenshots were accepted in the existing 1.0 draft, three per language. The upload, draft attachment and review state each require their own confirmation. [Upload](https://github.com/hsdarestani/publisher/actions/runs/49254825686) · [Screenshot verification](https://github.com/hsdarestani/publisher/actions/runs/49254502207) · [Attachment](https://github.com/hsdarestani/publisher/actions/runs/49254852424) · [Review submission](https://github.com/hsdarestani/publisher/actions/runs/49255603684) |
+| Google Play | Android Build 5 is in the production draft. The console marks sign-in details, target audience, ads, government apps, financial features, health, category/contact, privacy URL and store listing complete. Content rating and Data Safety still gate submission. The rating form requires IARC terms acceptance. The email-address disclosure was saved in the Data Safety draft. The developer dashboard also displays a trader status notice. [Play dashboard](https://play.google.com/console/u/0/developers/5407401102636608516/app/4973566133089573823/app-dashboard) |
+| Registration | Approved legal version 1.0 is live. Both enrollment flags are false. The Resend transport probe skipped sending because it requires the scoped key and an authorized mailbox. Publish only the verification records Resend issues for the dedicated subdomain and verify delivery before opening registration. [SMTP probe](https://github.com/hsdarestani/beonmeet/actions/runs/49247652959) · [Live options](https://videojob.smarbiz.sbs/api/identity/options/) |
+
+Sponsored placements and paid features are outside the initial rollout. The iOS review workflow uses manual release so the approved version can be held until public registration is ready.
+
+### Play Data Safety evidence for the remaining answers
+
+| Data | Evidence and declaration implications |
+|---|---|
+| Email and account IDs | Enrollment persists the mailbox for authentication and ownership verification. The system assigns an account ID used to associate the profile, sessions and actions with the correct account. These records are retained for account management, application functionality and account security. [Enrollment](../backend/jobs/identity.py) · [Account and device models](../backend/jobs/models.py) |
+| Age band and role | Public account creation requires age band, account role and consent. The platform retains the resulting eligibility and role flags and uses them to restrict access and visibility. Approved optional profile fields include work history, qualifications and preferences. [Enrollment](../backend/jobs/identity.py) · [Profile fields](../mobile/core.ts) |
+| Profile contact fields | The native profile form accepts optional first name, last name and phone number. City and job preferences can be entered manually. Confirm the full category list against current native entry points before saving the final form. [Native profile and search](../mobile/App.tsx) |
+| Messages, files and media | Native users can exchange messages and provide profile photos, video and application documents. Apply the distinction between collection by VideoJob and specifically initiated disclosure to an employer. Check the visibility and consent flow for each category before relying on the user-initiated sharing exception. [Native app](../mobile/App.tsx) · [Media authorization](../backend/jobs/media.py) · [Google definitions](https://support.google.com/googleplay/android-developer/answer/10787469) |
+| Account and data deletion | The web deletion entry point routes authenticated users to password-confirmed deletion and gives users with access problems a support route. Company ownership requests are reviewed. The bilingual support copy explains how to request deletion of selected data while retaining an account. [Deletion entry point](https://videojob.smarbiz.sbs/account-deletion) · [Privacy controls](../backend/jobs/accounts.py) |
+
+## Earlier release continuation · 14 December 2026
 
 | Area | Verified status |
 |---|---|
