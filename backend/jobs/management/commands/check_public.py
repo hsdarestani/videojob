@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from jobs.identity import public_policy
 from jobs.models import Company, Profile, User
 from jobs.scanner import ready
+from jobs.store_review import REVIEW_ACCOUNTS, REVIEW_CONSENT, REVIEW_TENANT
 
 
 class Command(BaseCommand):
@@ -18,7 +19,12 @@ class Command(BaseCommand):
             raise CommandError("Authenticated mail submission required")
         if (
             User.objects.filter(username="studio@example.invalid", is_active=True).exists()
-            or Profile.objects.filter(sandbox__isnull=False, user__is_active=True).exists()
+            or Profile.objects.filter(sandbox__isnull=False, user__is_active=True).exclude(
+                sandbox=REVIEW_TENANT,
+                consent_version=REVIEW_CONSENT,
+                user__username__in=REVIEW_ACCOUNTS.values(),
+                user__is_staff=False, user__is_superuser=False,
+            ).exists()
             or Company.objects.filter(
                 approved=True, membership__user__username="studio@example.invalid"
             ).exists()

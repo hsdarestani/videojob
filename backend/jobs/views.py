@@ -84,11 +84,13 @@ def role(user, expected):
 def account(r, action):
     SessionAuthentication().enforce_csrf(r)
     from django.conf import settings
+    from .store_review import REVIEW_ACCOUNTS, reviewer
 
-    require(not settings.SANDBOX)
     d = valid(Credentials, r).validated_data
     email = d["email"].lower()
     password = d["password"]
+    review_login = action == "login" and email in REVIEW_ACCOUNTS.values()
+    require(not settings.SANDBOX or (review_login and d["device"]))
     if action == "register":
         from .identity import enabled
 
@@ -115,6 +117,8 @@ def account(r, action):
     else:
         raise ValidationError()
     require(u and u.is_active and hasattr(u, "profile"))
+    if review_login:
+        require(reviewer(u))
     data = Candidate(u.profile).data
     if d["device"]:
         token = token_urlsafe(40)
