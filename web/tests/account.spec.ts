@@ -96,7 +96,11 @@ test("policy and deletion links keep the selected language across phone and desk
         if (width===320 && process.env.VJ_CAPTURE)
           await page.screenshot({path:process.env.VJ_CAPTURE+"/"+route+"-"+lang+".png"});
       }
-      if(lang==="en")await page.getByRole("link",{name:"Deutsch", exact:true}).click();
+      if (lang === "en") {
+        await page.getByRole("link", {name: "Deutsch", exact: true}).press("Enter");
+        await expect(page.getByRole("article")).toBeFocused();
+        await expect(page.locator("html")).toHaveAttribute("lang", "de");
+      }
     }
   }
 });

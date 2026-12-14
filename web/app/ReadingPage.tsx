@@ -7,19 +7,35 @@ import type { ReactNode } from "react";
 export function ReadingPage({ german, english }: { german: ReactNode; english: ReactNode }) {
   useEffect(() => {
     function syncLanguage() {
-      const explicit = location.hash === "#english" ? "en" : location.hash === "#deutsch" ? "de" : null;
-      if (explicit) {
-        document.documentElement.lang = explicit;
-        localStorage.setItem("lang", explicit);
+      const { hash } = location;
+      if (hash === "#english" || hash === "#deutsch") {
+        const language = hash === "#english" ? "en" : "de";
+        document.documentElement.lang = language;
+        try {
+          localStorage.setItem("lang", language);
+        } catch {
+          // A language link also works when browser storage is unavailable.
+        }
         return;
       }
-      if (!location.hash && localStorage.getItem("lang") === "en") {
-        location.replace("#english");
+      document.documentElement.lang = "de";
+      if (!hash) {
+        try {
+          if (localStorage.getItem("lang") === "en") location.replace("#english");
+        } catch {
+          // The German page is available without browser storage.
+        }
+      }
+    }
+    function onLanguageChange() {
+      syncLanguage();
+      if (location.hash === "#english" || location.hash === "#deutsch") {
+        document.getElementById(location.hash.slice(1))?.focus();
       }
     }
     syncLanguage();
-    window.addEventListener("hashchange", syncLanguage);
-    return () => window.removeEventListener("hashchange", syncLanguage);
+    window.addEventListener("hashchange", onLanguageChange);
+    return () => window.removeEventListener("hashchange", onLanguageChange);
   }, []);
 
   return (

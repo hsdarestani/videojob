@@ -2,10 +2,11 @@
 
 ## Current checkpoint · 14 December 2026
 
-- Production is at `93e7ae6b44edc59b39596244f23b26f599bd858c`, with previous `b2812f075148d8b5a10aa08265e311a12b9a0753`. [Production evidence](https://github.com/hsdarestani/beonmeet/actions/runs/49246130165).
-- Release 81 still holds both uploaded Build 5 binaries. [Apple reviewer access](https://github.com/hsdarestani/publisher/actions/runs/49245222348), [review contact](https://github.com/hsdarestani/publisher/actions/runs/49246422149) and the [Business category](https://github.com/hsdarestani/publisher/actions/runs/49185084267) were verified. Keep Android Build 5 for the Swift-only fix.
-- [iOS capture 49243706768](https://github.com/hsdarestani/publisher/actions/runs/49243706768) found a concurrent field-key mutation in the signed-source Expo stack during video loading. Verify that playback and navigation survive the patched simulator run before releasing the replacement iOS build. Continue through the existing Publisher app 6 and the App Store 1.0 draft.
-- Remaining store and enrollment steps are listed at the top of [Final delivery status](FINAL_DELIVERY_STATUS.md). The source of scope remains the original v0.1 and the 128-row [requirements matrix](TRACEABILITY.md). Run `python ops/verify_scope.py` to validate it.
+- Production is at `1920ed996448814cb716ec3d5929a1a5464672a0`, with rollback `93e7ae6b44edc59b39596244f23b26f599bd858c`. [Production evidence](https://github.com/hsdarestani/beonmeet/actions/runs/49254213624)
+- Reuse Publisher app 6, Android release 81 and signed iOS release 82. The six existing localized iPhone screenshots are already in the Apple draft. Resume from the existing upload job and review workflow in [Final delivery status](FINAL_DELIVERY_STATUS.md).
+- Google Play sign-in details are complete. Finish IARC consent and rating, verify the remaining Data Safety claims, and resolve the developer trader prompt as applicable. Read back the production and review state after submission.
+- Public registration is closed pending an authorized Resend account, domain verification, a scoped key and real delivery. Use the existing [mail procedure](LEGAL_AND_MAIL.md) and protected host deployment. Keep paid features disabled for initial rollout.
+- Requirements remain 101 built and 27 partial in the 128-row [requirements matrix](TRACEABILITY.md). Run `python ops/verify_scope.py` to validate the counts.
 
 ## Stage 06 · 13 December 2026
 
