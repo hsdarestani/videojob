@@ -86,11 +86,18 @@ def account(r, action):
     from django.conf import settings
     from .store_review import REVIEW_ACCOUNTS, reviewer
 
+    if settings.SANDBOX:
+        raw = r.data if isinstance(r.data, dict) else {}
+        raw_email = raw.get("email")
+        require(
+            action == "login" and raw.get("device") is True
+            and isinstance(raw_email, str)
+            and raw_email.strip().lower() in REVIEW_ACCOUNTS.values()
+        )
     d = valid(Credentials, r).validated_data
     email = d["email"].lower()
     password = d["password"]
     review_login = action == "login" and email in REVIEW_ACCOUNTS.values()
-    require(not settings.SANDBOX or (review_login and d["device"]))
     if action == "register":
         from .identity import enabled
 
