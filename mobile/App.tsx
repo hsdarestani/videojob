@@ -3,6 +3,7 @@ import { ProviderLogin } from "./ProviderLogin";
 import { PushReminders } from "./PushReminders";
 import { AtsConsent } from "./AtsConnection";
 import { Vacancies } from "./Vacancies";
+import { StoryStudio } from "./StoryStudio";
 import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
 import {InterviewTime} from "./InterviewTime";
@@ -326,6 +327,7 @@ function Workspace() {
     [menu, setMenu] = useState(false),
     [more, canLoad] = useState(false),
     [assets, files] = useState<Asset[]>([]),
+    [storyboard, setStoryboard] = useState(""),
     [documents, choose] = useState<string[]>([]),
     [answers, answer] = useState<string[]>([]),
     [message, write] = useState(""),
@@ -358,6 +360,8 @@ function Workspace() {
     auth("");
     setInvites([]);
     setCards([]);
+    setDeckJob(undefined);
+    setStoryboard("");
     setOffset(0);
     setSchedule(undefined);
     setResumes([]);
@@ -923,6 +927,7 @@ function Workspace() {
           <>
             {txt(t("Rechtliche Informationen", "Legal information"), true)}
             {legalLinks()}
+            {profile.adult && !sandbox && <ProviderLogin api={api} en={en} signedIn onLogin={start} run={run} />}
             {legalPolicy && legalPolicy.version !== profile.legal_version &&
               primary(t("Version bestätigen", "Confirm version") + " " + legalPolicy.version, () => confirm(
                 t("Version bestätigen", "Confirm version") + " " + legalPolicy.version,
@@ -991,6 +996,7 @@ function Workspace() {
         return <AlertsScreen status={status} key={token} api={api} en={en} color={color} openApplication={id=>run(()=>view({id}))}/>;
       case "assistant":
         return <Assistant key={token} api={api} profile={profile} jobs={items} en={en} color={color}
+          onStoryboard={candidate ? undefined : (text) => {setStoryboard(text);run(ownDocuments);}}
           onResume={()=>run(()=>resumeView())}
           onApplication={async(id,text)=>{
             if (!candidate||!profile.adult||!profile.profession.trim()||!profile.city.trim()) throw Error();
@@ -1108,7 +1114,6 @@ function Workspace() {
           privacy && (
             <>
               {txt(t("Datenschutz", "Privacy"), true)}
-              {profile.adult && !sandbox && <ProviderLogin api={api} en={en} signedIn onLogin={start} run={run} />}
               {profile.adult && typeof privacy.application_mail === "boolean" &&
                 button(
                   (privacy.application_mail ? "✓ " : "") + t("Bewerbungsupdates per E-Mail", "Application updates by email"),
@@ -1232,6 +1237,8 @@ function Workspace() {
           {clip && profile.adult && !sandbox && <ClipEditor key={clip.item.uri} uri={clip.item.uri}
             intro={clip.kind==="intro"} en={en} busy={busy} cancel={()=>editClip(undefined)}
             save={recipe=>run(()=>sendDocument(clip.kind,clip.item,recipe))}/>}
+          {!clip && !candidate && !sandbox && profile.adult && <StoryStudio api={api} en={en}
+            storyboard={storyboard} run={run} refresh={ownDocuments} />}
           {!clip && !sandbox && profile.adult && row(...(candidate ? [
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
@@ -1346,6 +1353,12 @@ function Workspace() {
                 .join(" · "),
             )}
             {txt(job.description)}
+            {!!job.match_reasons?.length && txt(
+              t("Warum diese Stelle?", "Why this vacancy?") + " · " + job.match_reasons.map((reason) => ({
+                occupation:t("Wunschberuf","Preferred role"), location:t("Gewünschter Arbeitsort","Preferred location"),
+                pay:t("Gehaltswunsch","Pay preference"), schedule:t("Arbeitsmodell","Work preference"),
+              } as Record<string,string>)[reason]).filter(Boolean).join(" · "),
+            )}
             {candidate&&<SalaryComparison key={job.id} api={api} job={job} en={en} color={color}/>}
             {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
             {job.benefits.length > 0 && txt(job.benefits.join(" · "))}

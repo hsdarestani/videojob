@@ -234,16 +234,21 @@ class HiringTests(TestCase):
     @override_settings(SANDBOX=False)
     @patch.dict(
         os.environ,
-        {"VJ_SIGNATURE_CALLBACK_KEY": "test" * 10, "VJ_SIGNATURE_COUNTRIES": "DE"},
+        {"VJ_SIGNATURE_CALLBACK_KEY": "test" * 10, "VJ_SIGNATURE_COUNTRIES": "DE",
+         "VJ_SIGNATURE_HOSTS": "sign.example.invalid"},
     )
     def test_verified_signature_and_private_feedback(self):
         ident = self.draft()
         self.post(self.e, "deliver", **ident)
         self.post(self.c, "acknowledge", **ident)
         self.post(self.c, "authorize", **ident)
+        self.assertEqual(self.post(self.e, "link", envelope="external-1",
+                                   signing_url="https://elsewhere.example.invalid/flow", **ident).status_code, 403)
         self.assertEqual(
-            self.post(self.e, "link", envelope="external-1", **ident).status_code, 200
+            self.post(self.e, "link", envelope="external-1", signing_url="https://sign.example.invalid/flow",
+                      **ident).status_code, 200
         )
+        self.assertEqual(self.c.get(self.endpoint).data["agreement"]["signing_url"], "https://sign.example.invalid/flow")
 
         def callback(key, age=0, evidence="1" * 64):
             data = json.dumps(

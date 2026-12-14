@@ -71,7 +71,10 @@ export default function LiveRoom() {
   }
 
   useEffect(() => {
-    language(localStorage.lang === "en");
+    const requestedLanguage = new URLSearchParams(location.search).get("lang");
+    const english = requestedLanguage ? requestedLanguage === "en" : localStorage.lang === "en";
+    language(english);
+    document.documentElement.lang = english ? "en" : "de";
     const match = /^#access=([A-Za-z0-9_-]{43})$/.exec(location.hash);
     if (match) ticket.current = match[1];
     if (match) history.replaceState(history.state, "", location.pathname);

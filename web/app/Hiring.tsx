@@ -21,6 +21,7 @@ type Result = {
     consented: string;
     envelope: string;
     signed: string;
+    signing_url?: string;
   };
 };
 
@@ -101,6 +102,9 @@ export function Hiring({
 }: { a: Application; employer: boolean; reload: () => Promise<void> } & Props) {
   const [state, set] = useState<Result>(),
     [sent, done] = useState(false);
+  const [terms, editTerms] = useState("");
+  const [templates, setTemplates] = useState<{id:number;title:string;body:string}[]>();
+  const [templateTitle, nameTemplate] = useState("");
   const t = (de: string, eng: string) => (en ? eng : de);
   const base = "hiring/" + a.id + "/",
     doc = state?.agreement;
@@ -137,6 +141,15 @@ export function Hiring({
       if (action) await reload();
     });
   }
+  function templateChange(method = "GET", id?: number) {
+    run(async () => {
+      const path = base + "templates/" + (id ? `?id=${id}` : "");
+      const payload = method === "POST" ? {title: templateTitle.trim(), body: terms.trim()} : undefined;
+      const result = await api<{templates: {id:number;title:string;body:string}[]}>(path, payload, method);
+      setTemplates(result.templates);
+      if (method === "POST") nameTemplate("");
+    });
+  }
   return (
     <details
       className="hub"
@@ -153,6 +166,22 @@ export function Hiring({
         !doc &&
         employer &&
         ["offer", "negotiation"].includes(state.status) && (
+          <>
+          <details onToggle={(event) => {if (event.currentTarget.open) templateChange();}}>
+            <summary>{t("Vertragsvorlagen", "Contract templates")}</summary>
+            {templates?.map((row) => <div key={row.id} className="row">
+              <button onClick={() => editTerms(row.body)}>{row.title}</button>
+              <button onClick={() => {
+                if (window.confirm(t("Diese Vorlage löschen?", "Delete this template?"))) templateChange("DELETE", row.id);
+              }}>{t("Löschen", "Delete")}</button>
+            </div>)}
+            <label>{t("Vorlagenname", "Template name")}
+              <input value={templateTitle} maxLength={100} onChange={(event) => nameTemplate(event.target.value)} />
+            </label>
+            <button disabled={!templateTitle.trim() || !terms.trim()} onClick={() => templateChange("POST")}>
+              {t("Vertragstext als Vorlage speichern", "Save terms as a template")}
+            </button>
+          </details>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -163,7 +192,8 @@ export function Hiring({
           >
             <label>
               {t("Vertragstext", "Terms")}
-              <textarea name="terms" maxLength={16000} required rows={7} />
+              <textarea name="terms" value={terms} onChange={(event) => editTerms(event.target.value)}
+                maxLength={16000} required rows={7} />
             </label>
             <small>
               {t("Platzhalter", "Placeholders")} ·{" "}
@@ -173,6 +203,7 @@ export function Hiring({
               {t("Entwurf speichern und prüfen", "Save and preview draft")}
             </button>
           </form>
+          </>
         )}
       {state && !doc && !employer && state.status !== "hired" && (
         <p>
@@ -206,6 +237,9 @@ export function Hiring({
                       ? t("Zugestellt", "Delivered")
                       : t("Entwurf", "Draft")}
           </p>
+          {!employer && doc.signing_url && <a className="primary" href={doc.signing_url} target="_blank" rel="noopener noreferrer">
+            {t("Zum Signaturdienst", "Open signing service")}
+          </a>}
           {!doc.signed && state.status !== "hired" && (
             <>
               {employer && !doc.delivered && (
@@ -241,8 +275,10 @@ export function Hiring({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const form = new FormData(e.currentTarget);
                     submit("link", {
-                      envelope: new FormData(e.currentTarget).get("envelope"),
+                      envelope: form.get("envelope"),
+                      signing_url: form.get("signing_url"),
                     });
                   }}
                 >
@@ -252,6 +288,10 @@ export function Hiring({
                       "Signature provider envelope ID",
                     )}
                     <input name="envelope" required maxLength={128} />
+                  </label>
+                  <label>
+                    {t("Persönlicher Signaturlink (optional)", "Personal signing link (optional)")}
+                    <input type="url" name="signing_url" maxLength={800} />
                   </label>
                   <button>{t("Verknüpfen", "Link envelope")}</button>
                 </form>

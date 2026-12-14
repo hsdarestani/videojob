@@ -205,7 +205,7 @@ class Ticket(Record):
 
 from .ai_models import AIAllowance, AIAttempt, AIBudget  # noqa: E402,F401
 
-from .hiring_models import Agreement, HireFeedback, InterviewOptOut  # noqa: E402,F401
+from .hiring_models import Agreement, ContractTemplate, HireFeedback, InterviewOptOut  # noqa: E402,F401
 from .community_models import Talent, Review, Programme, Attendance, Question, Referral, Attribution, Choice, RecruiterLink, CV, ProfileVisit
 
 from .ats_models import ReviewRevision, SpendRevision  # noqa: E402,F401
@@ -251,6 +251,7 @@ class ProductionRequest(Record):
     cancelled = m.DateTimeField(null=True)
     delivered = m.DateTimeField(null=True)
     video = m.OneToOneField(Asset, m.SET_NULL, null=True)
+    working_video = m.OneToOneField(Asset, m.SET_NULL, null=True, related_name="production_work")
 
 
 class ConversationRead(m.Model):

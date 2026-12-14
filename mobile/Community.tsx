@@ -107,7 +107,7 @@ export function Community({api,jobs,candidate,en,color}:{api:Api;jobs:Job[];cand
    {e.video_live&&btn(candidate?t("Livevideo ansehen","Watch live video"):t("Livevideo starten","Start live video"),()=>run(async()=>{
      const {url}=await api<{url:string}>(`programmes/${e.id}/live/ticket/`,{consent:true});
      if(!/^https:\/\/videojob\.smarbiz\.sbs\/live\/\d+#access=[A-Za-z0-9_-]{43}$/.test(url))throw Error();
-     await Linking.openURL(url);
+     await Linking.openURL(url.replace("#access=", `?lang=${en?"en":"de"}#access=`));
    }))}
    {btn(t("Fragen laden","Load questions"),()=>run(()=>roomAction(e.id)))}
  </>}

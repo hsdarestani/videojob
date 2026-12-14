@@ -3,6 +3,7 @@ import { Heading, Skeleton } from "./surfaces";
 import { Building2, Search, Play, RefreshCw } from "lucide-react";
 import { Production } from "./Production";
 import { AtsConnection } from "./AtsConnection";
+import { StoryStudio } from "./StoryStudio";
 import { Federation } from "./Federation";
 import { ProviderLogin, redeemProviderReturn } from "./ProviderLogin";
 import { useEffect, useRef, useState, FormEvent } from "react";
@@ -853,6 +854,13 @@ export default function Home() {
                           </div>
                         )}
                         <p>{job.description}</p>
+                        {!!job.match_reasons?.length && <div>
+                          <strong>{t("Warum diese Stelle?", "Why this vacancy?")}</strong>
+                          <div className="row">{job.match_reasons.map((reason) => <span className="skill" key={reason}>{({
+                            occupation: t("Wunschberuf", "Preferred role"), location: t("Gewünschter Arbeitsort", "Preferred location"),
+                            pay: t("Gehaltswunsch", "Pay preference"), schedule: t("Arbeitsmodell", "Work preference"),
+                          } as Record<string, string>)[reason]}</span>)}</div>
+                        </div>}
                         <Salaries key={job.id} job={job} en={en}/>
                         {job.benefits.length > 0 && (
                           <p>{job.benefits.join(" · ")}</p>
@@ -1290,7 +1298,10 @@ export default function Home() {
                   {upload("logo")}
                   {upload("job")}
                   {!sandbox && (
-                    <Studio en={en} files={files} storyboard={storyboard} />
+                    <>
+                      <Studio en={en} files={files} storyboard={storyboard} />
+                      <StoryStudio en={en} refresh={files} storyboard={storyboard} />
+                    </>
                   )}
                 </>
               ) : (

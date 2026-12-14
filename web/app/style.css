@@ -1052,3 +1052,26 @@ body {
   background: #070a0f;
   border-radius: 0.9rem;
 }
+.storyPreview {
+  position: relative;
+  width: min(100%, 16rem);
+  aspect-ratio: 9 / 16;
+  background: #070a0f;
+  container-type: inline-size;
+}
+.storyPreview img { width: 100%; height: 100%; display: block; }
+.storyPreview strong {
+  position: absolute;
+  top: 76%;
+  inset-inline: 0;
+  height: 9%;
+  display: grid;
+  place-content: center;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 4.1cqw;
+  color: #fff;
+  background: #0d2151e6;
+}
+.storyPreview[data-template="sun"] strong { top: 12%; background: #f9cb47e6; color: #111; }
+.storyPreview[data-template="plain"] strong { background: #000e; }

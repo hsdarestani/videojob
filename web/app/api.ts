@@ -30,6 +30,7 @@ export type Company = {
   description: string;
 };
 export type Job = {
+  match_reasons?: string[];
   office?: string;
   sponsored?: boolean;
   publication_state?: string;
@@ -101,13 +102,20 @@ function serviceError(status: number) {
     return Error(en ? "Check your access or sign in again." : "Zugriff prüfen oder erneut anmelden.");
   if (status === 429)
     return Error(en ? "Too many requests. Please wait a moment." : "Zu viele Anfragen. Bitte kurz warten.");
+  if (status === 404)
+    return Error(en ? "This item is unavailable." : "Dieser Eintrag ist nicht verfügbar.");
+  if (status === 409)
+    return Error(en ? "This item changed. Refresh and retry." : "Der Eintrag wurde geändert. Bitte aktualisieren und erneut versuchen.");
+  if (status >= 400 && status < 500)
+    return Error(en ? "Check your entries and try again." : "Bitte prüfe deine Eingaben und versuche es erneut.");
   return Error(en ? "Unable to reach VideoJob. Please try again." : "VideoJob ist nicht erreichbar. Bitte erneut versuchen.");
 }
 
 async function request(path: string, init: RequestInit = {}) {
+  const language = document.documentElement.lang === "en" ? "en" : "de";
   const result = await fetch("/api/" + path, {
     ...init,
-    headers: { Accept: "application/json", ...init.headers },
+    headers: { Accept: "application/json", "Accept-Language": language, ...init.headers },
     cache: "no-store",
     credentials: "same-origin",
     redirect: "error",
@@ -117,8 +125,21 @@ async function request(path: string, init: RequestInit = {}) {
       result.status >= 500 || [401, 403, 429].includes(result.status))
     throw serviceError(result.status);
   const value = await result.json().catch(() => { throw serviceError(result.status); });
-  if (!result.ok)
-    throw Error(Object.values(value ?? {}).flat().join(" ") || serviceError(result.status).message);
+  if (!result.ok) {
+    const message = Object.values(value ?? {}).flat().filter((item) => typeof item === "string").join(" ");
+    const de: Record<string, string> = {
+      "Video unavailable": "Dieses Video ist nicht verfügbar.",
+      "Storage limit reached": "Dein Speicherlimit ist erreicht.",
+      "Invalid upload size": "Die Dateigröße liegt außerhalb des zulässigen Bereichs.",
+      "Invalid deadline": "Bitte wähle eine gültige Bewerbungsfrist.",
+      "Complete profile": "Bitte vervollständige dein Profil.",
+      "Answer all questions": "Bitte beantworte alle Fragen.",
+      "Select a registered office.": "Bitte wähle eine registrierte Niederlassung.",
+      "Full": "Alle Plätze sind belegt.",
+      "Duplicate": "Für diese Stelle liegt bereits eine Bewerbung vor.",
+    };
+    throw Error((language === "en" ? message : de[message]) || serviceError(result.status).message);
+  }
   return value;
 }
 

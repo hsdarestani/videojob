@@ -1,11 +1,14 @@
 """Private assets. Authorization is evaluated on every request, including HLS segments."""
 
 import re
+from tempfile import TemporaryFile
 from uuid import uuid4
+from zipfile import ZipFile
 
 from os import environ
 
 from django.conf import settings
+from django.core.files import File
 from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404 as one
@@ -46,18 +49,8 @@ def enqueue(pk):
         Asset.objects.filter(pk=pk, state="queued").update(state="quarantine")
 
 
-@extend_schema(request=doc.Upload, responses=dict)
-@api_view(["GET", "POST"])
-def assets(r):
-    if r.method == "GET":
-        return Response(
-            list(
-                Asset.objects.filter(owner=r.user)
-                .order_by("-created")
-                .values("id", "created", "kind", "state", "duration", "approved", "moderation_note", "appeal")
-            )
-        )
-    require(not settings.SANDBOX and r.user.profile.sandbox is None)
+def inspect_upload_request(r, max_size):
+    require(not settings.SANDBOX)
     if not settings.DEV:
         from .scanner import ready
         from rest_framework.exceptions import APIException
@@ -69,8 +62,23 @@ def assets(r):
                 default_detail = "Upload inspection unavailable"
             raise ScannerUnavailable()
     length = r.META.get("CONTENT_LENGTH", "")
-    if not length or not length.isdecimal() or int(length) > 101 * MIB:
+    if not length or not length.isascii() or not length.isdecimal() or len(length) > 10 or int(length) > max_size:
         raise ValidationError("Invalid upload length")
+
+
+@extend_schema(request=doc.Upload, responses=dict)
+@api_view(["GET", "POST"])
+def assets(r):
+    if r.method == "GET":
+        return Response(
+            list(
+                Asset.objects.filter(owner=r.user)
+                .order_by("-created")
+                .values("id", "created", "kind", "state", "duration", "approved", "moderation_note", "appeal")
+            )
+        )
+    require(r.user.profile.sandbox is None)
+    inspect_upload_request(r, 101 * MIB)
     if len(r.FILES) != 1 or len(r.FILES.getlist("file")) != 1:
         raise ValidationError("One file required")
     data = valid(doc.Upload, r).validated_data
@@ -105,6 +113,38 @@ def assets(r):
         a = Asset.objects.create(file=upload, owner=r.user, kind=kind, recipe=recipe)
         transaction.on_commit(lambda: enqueue(a.pk))
     return Response({"id": a.pk}, 202)
+
+
+@extend_schema(request=doc.StoryUpload, responses=dict)
+@api_view(["POST"])
+def slideshow(r):
+    inspect_upload_request(r, 25 * MIB)
+    require(r.user.profile.adult and r.user.profile.role == "employer" and r.user.profile.sandbox is None)
+    form = valid(doc.StoryUpload, r).validated_data
+    edit = doc.StoryRecipe(data=form["recipe"])
+    edit.is_valid(raise_exception=True)
+    recipe = {**edit.validated_data, "source": "slideshow"}
+    images = form["images"]
+    if set(r.FILES) != {"images"} or len(images) != len(recipe["captions"]):
+        raise ValidationError("One image and caption field per scene are required")
+    if any(not 0 < item.size <= 4 * MIB for item in images):
+        raise ValidationError("Images must be at most 4 MiB each")
+    # Archive names are generated here. The worker extracts individually
+    # bounded entries, so no client-supplied paths enter the private storage.
+    with TemporaryFile() as temp:
+        with ZipFile(temp, "w") as archive:
+            for index, item in enumerate(images):
+                with archive.open(f"{index}.image", "w") as scene:
+                    for chunk in item.chunks():
+                        scene.write(chunk)
+        temp.seek(0)
+        with transaction.atomic():
+            one(Profile.objects.select_for_update(), user=r.user, adult=True, role="employer", sandbox=None)
+            if Asset.objects.filter(owner=r.user, kind__in=VIDEOS).count() >= LIMITS[VIDEOS][1]:
+                raise ValidationError("Storage limit reached")
+            asset = Asset.objects.create(file=File(temp, name=uuid4().hex), owner=r.user, kind="job", recipe=recipe)
+            transaction.on_commit(lambda: enqueue(asset.pk))
+    return Response({"id": asset.pk}, 202)
 
 
 @extend_schema(request=doc.Consent, responses={204: None})

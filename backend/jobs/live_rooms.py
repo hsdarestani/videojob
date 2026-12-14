@@ -16,8 +16,9 @@ from django.db import transaction
 from django.utils.timezone import now
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers as s
-from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
+from rest_framework.throttling import SimpleRateThrottle
 
 from .auth import digest
 from .community import programme, visible
@@ -29,6 +30,21 @@ from .views import audit, one, require, valid
 VIEWERS = 8
 PULSE_TIMEOUT = 15
 SIGNAL_TIMEOUT = 30
+LIVE_TOKEN = r"Live ([A-Za-z0-9_-]{43})"
+
+
+class LiveRoomThrottle(SimpleRateThrottle):
+    scope = "live_room"
+    rate = "44/min"
+
+    def get_cache_key(self, request, view):
+        authorization = request.headers.get("Authorization", "")
+        match = re.fullmatch(LIVE_TOKEN, authorization)
+        if match:
+            ref = digest(match[1].encode("ascii"))
+            if cache.get("vj.live.ticket:" + ref):
+                return self.cache_format % {"scope": self.scope, "ident": ref}
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
 def admitted(profile, pk, *, lock=False):
@@ -109,9 +125,10 @@ def authorized_profile(grant):
 @api_view(["POST"])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([LiveRoomThrottle])
 @transaction.atomic
 def signals(r, pk):
-    match = re.fullmatch(r"Live ([A-Za-z0-9_-]{43})", r.headers.get("Authorization", ""))
+    match = re.fullmatch(LIVE_TOKEN, r.headers.get("Authorization", ""))
     require(not settings.SANDBOX and match)
     ref = digest(match[1].encode("ascii"))
     grant = cache.get("vj.live.ticket:" + ref)

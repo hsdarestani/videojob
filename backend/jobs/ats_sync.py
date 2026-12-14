@@ -40,7 +40,7 @@ def manage(r, pk):
     profile = role(r.user, "employer")
     require(not settings.SANDBOX and profile.adult and profile.sandbox is None)
     membership = one(
-        Membership.objects.select_for_update(of=("company",)), user=r.user, owner=True,
+        Membership.objects.select_related("company").select_for_update(of=("company",)), user=r.user, owner=True,
         company_id=pk, company__approved=True, company__sandbox=None,
     )
     existing = AtsAccess.objects.select_for_update().filter(company_id=pk).first()

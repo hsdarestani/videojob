@@ -32,6 +32,7 @@ urlpatterns = (
         path("api/applications/<int:pk>/collaboration/", ats.collaboration),
         path("api/jobs/<int:pk>/costs/", ats.costs),
         path("api/production/<int:pk>/", production.requests),
+        path("api/production/delivery/<int:pk>/<str:name>", production.working_media),
         path("api/privacy/", accounts.privacy),
         path("api/privacy/companies/", accounts.companies_to_block),
         path("api/cvs/", accounts.cvs),

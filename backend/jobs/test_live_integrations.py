@@ -15,11 +15,14 @@ from .push import dispatch_interview_push
 
 @override_settings(SANDBOX=False, IDENTITY_ORIGIN="https://videojob.example.com")
 class IntegrationTests(TestCase):
-    setUp = test_hiring.HiringTests.setUp
     user = test_hiring.HiringTests.user
     application = test_hiring.HiringTests.application
     api = test_hiring.HiringTests.api
     proposal = test_hiring.HiringTests.proposal
+
+    def setUp(self):
+        cache.clear()
+        test_hiring.HiringTests.setUp(self)
 
     def test_oauth_link_signin_and_single_use_callback(self):
         prefix = "/api/identity/providers/"

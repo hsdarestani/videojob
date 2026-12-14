@@ -29,7 +29,8 @@ def flag(text):
 def inspect_video(asset, out, run, *, use_ocr):
     if asset.kind not in ("intro", "job"):
         return ""
-    reason = flag((asset.recipe or {}).get("caption", ""))
+    recipe = asset.recipe or {}
+    reason = flag(" ".join([recipe.get("caption", ""), *recipe.get("captions", [])]))
     if reason or not use_ocr:
         return reason
 

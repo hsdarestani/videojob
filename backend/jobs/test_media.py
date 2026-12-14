@@ -278,6 +278,36 @@ class MediaAccess(TestCase):
         self.org.refresh_from_db()
         self.assertIsNone(self.org.logo)
 
+    def test_slideshow_renders_ordered_private_scenes(self):
+        import json
+        from .tasks import process, run
+
+        images = []
+        for color in ("red", "blue"):
+            file = self.root / f"{color}.png"
+            run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color={color}:s=180x320",
+                "-frames:v", "1", "-threads", "1", str(file))
+            images.append(SimpleUploadedFile(file.name, file.read_bytes()))
+        with patch("jobs.media.enqueue", side_effect=process), patch("jobs.tasks.scan") as scan:
+            with self.captureOnCommitCallbacks(execute=True):
+                result = self.employer.post("/api/assets/slideshow/", {
+                    "images": images,
+                    "recipe": json.dumps({"template": "night", "framing": "fill", "seconds": 2,
+                                          "captions": ["First", "Second"], "licensed": True, "reviewed": True}),
+                })
+        self.assertEqual(result.status_code, 202, result.data)
+        self.assertEqual(scan.call_count, 2)
+        asset = Asset.objects.get(pk=result.data["id"])
+        self.assertEqual(asset.state, "ready")
+        self.assertEqual(asset.duration, 4)
+        self.assertFalse(asset.approved)
+        root = self.root / "hls" / str(asset.pk)
+        for when, channel in (("0.5", 0), ("2.5", 2)):
+            pixel = run("ffmpeg", "-v", "error", "-i", str(root / "360.m3u8"), "-ss", when,
+                        "-vf", "crop=2:2:10:90", "-frames:v", "1", "-threads", "1",
+                        "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+            self.assertGreater(pixel[channel], 150)
+
     def test_upload_limits(self):
         def upload():
             return self.candidate.post(

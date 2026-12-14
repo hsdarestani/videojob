@@ -77,6 +77,7 @@ export type Company = {
   premium?: boolean;
 };
 export type Job = {
+  match_reasons?: string[];
   office?: string;
   sponsored?: boolean;
   id: number;
@@ -542,6 +543,7 @@ export type AlertFeed = {
   visits: {id:number;company__name:string;day:string}[];
 };
 export type Agreement = {
+  signing_url?: string;
   reference:string;terms:string;digest:string;created:string;
   delivered:string|null;acknowledged:string|null;consented:string|null;
   envelope:string|null;signed:string|null;evidence_digest:string;voided:string|null;
