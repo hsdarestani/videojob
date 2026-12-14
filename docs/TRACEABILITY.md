@@ -173,7 +173,7 @@ Built counts working implementations, including the five below. This classificat
 | **F-028** | Partial. Real 91-second clip rejected in FFmpeg validation. Added preflight and owner preview. Protected upload and playback on devices still open. |
 | **F-036** | Partial. Badge and revocation fixture only. Real verification vendor and privacy review open. |
 | **F-046** | Built. Both interest paths exercised with real local accounts. Anonymous acceptance opens the conversation with disclosure locked. The employer receives an empty snapshot until consent. Reduced-motion styling applies to the match. |
-| **F-055** | Partial. Scheduled interviews export calendar files on web and share them on Android and iOS, with a stable event identifier. External calendar authorization and duplicate reconciliation remain open. |
+| **F-055** | Partial. Scheduled interviews export calendar files on web and share them on Android and iOS, with a stable event identifier. Web can export one confirmed event. The API rechecks participation and returns the same calendar UID as the full export. External calendar authorization and duplicate reconciliation remain open. |
 | **F-057** | Partial. Verify token rotation, opt-out and delivery over real push channels. |
 | **F-063** | Partial. Company locations are supported. Individual office access grants remain incomplete. |
 | **F-071** | Partial. Added size feedback and worker checks for 181-second clips. The private production scanner accepted a clean file and rejected the standard antivirus test file. End-to-end gallery upload and storage acceptance remain open. |
@@ -193,8 +193,8 @@ Built counts working implementations, including the five below. This classificat
 | **F-123** | Partial. Verify entitlement changes on live premium company profiles. |
 | **F-124** | Partial. Verify candidate purchase, restore and revocation. |
 | **F-126** | Partial. Verify metering and refunds against actual paid AI entitlements. |
-| **F-127** | Partial. Employers can reach the video-production workflow from signed native builds and web when commercial terms are enabled. Verify real quote approval, fulfilment and delivery with the operator. |
+| **F-127** | Partial. Employers can reach the video-production workflow from signed native builds and web when commercial terms are enabled. Delivered clips now play in the owner's private web panel through the existing media permissions. Verify real quote approval, fulfilment and delivery with the operator. |
 | **F-134** | Partial. Quarantine and appeal paths exist. The production scanner passed the isolated clean and standard-test probes without a public port. Live moderation decisions and public-policy cutover remain open. |
-| **F-136** | Partial. Verify authorized live invoices, receipts, failed payment recovery and cancellations. |
-| **F-139** | Partial. Language persistence and bilingual legal views tested. Remaining localized screens need full coverage. |
+| **F-136** | Partial. The scoped ledger exposes recorded dates and amounts, and the web statement shows EUR and CHF totals per invoice. Verify authorized live invoices, receipts, failed payment recovery and cancellations. |
+| **F-139** | Partial. Web language selection now carries across legal, support and account deletion pages. Chromium verified both languages and selection persistence. Remaining localized screens need full coverage. |
 | **F-140** | Partial. Expo exports and prebuild are insufficient for shared device acceptance. |

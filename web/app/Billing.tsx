@@ -7,7 +7,13 @@ type Statement = {
   available: boolean;
   subscription: string | null;
   until: string | null;
-  invoices: { invoice: string; hosted: string }[];
+  invoices: {
+    invoice: string;
+    hosted: string;
+    created?: string;
+    amount_minor?: number | null;
+    currency?: string;
+  }[];
 };
 
 export function Billing({
@@ -68,12 +74,16 @@ function StatementView({
       .then((value) => {
         if (mounted) show(value);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (mounted) fail(true);
+      });
     return () => {
       mounted = false;
     };
   }, [path]);
-  if (!statement) return null;
+  if (!statement) return failed ? (
+    <p role="status">{en ? "Billing information could not be loaded." : "Die Abrechnung konnte nicht geladen werden."}</p>
+  ) : null;
   async function checkout() {
     wait(true);
     fail(false);
@@ -132,14 +142,29 @@ function StatementView({
         {!statement.invoices.length && (
           <p>{en ? "No invoices yet." : "Noch keine Rechnungen."}</p>
         )}
-        {statement.invoices.map(({ invoice, hosted },index) =>
-          hosted ? (
-            <a key={invoice} href={hosted} rel="noreferrer" target="_blank">
-              {en?"View invoice":"Rechnung ansehen"} · {index+1} ↗
-            </a>
-          ) : (
-            <span key={invoice}>{en?"Invoice":"Rechnung"} {index+1} · {en?"Link unavailable":"Link nicht verfügbar"}</span>
-          ),
+        {statement.invoices.length > 0 && (
+          <ul className="stack">
+            {statement.invoices.map(({ invoice, hosted, created, amount_minor, currency }) => {
+              const locale = en ? "en-GB" : "de-DE";
+              const amount = typeof amount_minor === "number" &&
+                (currency === "eur" || currency === "chf")
+                ? new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount_minor / 100)
+                : null;
+              const recorded = created ? new Date(created).toLocaleDateString(locale) : null;
+              return (
+                <li key={invoice}>
+                  {hosted ? (
+                    <a href={hosted} rel="noreferrer" target="_blank">
+                      {en ? "View invoice" : "Rechnung ansehen"} · {invoice}
+                    </a>
+                  ) : <span>{invoice} · {en ? "Link unavailable" : "Link nicht verfügbar"}</span>}
+                  {(amount || recorded) && <div>
+                    {[amount, recorded && ((en ? "Recorded " : "Erfasst am ") + recorded)].filter(Boolean).join(" · ")}
+                  </div>}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </details>

@@ -47,8 +47,10 @@ def billing(r):
                 "available": available,
                 "subscription": str(active.pk) if active else None,
                 "until": active.paid_until if active else None,
-                "invoices": list(invoices.order_by("-created").values("invoice", "hosted")[:50]),
-            })
+                "invoices": list(invoices.order_by("-created", "-pk").values(
+                    "invoice", "hosted", "created", "amount_minor", "currency",
+                )[:50]),
+            }, headers={"Cache-Control": "private, no-store"})
         if r.data.get("action") == "cancel":
             require(active and active.provider_ref and r.data.get("consent") is True
                     and str(active.pk) == r.data.get("subscription"))

@@ -1,5 +1,17 @@
 # VideoJob final delivery status
 
+## Release continuation · 14 December 2026
+
+| Area | Verified status |
+|---|---|
+| Production | `b2812f075148d8b5a10aa08265e311a12b9a0753` is live. Four browser smoke scenarios, worker health, migrations and colocated applications passed. [Promotion 49243665964](https://github.com/hsdarestani/beonmeet/actions/runs/49243665964) |
+| Follow-up | [PR #2](https://github.com/hsdarestani/videojob/pull/2) contains per-interview ICS files, private delivered-video previews, language persistence and invoice presentation. Focused calendar, production, billing and Chromium locale checks passed. |
+| Apple | Build 5 is valid and attached to version 1.0. The API read succeeded on retry. Candidate reviewer access is attached and verified. Export compliance, native iPhone captures and final submission are still pending. [Store read](https://github.com/hsdarestani/publisher/actions/runs/49227069387) · [Reviewer access](https://github.com/hsdarestani/publisher/actions/runs/49245222348) · [iPhone capture](https://github.com/hsdarestani/publisher/actions/runs/49243706768) |
+| Google Play | Build 5 remains in the production draft. Privacy URL, Business category and Financial features were saved. Review remains gated by Ads, Sign in details, Target audience, Content rating, Data safety and store-listing completion. Trader status is also outstanding. [Play dashboard](https://play.google.com/console/u/0/developers/5407401102636608516/app/4973566133089573823/app-dashboard) |
+| Registration | Approved bilingual legal version 1.0 is live. The isolated scanner passed preflight. The dedicated authenticated SMTP sender and received verification/reset messages remain pending. Email links and signup are closed. [Live enrollment options](https://videojob.smarbiz.sbs/api/identity/options/) |
+
+The candidate credentials for Apple came from the existing encrypted handover. The same account can be entered in Google Play’s protected App access form. The Ads declaration requires the launch decision for sponsored job placements. The release includes the sponsored-feed interface and live paid boosts are disabled. The requirements remain **101 built, 27 partial**. See the [requirements register](TRACEABILITY.md) for per-ID evidence and outstanding acceptance.
+
 ## Acceptance batch after 7bfcb88
 
 The [requirements register](TRACEABILITY.md) now records **101 built, 27 partial**. F-001, F-003, F-046, F-101 and F-105 have working development paths with browser evidence. These are not five full native or release acceptances. The [browser record](UX_AUDIT.md) includes paired accounts, private disclosure, unread synchronization and confirmed booking cancellation.
