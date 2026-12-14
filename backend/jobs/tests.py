@@ -951,6 +951,10 @@ class Workflows(TestCase):
         file = self.c.get("/api/calendar/?download=ics").content
         self.assertEqual(file.count(b"BEGIN:VEVENT"), 1)
         self.assertNotIn(b"spoof", file)
+        single = f"/api/calendar/?download=ics&interview={result.data['id']}"
+        self.assertEqual(self.c.get(single).content, file)
+        self.assertEqual(self.out.get(single).status_code, 404)
+        self.assertEqual(self.c.get("/api/calendar/?download=ics&interview=invalid").status_code, 400)
 
 
 @override_settings(SANDBOX=True)

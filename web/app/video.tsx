@@ -173,9 +173,12 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
 }
 
 export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
+  return <PrivateVideoPreview id={id} en={en} label={en ? "Introduction video" : "Vorstellungsvideo"} />;
+}
+
+export function PrivateVideoPreview({ id, en, label }: { id: string; en: boolean; label: string }) {
   const [open, show] = useState(false);
   const [muted, mute] = useState(true);
-  const label = en ? "Introduction video" : "Vorstellungsvideo";
   return (
     <details onToggle={(event) => show(event.currentTarget.open)}>
       <summary>{label}</summary>

@@ -776,21 +776,27 @@ function CalendarPanel({
         </p>
       )}
       {items?.map((m) => (
-        <button onClick={() => enter(m.application_id)} key={m.id}>
-          {new Date(m.starts).toLocaleString(en ? "en-GB" : "de-DE")}
-          {m.ends
-            ? " – " + new Date(m.ends).toLocaleString(en ? "en-GB" : "de-DE")
-            : ""}{" "}
-          ·{" "}
-          {(
-            {
-              video: t("Video", "Video"),
-              phone: t("Telefon", "Phone"),
-              onsite: t("Vor Ort", "On site"),
-            } as Record<string, string>
-          )[m.meeting] || m.meeting}{" "}
-          · {m.application__job__title}
-        </button>
+        <div className="row" key={m.id}>
+          <button onClick={() => enter(m.application_id)}>
+            {new Date(m.starts).toLocaleString(en ? "en-GB" : "de-DE")}
+            {m.ends
+              ? " – " + new Date(m.ends).toLocaleString(en ? "en-GB" : "de-DE")
+              : ""}{" "}
+            ·{" "}
+            {(
+              {
+                video: t("Video", "Video"),
+                phone: t("Telefon", "Phone"),
+                onsite: t("Vor Ort", "On site"),
+              } as Record<string, string>
+            )[m.meeting] || m.meeting}{" "}
+            · {m.application__job__title}
+          </button>
+          <a href={`/api/calendar/?download=ics&interview=${m.id}`}
+            aria-label={t("Termin exportieren", "Export appointment") + ": " + m.application__job__title}>
+            <Download size={16} aria-hidden /> ICS
+          </a>
+        </div>
       ))}
       {items?.length === 0 && <p>{t("Keine Termine", "No appointments")}</p>}
     </details>

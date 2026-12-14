@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, Company } from "./api";
+import { PrivateVideoPreview } from "./video";
 type Order = {
   id: number;
   brief: string;
@@ -44,7 +45,7 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
     <details
       className="hub"
       onToggle={(e) => {
-        if (e.currentTarget.open) run();
+        if (e.target === e.currentTarget && e.currentTarget.open) run();
       }}
     >
       <summary>
@@ -95,19 +96,12 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
               </p>
               {o.video_id ? (
                 <>
-                  <a
-                    href={"/api/assets/" + o.video_id + "/thumbnail.jpg"}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t("Vorschau", "Preview")}
-                  </a>
-                  <p>
-                    {t(
-                      "Zur Freigabe die Seite neu laden und die Medien prüfen.",
-                      "Reload and review your media before approving.",
-                    )}
-                  </p>
+                  <PrivateVideoPreview id={o.video_id} en={en}
+                    label={t("Geliefertes Video abspielen", "Play delivered video")} />
+                  <p>{t(
+                    "Das Video bleibt privat, bis du es freigibst.",
+                    "The video stays private until you approve it.",
+                  )}</p>
                 </>
               ) : (
                 t("Video entfernt", "Video removed")

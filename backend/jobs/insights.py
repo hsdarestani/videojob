@@ -151,13 +151,20 @@ def calendar(r):
                 ]
             )
         )
+    event_id = r.query_params.get("interview")
+    if event_id is not None:
+        if not event_id.isascii() or not event_id.isdecimal() or not 1 <= len(event_id) <= 18:
+            raise ValidationError({"interview": "Invalid interview ID."})
+        events = [one(q, pk=int(event_id))]
+    else:
+        events = q[:250]
     # Stable UTC events. No free text, participant names, links or private notes in external calendars.
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN", "CALSCALE:GREGORIAN"]
 
     def utc(dt):
         return dt.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-    for item in q[:250]:
+    for item in events:
         lines.extend(
             [
                 "BEGIN:VEVENT",
