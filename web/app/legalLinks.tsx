@@ -18,7 +18,7 @@ export function LegalLinks({ en = false }: { en?: boolean }) {
 
 let verification: Promise<{ approved_legal_version?: string }> | undefined;
 export function LegalNotice({ en }: { en: boolean }) {
-  const [approved, markApproved] = useState(false);
+  const [approved, markApproved] = useState<boolean | null>(null);
   useEffect(() => {
     verification ??= api<{ approved_legal_version?: string }>("identity/options/").finally(() => { verification = undefined; });
     void verification
@@ -27,8 +27,8 @@ export function LegalNotice({ en }: { en: boolean }) {
   }, []);
   return (
     <p>
-      Version {LEGAL_VERSION}
-      {!approved && (en ? " · Draft for approval" : " · Entwurf zur Freigabe")}
+      {"Version " + LEGAL_VERSION}
+      {approved === false && (en ? " · Draft for approval" : " · Entwurf zur Freigabe")}
     </p>
   );
 }
