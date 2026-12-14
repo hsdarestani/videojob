@@ -90,11 +90,11 @@ def account(r, action):
         raw = r.data if isinstance(r.data, dict) else {}
         raw_email = raw.get("email")
         require(
-            action == "login" and raw.get("device") is True
-            and isinstance(raw_email, str)
+            action == "login" and isinstance(raw_email, str)
             and raw_email.strip().lower() in REVIEW_ACCOUNTS.values()
         )
     d = valid(Credentials, r).validated_data
+    require(not settings.SANDBOX or d["device"])
     email = d["email"].lower()
     password = d["password"]
     review_login = action == "login" and email in REVIEW_ACCOUNTS.values()
