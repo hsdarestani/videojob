@@ -92,7 +92,7 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
             <>
               <p>
                 {t("Geliefert", "Delivered")} ·{" "}
-                {new Date(o.delivered).toLocaleString()}
+                {new Date(o.delivered).toLocaleString(en ? "en-GB" : "de-DE")}
               </p>
               {o.video_id ? (
                 <>
@@ -110,7 +110,7 @@ export function Production({ company, en }: { company: Company; en: boolean }) {
           ) : o.accepted ? (
             <p>
               {t("Angenommen", "Accepted")} ·{" "}
-              {new Date(o.accepted).toLocaleString()}
+              {new Date(o.accepted).toLocaleString(en ? "en-GB" : "de-DE")}
             </p>
           ) : (
             <>

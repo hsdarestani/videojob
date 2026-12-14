@@ -419,7 +419,7 @@ function Members({
               onClick={() => change({ action: "cancel", id: p.id })}
             >
               {t("Einladung zurückziehen", "Cancel invitation")} #{p.id} ·{" "}
-              {new Date(p.created).toLocaleString()}
+              {new Date(p.created).toLocaleString(en ? "en-GB" : "de-DE")}
             </button>
           ))}
           {team.members.map((m) => (

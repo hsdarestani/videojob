@@ -44,3 +44,15 @@ Build the web image with `--build-arg NEXT_PUBLIC_SANDBOX=0` for the public rele
 The public preflight requires the approved policy version, verified authenticated SMTP, healthy file scanning and retired synthetic accounts and listings. Leave demo data and the registration flag as they are until the operator, policy, authorized sender and mailbox readback have been confirmed. The review contact can use the existing protected deployment and store account interfaces to supply these values.
 
 Run the public configuration's `python manage.py retire_preview` as a dry run before the cutover. Once the public configuration passes the legal, mail and scanner prerequisites, drain the preview API and run `retire_preview --apply` in that configuration. The command deactivates the expiring preview accounts and withdraws their listings without deleting their records. Dedicated store reviewer accounts and their isolated sample jobs remain available for review.
+
+### Free-plan delivery protection
+
+The application requires the verified sender marker, nonempty SMTP credentials and exactly
+one encrypted submission mode at runtime, in both the API and worker. The marker must
+not be set until the isolated transport probe and actual mailbox delivery are confirmed.
+For the Resend SMTP host, the shared cache reserves at most 90 send attempts per UTC day
+and 2,700 per UTC month, of which at most 20 per day are optional application notices.
+Failed attempts count conservatively. Quota exhaustion cannot create a usable verification
+link for an unsent message. This is a best-effort application safeguard: the provider's
+Free-plan quota is authoritative across cache restarts, probes and other senders. Do not
+enable paid overages. In-app notices remain available independently.

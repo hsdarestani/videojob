@@ -1,5 +1,13 @@
 # Engineering handover
 
+## Final launch continuation · 14 December 2026
+
+- The live restricted homepage loaded. Both Cloud Browser store sessions redirect to their sign-in forms; the supplied Publisher release 82 page returned HTTP 404. The existing Publisher repository still contains the pinned Build 6 submission workflow. No new store declarations or submissions have been confirmed.
+- Source-backed remaining declarations are in [STORE_PRIVACY_CHECKLIST.md](STORE_PRIVACY_CHECKLIST.md). Maintain the original releases and legal text.
+- Tightened the runtime email gate in API and worker, including the verified-sender marker and authenticated encryption; added best-effort free Resend attempt budgets with a separate optional notification cap. Four focused mailbox tests passed locally. No sender credentials or live delivery have appeared. Leave public enrollment closed.
+- Updated the web editor so changing a trim, template or caption stops playback and invalidates the review and approval; distinguish a successful upload from a failed refresh. Team invitation and delivered-video date formatting now follow the selected language. Keep F-073/F-079/F-139 partial pending applicable acceptance and broader scope. No native binary or screenshot changes.
+- Existing restricted deployment remains the last verified revision until exact-head CI and the scoped rollout succeed.
+
 ## Current checkpoint · 14 December 2026
 
 - Production is at `9b15ac0abfee1c58455834108ca58b9ab7f29129`, following `1920ed9`. [Production evidence](https://github.com/hsdarestani/beonmeet/actions/runs/49257285241)

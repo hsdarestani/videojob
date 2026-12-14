@@ -23,6 +23,19 @@ export function Studio({
   const [busy, wait] = useState(false),
     [notice, report] = useState("");
   const video = useRef<HTMLVideoElement>(null);
+  const previewStarted = useRef(false);
+  function invalidatePreview() {
+    previewStarted.current = false;
+    video.current?.pause();
+    review(false);
+    license(false);
+  }
+  function finishPreview(element: HTMLVideoElement) {
+    if (!previewStarted.current || element.currentTime < end - 0.05) return;
+    previewStarted.current = false;
+    element.pause();
+    review(true);
+  }
   const still = file?.type.startsWith("image/");
   const valid =
     !!file &&
@@ -66,14 +79,13 @@ export function Studio({
       );
       review(false);
       license(false);
-      await files();
+      try {
+        await files();
+      } catch {
+        report(t("Kopie gespeichert. Bitte Dateiliste aktualisieren.", "Copy saved. Refresh your file list."));
+      }
     } catch {
-      report(
-        t(
-          "Speichern oder Aktualisieren fehlgeschlagen. Prüfe deine Dateien.",
-          "Could not save or refresh. Check your files.",
-        ),
-      );
+      report(t("Speichern fehlgeschlagen. Bitte erneut versuchen.", "Could not save. Please retry."));
     } finally {
       wait(false);
     }
@@ -100,8 +112,7 @@ export function Studio({
               const f = e.target.files?.[0];
               source("");
               pick(undefined);
-              review(false);
-              license(false);
+              invalidatePreview();
               from(0);
               report("");
               if (!f) return;
@@ -160,11 +171,9 @@ export function Studio({
                     to(d);
                   }}
                   onTimeUpdate={(e) => {
-                    if (e.currentTarget.currentTime >= end) {
-                      e.currentTarget.pause();
-                      review(true);
-                    }
+                    if (e.currentTarget.currentTime >= end) finishPreview(e.currentTarget);
                   }}
+                  onEnded={(e) => finishPreview(e.currentTarget)}
                 />
               )}
               {(template !== "plain" || caption) && (
@@ -200,8 +209,7 @@ export function Studio({
                   value={start}
                   onChange={(e) => {
                     from(Number(e.target.value));
-                    review(false);
-                    license(false);
+                    invalidatePreview();
                   }}
                 />
               </label>
@@ -216,8 +224,7 @@ export function Studio({
                 value={end}
                 onChange={(e) => {
                   to(Number(e.target.value));
-                  review(false);
-                  license(false);
+                  invalidatePreview();
                 }}
               />
             </label>
@@ -227,8 +234,7 @@ export function Studio({
                 value={template}
                 onChange={(e) => {
                   style(e.target.value);
-                  review(false);
-                  license(false);
+                  invalidatePreview();
                 }}
               >
                 <option value="night">{t("Nacht", "Night")}</option>
@@ -241,8 +247,7 @@ export function Studio({
                 type="button"
                 onClick={() => {
                   write(storyboard.replace(/\s+/g, " ").trim().slice(0, 23));
-                  review(false);
-                  license(false);
+                  invalidatePreview();
                 }}
               >
                 {t(
@@ -261,8 +266,7 @@ export function Studio({
                 value={caption}
                 onChange={(e) => {
                   write(e.target.value);
-                  review(false);
-                  license(false);
+                  invalidatePreview();
                 }}
               />
             </label>
@@ -270,17 +274,19 @@ export function Studio({
               type="button"
               disabled={!valid}
               onClick={async () => {
+                invalidatePreview();
+                report("");
                 const v = video.current;
                 if (v) {
                   v.currentTime = start;
+                  previewStarted.current = true;
                   try {
                     await v.play();
                   } catch {
+                    previewStarted.current = false;
                     report(t("Video nicht abspielbar", "Cannot play video"));
-                    return;
                   }
-                }
-                if (!v) review(true);
+                } else if (still) review(true);
               }}
             >
               {t("Vorschau prüfen", "Review preview")}

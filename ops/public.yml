@@ -7,7 +7,6 @@ services:
       VJ_SANDBOX: '0'
       VJ_PRIVATE_SCANNER: '1'
       VJ_CHECKOUT_ORIGIN: https://videojob.smarbiz.sbs
-      VJ_SENDER_VERIFIED: ${VJ_SENDER_VERIFIED:-0}
       VJ_BILLING_LIVE: ${VJ_BILLING_LIVE:-0}
       VJ_CATALOG_APPROVED: ${VJ_CATALOG_APPROVED:-}
       VJ_STRIPE_KEY: ${VJ_STRIPE_KEY:-}

@@ -1252,6 +1252,7 @@ class Mailbox(TransactionTestCase):
         IDENTITY_ORIGIN="https://videojob.smarbiz.sbs",
         IDENTITY_RECIPIENTS=set(),
         DEFAULT_FROM_EMAIL="verify@videojob.smarbiz.sbs",
+        EMAIL_SENDER_VERIFIED=True,
         EMAIL_HOST_USER="synthetic-mail-user",
         EMAIL_HOST_PASSWORD="synthetic-mail-password",
         ENROLLMENT_POLICY_VERSION="public-test-1",
@@ -1263,6 +1264,13 @@ class Mailbox(TransactionTestCase):
         from .tasks import deliver_public_link
         from django.core import mail
 
+        for unsafe in (
+            {"EMAIL_SENDER_VERIFIED": False},
+            {"EMAIL_HOST_USER": "", "EMAIL_HOST_PASSWORD": ""},
+            {"EMAIL_USE_SSL": False, "EMAIL_USE_TLS": False},
+        ):
+            with self.settings(**unsafe):
+                self.assertFalse(self.c.get("/api/identity/options/").data["email_links"])
         with self.settings(ENROLLMENT_TERMS_URL=""):
             self.assertFalse(self.c.get("/api/identity/options/").data["email_links"])
         with self.settings(LEGAL_APPROVED_VERSION=""):
@@ -1335,3 +1343,19 @@ class Mailbox(TransactionTestCase):
             ).status_code,
             204,
         )
+
+    @override_settings(EMAIL_HOST="smtp.resend.com")
+    def test_resend_free_capacity_and_notice_reservation(self):
+        from .identity import reserve_resend_capacity
+        from django.utils.timezone import now
+
+        for _ in range(20):
+            self.assertTrue(reserve_resend_capacity(notice=True))
+        self.assertFalse(reserve_resend_capacity(notice=True))
+        for _ in range(70):
+            self.assertTrue(reserve_resend_capacity())
+        self.assertFalse(reserve_resend_capacity())
+        cache.clear()
+        cache.set(f"mail-budget.monthly.{now().date():%Y-%m}", 2699, 3600)
+        self.assertTrue(reserve_resend_capacity())
+        self.assertFalse(reserve_resend_capacity())

@@ -15,6 +15,7 @@ from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.utils.crypto import salted_hmac
+from django.utils.timezone import now
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers as s
 from rest_framework.authentication import SessionAuthentication
@@ -61,7 +62,10 @@ def public_policy():
         or not settings.EMAIL_HOST
         or not re.fullmatch(r"[a-zA-Z0-9._-]{1,30}", settings.ENROLLMENT_POLICY_VERSION)
         or settings.LEGAL_APPROVED_VERSION != settings.ENROLLMENT_POLICY_VERSION
-        or bool(settings.EMAIL_HOST_USER) != bool(settings.EMAIL_HOST_PASSWORD)
+        or not settings.EMAIL_SENDER_VERIFIED
+        or not settings.EMAIL_HOST_USER
+        or not settings.EMAIL_HOST_PASSWORD
+        or settings.EMAIL_USE_TLS == settings.EMAIL_USE_SSL
     ):
         return None
     try:
@@ -127,12 +131,40 @@ def send_application_notice(event):
     else:
         subject = "VideoJob · Neuigkeiten zur Bewerbung"
         message = "Es gibt Neuigkeiten zu deinen Bewerbungen. Melde dich bei VideoJob an, um sie anzusehen."
-    mail_or_fail(subject, f"{message}\n\n{settings.IDENTITY_ORIGIN}/", user.email)
+    mail_or_fail(subject, f"{message}\n\n{settings.IDENTITY_ORIGIN}/", user.email, notice=True)
 
 
-def mail_or_fail(subject, message, email):
+def reserve_resend_capacity(*, notice=False):
+    """Best-effort local ceilings below the provider's free-plan quotas.
+
+    Send attempts (including ambiguous SMTP failures) count conservatively. The
+    shared cache's atomic increments prevent concurrent workers oversending.
+    The provider remains the final quota authority if the cache is restarted.
+    Optional notices use at most 20 daily attempts, leaving capacity for links.
+    """
+    if settings.EMAIL_HOST.lower().rstrip(".") != "smtp.resend.com":
+        return True
+    day = now().date()
+    counters = [
+        (f"mail-budget.daily.{day.isoformat()}", 90, 172800),
+        (f"mail-budget.monthly.{day:%Y-%m}", 2700, 35 * 86400),
+    ]
+    if notice:
+        counters.insert(0, (f"mail-budget.notice.{day.isoformat()}", 20, 172800))
+    for key, limit, ttl in counters:
+        cache.add(key, 0, timeout=ttl)
+        if cache.incr(key) > limit:
+            return False
+    return True
+
+
+def mail_or_fail(subject, message, email, *, notice=False):
+    if not reserve_resend_capacity(notice=notice):
+        return False
     try:
-        send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [email])
+        if send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [email]) != 1:
+            raise RuntimeError("VideoJob mailbox delivery failed")
+        return True
     except (OSError, smtplib.SMTPException):
         # SMTP errors can contain recipient addresses or provider credentials.
         raise RuntimeError("VideoJob mailbox delivery failed") from None
@@ -199,7 +231,9 @@ def deliver(email, purpose, language):
         else "Dieser Link gilt 30 Minuten. Falls du ihn nicht angefordert hast, ignoriere die E-Mail."
     )
     try:
-        mail_or_fail("VideoJob · " + label, f"{label}\n\n{url}\n\n{note}", email)
+        sent = mail_or_fail("VideoJob · " + label, f"{label}\n\n{url}\n\n{note}", email)
+        if not sent and key:
+            cache.delete(key)
     except RuntimeError:
         if key:
             cache.delete(key)
