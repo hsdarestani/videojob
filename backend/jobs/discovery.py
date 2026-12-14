@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
-from django.db.models import Q, Count, Case, When, IntegerField, F, Value, Prefetch
-from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest
+from django.db.models import Q, Count, Case, When, IntegerField, F, Value, Prefetch, Window
+from django.db.models.functions import ACos, Cos, Sin, Radians, Least, Greatest, RowNumber
 from django.utils.timezone import now
 from rest_framework.exceptions import ValidationError
 from .models import Application, Asset, Job, Signal
@@ -250,6 +250,15 @@ def feed(p, params, *, digest_day=None):
         .prefetch_related(Prefetch("videos", queryset=Asset.objects.select_related("owner__profile")))
     )
     order = [] if mode == "latest" else ["-score"]
+    if mode == "for-you" and digest_day is None:
+        # Show each employer's highest-ranked vacancy before repeat entries
+        # with the same relevance. A better match keeps its position.
+        q = q.annotate(employer_position=Window(
+            expression=RowNumber(),
+            partition_by=[F("company_id"), F("score")],
+            order_by=[F("publish").desc(), F("pk").desc()],
+        ))
+        order.append("employer_position")
     if mode == "trending":
         q = q.annotate(
             recent=Count("signal", filter=Q(signal__in=trending_likes(p)))

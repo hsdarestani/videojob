@@ -87,6 +87,30 @@ class DiscoveryTests(TestCase):
         self.profile.save()
         self.assertEqual(self.titles()[0], "Editor")
 
+    def test_equally_ranked_vacancies_vary_employers_without_weakening_relevance(self):
+        from datetime import timedelta
+        from django.utils.timezone import now
+
+        self.profile.city = ""
+        self.profile.save()
+        self.user.refresh_from_db()
+        Job.objects.all().update(suspended=True)
+        second = Company.objects.create(name="Office", approved=True)
+        start = now() - timedelta(hours=4)
+        for i, (company, title) in enumerate([
+            (second, "Other employer"), (self.company, "Designer B"), (self.company, "Designer A"),
+        ]):
+            Job.objects.create(company=company, title=title, city="Berlin", country="DE",
+                               employment="full", publish=start + timedelta(hours=i))
+
+        self.assertEqual(self.titles(), ["Designer A", "Other employer", "Designer B"])
+        self.assertEqual(self.titles(offset=1), ["Other employer", "Designer B"])
+        self.assertEqual(self.titles(mode="latest"), ["Designer A", "Designer B", "Other employer"])
+        self.profile.profession = "Designer"
+        self.profile.save()
+        self.user.refresh_from_db()
+        self.assertEqual(self.titles(), ["Designer A", "Designer B", "Other employer"])
+
     def test_candidate_skill_and_start_date_are_soft_preferences(self):
         from django.utils.timezone import now
 
