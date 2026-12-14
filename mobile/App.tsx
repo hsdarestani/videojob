@@ -154,6 +154,16 @@ function Clip({
       played.remove();
     };
   }, [active, player, vacancy, token, id]);
+  useEffect(()=>{
+    if(!active||menu||!vacancy)return;
+    let seconds=0;
+    const timer=setInterval(()=>{
+      if(AppState.currentState!=="active"||!player.playing)return;
+      seconds++;
+      if(seconds===5||seconds===20)void client(root,token)("jobs/"+vacancy+"/watch/",{video:id,seconds}).catch(()=>{});
+    },1000);
+    return ()=>clearInterval(timer);
+  },[active,menu,vacancy,player,token,id]);
   // A sheet should neither count a second impression nor resume a manual pause.
   const resumeOnClose = useRef(false);
   useEffect(() => {
@@ -528,7 +538,7 @@ function Workspace() {
         action === "save" ? !job.saved : action === "like" ? !job.liked : true;
       await api("jobs/" + job.id + "/" + action + "/", { enabled });
       if (
-        action === "skip" ||
+        (action === "skip" || action === "disinterest") ||
         (filters.mode === "saved" && action === "save" && !enabled)
       )
         remove();
@@ -2163,6 +2173,7 @@ function Workspace() {
                 {job && <View style={styles.steps}>
                   <Button variant="ghost" label={t("Zurück","Back")} action={()=>act("previous")} disabled={!index}/>
                   {candidate && <Button variant="ghost" label={t("Überspringen","Skip")} action={()=>act("skip")}/>}
+                  {candidate && <Button variant="ghost" label={t("Kein Interesse","Not interested")} action={()=>act("disinterest")}/>}
                   <Button variant="ghost" label={t("Weiter","Next")} action={()=>act("next")} disabled={!more&&index===items.length-1}/>
                 </View>}
               </>

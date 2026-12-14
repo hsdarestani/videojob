@@ -351,6 +351,22 @@ def manage_vacancy(r, pk):
 def interact(r, pk, action):
     p = role(r.user, "candidate")
     job = one(available(p), pk=pk)
+    if action == "watch":
+        from .accounts import current
+        from .models import Choice
+        # Record coarse engagement only for an adult who currently opted in.
+        if not (p.adult and current(p, "learning")):
+            return Response(status=204)
+        video = serializers.UUIDField().run_validation(r.data.get("video"))
+        clip = one(job.videos, pk=video, kind="job", approved=True, state="ready")
+        seconds = serializers.IntegerField(min_value=5, max_value=180).run_validation(r.data.get("seconds"))
+        if seconds <= max(5, clip.duration + 1):
+            since = Choice.objects.filter(profile=p, purpose="learning", version=p.consent_version).latest("pk").created
+            for kind in ["watch"] + (["watch_long"] if seconds >= 20 else []):
+                signal, _ = Signal.objects.get_or_create(profile=p, job=job, kind=kind)
+                if signal.created < since:
+                    Signal.objects.filter(pk=signal.pk).update(created=now())
+        return Response(status=204)
     if action == "play":
         from .ats_bridge import sandbox
 
@@ -372,7 +388,7 @@ def interact(r, pk, action):
         if created:
             audit(r.user, "report.created", report.pk)
     else:
-        require(action in ("like", "save", "skip", "view"))
+        require(action in ("like", "save", "skip", "view", "disinterest"))
         if r.data.get("enabled") is False:
             Signal.objects.filter(profile=p, job=job, kind=action).delete()
         else:

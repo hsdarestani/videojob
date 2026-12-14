@@ -274,3 +274,5 @@ class EventRead(m.Model):
     # table compatible with the previous release during rolling upgrades.
     event = m.OneToOneField(Event, m.CASCADE, primary_key=True)
     created = m.DateTimeField(auto_now_add=True)
+
+from .demo_models import DemoPurchase, DemoInvoice, DemoIdentity  # noqa: E402,F401

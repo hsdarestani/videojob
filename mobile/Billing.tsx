@@ -1,3 +1,4 @@
+import {DemoCommerce,DemoIdentity} from "./Demo";
 import { Button, Field } from "./ui";
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Linking,Text,View} from "react-native";
@@ -37,6 +38,8 @@ export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:b
  {txt(candidate?t("Basiszugang kostenlos. Keine Zahlungsdaten erforderlich.","Basic access is free. No payment details required."):t("Abrechnungsübersicht","Billing overview"))}
  {companies.map(c=><View key={c.id}>{btn((company===c.id?"✓ ":"")+c.name,()=>run(async()=>{select(c.id);setCode("");setBrief("");setPending(false);await load(c.id);}))}</View>)}
  {btn(t("Aktualisieren","Refresh"),()=>run(()=>load()),!candidate&&!company)}
+ {candidate||company>0?<DemoCommerce key={company} api={api} en={en} color={color} company={candidate?undefined:company}/>:null}
+ <DemoIdentity api={api} en={en} color={color}/>
  {statement&&<>
  {txt(t("Abonnement","Subscription"),true)}
  {txt(statement.until?t("Bezahlt bis ","Paid through ")+new Date(statement.until).toLocaleString():t("Kein aktives Abo","No active subscription"))}

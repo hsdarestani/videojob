@@ -1,4 +1,5 @@
 "use client";
+import { DemoCommerce } from "./Demo";
 import { Boosts } from "./Boosts";
 import { useState, useEffect } from "react";
 import { api, Company, Profile } from "./api";
@@ -48,6 +49,8 @@ export function Billing({
       );
   return (
     <div key={path}>
+      {selector}
+      <DemoCommerce en={en} company={employer ? company.id : undefined} />
       {employer && <Boosts company={company.id} en={en} selector={selector} />}
       <PostingPlan path={path} en={en} selector={selector} />
       <StatementView path={path} en={en} selector={selector} />

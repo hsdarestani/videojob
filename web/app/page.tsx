@@ -225,7 +225,7 @@ export default function Home() {
   function signal(action: string, enabled = true, folder?: string) {
     run(async () => {
       await api("jobs/" + job.id + "/" + action + "/", { enabled, folder });
-      if (action === "skip") {
+      if (action === "skip" || action === "disinterest") {
         show(false);
       }
       await load();
@@ -904,8 +904,8 @@ export default function Home() {
                         >
                           {t("Melden", "Report")}
                         </button>
-                        <button onClick={() => signal("skip")}>
-                          {t("Kein Interesse", "Skip")}
+                        <button onClick={() => signal("disinterest")}>
+                          {t("Kein Interesse", "Not interested")}
                         </button>
                         <button
                           onClick={() =>

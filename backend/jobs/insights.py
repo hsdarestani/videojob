@@ -128,7 +128,7 @@ def reset(r):
 
     p = one(Profile.objects.select_for_update(), pk=role(r.user, "candidate").pk)
     require(r.data.get("consent") is True)
-    Signal.objects.filter(profile=p, kind__in=["skip", "view", "like", "play"]).delete()
+    Signal.objects.filter(profile=p, kind__in=["skip", "view", "like", "play", "watch", "watch_long", "disinterest"]).delete()
     if current(p, "learning"):
         # Retain saved jobs and applications while resetting the learning window.
         Choice.objects.create(profile=p, purpose="learning", enabled=True, version=p.consent_version)

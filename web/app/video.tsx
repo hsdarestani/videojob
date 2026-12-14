@@ -27,6 +27,17 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
     return ()=>window.removeEventListener("online",resume)
   },[active,failed])
   const counted = useRef<number | null>(null);
+  useEffect(()=>{
+    if(!active || covered || job===undefined)return;
+    let seconds=0;
+    const timer=window.setInterval(()=>{
+      const v=ref.current;
+      if(document.hidden||!v||v.paused||v.readyState<3)return;
+      seconds++;
+      if(seconds===5||seconds===20)void api("jobs/"+job+"/watch/",{video:id,seconds}).catch(()=>{});
+    },1000);
+    return ()=>window.clearInterval(timer);
+  },[active,covered,job,id]);
   const progress = useRef<HTMLDivElement>(null);
   const visible = useRef(active);
   visible.current = active;

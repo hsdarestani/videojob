@@ -1,4 +1,4 @@
-from jobs import production, operations
+from jobs import production, operations, demo_commerce
 from jobs import federation
 from jobs import ats_bridge
 from jobs import ats
@@ -53,6 +53,8 @@ urlpatterns = (
         path("admin/", admin.site.urls),
         path("api/schema/", SpectacularAPIView.as_view()),
         path("api/demo/", demo),
+        path("api/demo-commerce/", demo_commerce.commerce),
+        path("api/demo-identity/", demo_commerce.identity),
         path("api/health/", v.health),
         path("api/csrf/", v.csrf),
         path("api/identity/fixture/", federation.federation),

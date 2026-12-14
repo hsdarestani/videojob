@@ -32,7 +32,7 @@ def trending_likes(p):
 
 def popular_employers(p):
     eligible = available(p).exclude(application__candidate=p.user).exclude(
-        id__in=Signal.objects.filter(profile=p, kind="skip").values("job")
+        id__in=Signal.objects.filter(profile=p, kind__in=("skip", "disinterest")).values("job")
     )
     return list(
         trending_likes(p).filter(job__in=eligible)
@@ -89,6 +89,27 @@ def industry_affinity(p):
     )
 
 
+def behaviour_affinity(p):
+    """Independent bounded interest signals from the current consent window."""
+    from django.db.models import Exists, OuterRef, Subquery, FloatField
+    from .models import Choice
+
+    grant = Choice.objects.filter(profile=p, purpose="learning", version=p.consent_version).order_by("-pk")
+    since = grant.values("created")[:1]
+    recent = Signal.objects.filter(
+        profile=p, job__in=available(p), job__industry=OuterRef("industry"),
+        created__gte=Subquery(since),
+    ).filter(created__gte=now()-timedelta(days=30)).exclude(job__industry="")
+    # Explicit negative feedback is stronger than merely passing a card.
+    score = Value(0.0, output_field=FloatField())
+    for kind, weight in (("like", .4), ("save", .5), ("view", .1),
+                         ("watch", .3), ("watch_long", .4),
+                         ("skip", -.4), ("disinterest", -1.2)):
+        score += Case(When(Exists(recent.filter(kind=kind)), then=Value(weight)),
+                      default=Value(0.0), output_field=FloatField())
+    return score
+
+
 def feed(p, params, *, digest_day=None):
     q = available(p).exclude(application__candidate=p.user)
     signals = Signal.objects.filter(profile=p)
@@ -105,7 +126,7 @@ def feed(p, params, *, digest_day=None):
             saved = saved.filter(folder=params["folder"])
         q = q.filter(id__in=saved.values("job"))
     else:
-        q = q.exclude(id__in=signals.filter(kind="skip").values("job"))
+        q = q.exclude(id__in=signals.filter(kind__in=("skip", "disinterest")).values("job"))
     if mode == "following":
         q = q.filter(company__in=p.following.all())
     radius_search = bool(params.get("radius")) or (
@@ -193,6 +214,8 @@ def feed(p, params, *, digest_day=None):
     )
     if locations:
         score += points(locations, 3)
+    if radius_search:
+        score += points(Q(distance__lte=10), 2) + points(Q(distance__lte=30), 1)
     if p.profession:
         score += points(Q(title__icontains=p.profession), 6)
     # Candidate-controlled, deterministic preferences. No identity fields,
@@ -237,6 +260,9 @@ def feed(p, params, *, digest_day=None):
         score += points(Q(public_likes=True, recent_public_likes__gte=3), 1)
     if p.adult and mode == "for-you" and digest_day is None:
         score += industry_affinity(p)
+        from .accounts import current
+        if current(p, "learning"):
+            score += behaviour_affinity(p)
     if digest_day is not None:
         # Only explicit positive signals on still-visible listings. No inferred
         # attributes, cross-candidate activity, or additional tracking.
