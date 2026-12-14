@@ -1,15 +1,22 @@
 """Purpose-specific read models. Never join personal fields into aggregate outputs."""
 
-from datetime import timezone
+from datetime import timedelta, timezone
+from hashlib import sha256
+import re
+from secrets import token_urlsafe
+
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q, Prefetch
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
+from django.urls import reverse
 from django.utils.timezone import now
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from drf_spectacular.utils import extend_schema
-from .models import Job, Company, Signal, Event, Asset, Review, Choice, Profile
+from .models import Job, Company, Signal, Event, Asset, Review, Choice, Profile, CalendarSubscription
 from .views import role, permitted, one, require, audit
 from .discovery import available
 from .serializers import Organization, Vacancy
@@ -140,10 +147,9 @@ def reset(r):
 @extend_schema(responses=dict)
 @api_view(["GET"])
 def calendar(r):
-    from .hiring import LEGACY_LENGTH, interviews, private, reminder_enabled
+    from .hiring import interviews, private, reminder_enabled
 
     q = interviews(r.user)
-    alarm = reminder_enabled(r.user)
     if r.query_params.get("download") != "ics":
         return private(
             list(
@@ -159,7 +165,56 @@ def calendar(r):
         events = [one(q, pk=int(event_id))]
     else:
         events = q[:250]
-    # Stable UTC events. No free text, participant names, links or private notes in external calendars.
+    return calendar_file(events, alarm=reminder_enabled(r.user), download=True)
+
+
+@extend_schema(request=dict, responses=dict)
+@api_view(["GET", "POST", "DELETE"])
+@transaction.atomic
+def calendar_subscription(r):
+    from .hiring import private
+
+    profile = one(Profile.objects.select_for_update(), user=r.user, adult=True)
+    available = not settings.SANDBOX and profile.sandbox is None
+    subscriptions = CalendarSubscription.objects.filter(profile=profile)
+    if r.method == "GET":
+        return private({"available": available, "enabled": available and subscriptions.exists()})
+    if r.method == "DELETE":
+        subscriptions.delete()
+        return private({"available": available, "enabled": False})
+    require(available and r.data.get("consent") is True)
+    token = token_urlsafe(32)
+    CalendarSubscription.objects.update_or_create(
+        profile=profile, defaults={"digest": sha256(token.encode("ascii")).hexdigest()},
+    )
+    audit(r.user, "calendar.subscribe", profile.pk)
+    path = reverse("calendar_subscription_feed", kwargs={"token": token})
+    return private({"available": True, "enabled": True, "url": r.build_absolute_uri(path)}, status=201)
+
+
+@extend_schema(responses=bytes)
+@api_view(["GET"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def calendar_subscription_feed(r, token):
+    from .hiring import interviews, reminder_enabled
+
+    if settings.SANDBOX or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+        raise Http404()
+    grant = one(
+        CalendarSubscription.objects.select_related("profile__user"),
+        digest=sha256(token.encode("ascii")).hexdigest(),
+        profile__adult=True, profile__sandbox=None, profile__user__is_active=True,
+    )
+    user = grant.profile.user
+    events = interviews(user).filter(starts__gte=now() - timedelta(days=30))[:250]
+    return calendar_file(events, alarm=reminder_enabled(user))
+
+
+def calendar_file(events, *, alarm, download=False):
+    from .hiring import LEGACY_LENGTH
+
+    # External calendars only receive generic titles and time data.
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VideoJob//Interviews//EN", "CALSCALE:GREGORIAN"]
 
     def utc(dt):
@@ -192,8 +247,10 @@ def calendar(r):
     response = HttpResponse(
         "\r\n".join(lines) + "\r\n", content_type="text/calendar; charset=utf-8"
     )
-    response["Content-Disposition"] = 'attachment; filename="interviews.ics"'
+    if download:
+        response["Content-Disposition"] = 'attachment; filename="interviews.ics"'
     response["Cache-Control"] = "private, no-store"
+    response["Referrer-Policy"] = "no-referrer"
     return response
 
 

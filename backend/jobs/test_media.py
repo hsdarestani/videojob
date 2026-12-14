@@ -147,6 +147,23 @@ class MediaAccess(TestCase):
         b.save()
         self.assertEqual(self.employer.get(self.url).status_code, 403)
 
+    def test_share_and_replace_introduction_for_one_application(self):
+        first, second = self.submit(), self.submit()
+        clips = [
+            Asset.objects.create(owner=self.users[0], kind="intro", state="ready", approved=True)
+            for _ in range(2)
+        ]
+        endpoint = f"/api/applications/{first.pk}/introduction/"
+        for clip in clips:
+            data = {"asset": str(clip.pk), "consent": True}
+            self.assertEqual(self.employer.post(endpoint, data).status_code, 404)
+            self.assertEqual(self.candidate.post(endpoint, data).status_code, 204)
+        self.assertEqual(list(first.documents.filter(kind="intro")), [clips[1]])
+        self.assertFalse(second.documents.filter(kind="intro").exists())
+        first.anonymous = True
+        first.save(update_fields=["anonymous"])
+        self.assertEqual(self.candidate.post(endpoint, {"asset": str(clips[0].pk), "consent": True}).status_code, 404)
+
     def test_read_checks_current_permissions(self):
         a = self.submit()
         self.users[0].profile.blocked.add(self.org)

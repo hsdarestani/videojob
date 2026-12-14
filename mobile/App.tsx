@@ -1050,6 +1050,7 @@ function Workspace() {
                 t("Interviews als Kalenderdatei teilen", "Share interviews as a calendar file"),
                 () => run(() => shareCalendarCopy(root, token)),
               )}
+              {profile.adult && !sandbox && <CalendarSubscription api={api} en={en} run={run} />}
               {button(
                 (schedule.enabled ? "✓ " : "") +
                   t("Erinnerungen für 24 Stunden", "24-hour reminders"),
@@ -1227,7 +1228,10 @@ function Workspace() {
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + (a.created?stamp(a.created):String(ownAssets.indexOf(a)+1)), true)}
             {txt(({ready: t("Bereit", "Ready"), queued: t("Wartet", "Queued"), processing: t("Wird verarbeitet", "Processing"), quarantine: t("Gesperrt", "Quarantined")})[a.state] || a.state)}
-            {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+a.moderation_note)}
+            {!!a.moderation_note&&txt(t("Prüfentscheidung","Review decision")+" · "+
+              (a.moderation_note === "recruitment_payment_request"
+                ? t("Mögliche Zahlungsaufforderung erkannt. Du kannst eine Prüfung beantragen.", "Possible payment solicitation detected. You can request a review.")
+                : a.moderation_note))}
             {a.state==="held"&&a.appeal&&txt(t("Einspruch eingereicht","Appeal submitted"))}
             {a.state==="held"&&!a.appeal&&!sandbox&&profile.adult&&<>
               {field(t("Begründung des Einspruchs","Appeal reason"),appealDraft[a.id]||"",value=>setAppealDraft(old=>({...old,[a.id]:value})),1000)}
@@ -1828,6 +1832,32 @@ function Workspace() {
                   )}
                 </>
               )}
+              {candidate && profile.adult && active && !thread.anonymous && button(
+                thread.intro ? t("Video ersetzen", "Replace video") : t("Vorstellungsvideo teilen", "Share introduction video"),
+                () => run(async () => {
+                  const videos = (await api<Asset[]>("assets/")).filter(
+                    (a) => a.kind === "intro" && a.state === "ready" && a.approved && a.id !== thread.intro,
+                  );
+                  if (!videos.length) {
+                    Alert.alert(t("Kein Video verfügbar", "No video available"),
+                      t("Lade ein Vorstellungsvideo in deinem Profil hoch und gib es frei.", "Upload and approve an introduction video in your profile."));
+                    return;
+                  }
+                  const shareVideo = (video: Asset) => confirm(t("Video teilen", "Share video"), thread.company,
+                    async () => {
+                      await api(`applications/${thread.id}/introduction/`, { asset: video.id, consent: true });
+                      setAssetPreview("");
+                      await view(thread, false);
+                    });
+                  if (videos.length === 1) shareVideo(videos[0]);
+                  else Alert.alert(t("Video auswählen", "Choose video"), "", [
+                    ...videos.slice(0, 3).map((v, index) => ({
+                      text: v.created ? stamp(v.created) : t("Video", "Video") + " " + (index + 1),
+                      onPress: () => shareVideo(v),
+                    })),
+                  ]);
+                }),
+              )}
               {candidate &&
                 [...thread.documents, thread.photo, thread.intro].filter(
                   (asset): asset is string => !!asset,
@@ -2310,6 +2340,44 @@ const styles = StyleSheet.create({
   actions:{flexDirection:"row",gap:6,alignItems:"center"},
   steps:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"},
 });
+
+function CalendarSubscription({ api, en, run }: {
+  api: import("./core").Api;
+  en: boolean;
+  run: (fn: () => Promise<void>) => void;
+}) {
+  const t = (de: string, english: string) => en ? english : de;
+  const colors = React.useContext(Theme);
+  const [state, set] = useState<{ available: boolean; enabled: boolean; url?: string }>();
+  const [open, toggle] = useState(false);
+  const path = "calendar/subscription/";
+
+  function create() {
+    run(async () => set(await api(path, { consent: true })));
+  }
+  return <View style={{gap: 8}}>
+    <Button label={t("Kalender abonnieren", "Subscribe to calendar")} action={() => {
+      if (open) toggle(false);
+      else run(async () => { set(await api(path)); toggle(true); });
+    }} />
+    {open && state?.available && <>
+      <Text style={{color: colors.ink}}>{t(
+        "Füge die private URL deinem Kalender als Abonnement hinzu. Wer den Link hat, kann Zeitpunkt und Dauer lesen.",
+        "Add the private URL to your calendar as a subscription. Anyone with the link can read appointment times and durations.",
+      )}</Text>
+      <Button label={state.enabled ? t("Link erneuern", "Replace link") : t("Privaten Link erstellen", "Create private link")}
+        action={() => state.enabled ? Alert.alert(
+          t("Link erneuern", "Replace link"),
+          t("Der bisherige Link wird widerrufen.", "The previous link will be revoked."),
+          [{text:t("Abbrechen","Cancel"),style:"cancel"},{text:t("Erneuern","Replace"),onPress:create}],
+        ) : create()} />
+      {!!state.url && <Button label={t("Privaten Link teilen", "Share private link")}
+        action={() => run(async () => { await Share.share({ message: state.url! }); })} />}
+      {state.enabled && <Button label={t("Link widerrufen", "Revoke link")}
+        variant="ghost" action={() => run(async () => set(await api(path, undefined, "DELETE")))} />}
+    </>}
+  </View>;
+}
 
 function AlertsScreen({api,en,color,openApplication,status}:{status:(key:string)=>string;api:import("./core").Api;en:boolean;color:string;openApplication:(id:number)=>void}){
   const t=(de:string,eng:string)=>en?eng:de;

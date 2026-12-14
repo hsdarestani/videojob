@@ -27,6 +27,7 @@ from .views import permitted, require, valid
 DOCUMENTS = ("cv", "certificate")
 IMAGES = ("photo", "logo")
 VIDEOS = ("intro", "job")
+RENDITION = r"(index|360|720)\.m3u8|(360|720)\d+\.ts|thumbnail\.jpg"
 MIB = 1024**2
 # Engineering ceilings for controlled testing, independent of commercial tiers.
 LIMITS = {IMAGES: (4 * MIB, 4), DOCUMENTS: (10 * MIB, 12), VIDEOS: (100 * MIB, 3)}
@@ -153,6 +154,36 @@ class Revocation(serializers.Serializer):
     asset = serializers.UUIDField()
 
 
+class IntroductionShare(Revocation):
+    consent = serializers.BooleanField()
+
+
+@extend_schema(request=IntroductionShare, responses={204: None})
+@api_view(["POST"])
+@transaction.atomic
+def share_introduction(r, pk):
+    profile = one(Profile.objects.select_for_update(), user=r.user, role="candidate", adult=True)
+    data = valid(IntroductionShare, r).validated_data
+    require(data["consent"])
+    asset = one(Asset.objects.select_for_update(), pk=data["asset"], owner=r.user,
+                kind="intro", state="ready", approved=True)
+    app = one(
+        permitted(r.user).select_for_update(of=("self",)).filter(
+            anonymous=False, job__company__approved=True, job__company__sandbox=profile.sandbox,
+        ).exclude(status__in=("withdrawn", "closed", "rejected", "hired"))
+        .exclude(job__company__in=profile.blocked.all()),
+        pk=pk,
+    )
+    previous = list(app.documents.filter(kind="intro").values_list("pk", flat=True))
+    if previous != [asset.pk]:
+        app.documents.remove(*previous)
+        app.documents.add(asset)
+        Audit.objects.create(actor=r.user, action="asset.share_introduction",
+                             reference=f"{app.pk}/{asset.pk}")
+        signal_update(app)
+    return Response(status=204, headers={"Cache-Control": "private, no-store"})
+
+
 @extend_schema(request=Revocation, responses={204: None})
 @api_view(["POST"])
 @transaction.atomic
@@ -229,9 +260,7 @@ def file(r, pk, name):
         )
         Audit.objects.create(actor=r.user, action="asset.read", reference=str(pk))
     else:
-        if a.kind not in VIDEOS or not re.fullmatch(
-            r"(index|360|720)\.m3u8|(360|720)\d+\.ts|thumbnail\.jpg", name
-        ):
+        if a.kind not in VIDEOS or not re.fullmatch(RENDITION, name):
             raise Http404()
         require(
             owner
@@ -241,18 +270,33 @@ def file(r, pk, name):
                 and available(r.user.profile).filter(videos=a).exists()
             )
         )
-        types = {
-            "jpg": "image/jpeg",
-            "ts": "video/mp2t",
-            "m3u8": "application/vnd.apple.mpegurl",
-        }
-        resp = FileResponse(
-            open_private(a.file.storage, derivative(pk, name)),
-            content_type=types[name.rsplit(".", 1)[-1]],
-        )
+        resp = rendition(a, name)
         if a.kind == "intro" and not owner and name == "index.m3u8":
             Audit.objects.create(actor=r.user, action="asset.read", reference=str(pk))
     resp["Cache-Control"] = "private, no-store"
     resp["X-Content-Type-Options"] = "nosniff"
     resp["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return resp
+
+
+def rendition(asset, name):
+    types = {"jpg": "image/jpeg", "ts": "video/mp2t", "m3u8": "application/vnd.apple.mpegurl"}
+    return FileResponse(
+        open_private(asset.file.storage, derivative(asset.pk, name)),
+        content_type=types[name.rsplit(".", 1)[-1]],
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                 "Content-Security-Policy": "default-src 'none'; sandbox"},
+    )
+
+
+@extend_schema(responses=bytes)
+@api_view(["GET"])
+def moderation_clip(r, pk, name):
+    require(r.user.is_staff and r.user.has_perm("jobs.change_asset"))
+    if not re.fullmatch(RENDITION, name):
+        raise Http404()
+    asset = one(Asset, pk=pk, state="held", kind__in=VIDEOS,
+                owner__profile__isnull=False, owner__profile__sandbox=None)
+    if name == "index.m3u8":
+        Audit.objects.create(actor=r.user, action="asset.review.preview", reference=str(pk))
+    return rendition(asset, name)

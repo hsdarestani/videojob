@@ -42,6 +42,9 @@ class Toggle(s.Serializer):
 class EditRecipe(s.Serializer):
     source = s.ChoiceField(choices=["clip", "still"])
     template = s.ChoiceField(choices=["plain", "night", "sun"])
+    framing = s.ChoiceField(choices=["fit", "fill"], required=False)
+    placement = s.ChoiceField(choices=["template", "top", "bottom"], required=False)
+    muted = s.BooleanField(required=False)
     caption = s.RegexField(r"^[^\x00-\x1f\x7f]+$", allow_blank=True, max_length=23)
     start = s.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=179)
     end = s.DecimalField(max_digits=5, decimal_places=2, min_value=1, max_value=180)

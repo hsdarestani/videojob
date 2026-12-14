@@ -13,7 +13,8 @@ from django.conf import settings
 from django.core.files import File
 
 from .asset_store import delete_files, derivative
-from .models import Asset
+from .content_review import inspect_video
+from .models import Asset, Audit
 
 HERE = Path(__file__).resolve().parent
 MIB = 1024**2
@@ -71,17 +72,34 @@ def overlay(recipe, path, width):
     if not recipe:
         return ""
     style = recipe["template"]
-    y = "h*0.12" if style == "sun" else "h*0.76"
+    placement = recipe.get("placement", "template")
+    top = placement == "top" or (placement == "template" and style == "sun")
+    position = 0.12 if top else 0.76
     color = {"sun": "0xf9cb47", "night": "0x0d2151", "plain": "black"}[style]
     ink = "black" if style == "sun" else "white"
-    prefix = f",drawbox=x=0:y=ih*{0.12 if style == 'sun' else 0.76}:w=iw:h=ih*0.09:color={color}@0.9:t=fill"
+    prefix = f",drawbox=x=0:y=ih*{position}:w=iw:h=ih*0.09:color={color}@0.9:t=fill"
     if not recipe["caption"]:
         return "" if style == "plain" else prefix
     # Caption stays outside the filter expression and cannot expand FFmpeg directives.
     (path.parent / "caption.txt").write_text(recipe["caption"], encoding="utf-8")
     return prefix + (",drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
                      f"textfile={path.parent}/caption.txt:expansion=none:fontsize={width // 24}:"
-                     f"fontcolor={ink}:x=(w-tw)/2:y={y}+(h*0.09-th)/2")
+                     f"fontcolor={ink}:x=(w-tw)/2:y=h*{position}+(h*0.09-th)/2")
+
+
+def portrait(recipe, path, width, *, motion=False):
+    height = width * 16 // 9
+    fill = recipe and recipe.get("framing") == "fill"
+    aspect = "increase" if fill else "decrease"
+    shape = f"crop={width}:{height}" if fill else f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+    filters = [
+        f"scale={width}:{height}:force_original_aspect_ratio={aspect}:force_divisible_by=2",
+        shape,
+        "setsar=1",
+    ]
+    if motion:
+        filters.insert(0, "fps=24")
+    return ",".join(filters) + overlay(recipe, path, width)
 
 
 def transcode(path, out, limit, recipe=None):
@@ -184,7 +202,7 @@ def transcode(path, out, limit, recipe=None):
     run(
         *command,
         "-vf",
-        "scale=360:640:force_original_aspect_ratio=decrease,pad=360:640:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, 360),
+        portrait(recipe, path, 360),
         "-threads",
         "1",
         "-frames:v",
@@ -201,10 +219,9 @@ def transcode(path, out, limit, recipe=None):
             *command,
             "-t",
             str(limit),
-            "-map",
-            "0:a:0?",
+            *(["-an"] if recipe and recipe.get("muted") else ["-map", "0:a:0?"]),
             "-vf",
-            f"fps=24,scale={width}:{width * 16 // 9}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad={width}:{width * 16 // 9}:(ow-iw)/2:(oh-ih)/2,setsar=1" + overlay(recipe, path, width),
+            portrait(recipe, path, width, motion=True),
             "-pix_fmt",
             "yuv420p",
             "-c:v",
@@ -325,6 +342,7 @@ def process(pk):
     try:
         with TemporaryDirectory() as tmp:
             out = prepare(a, Path(tmp))
+            reason = inspect_video(a, out, run, use_ocr=environ.get("VJ_MODERATION_OCR") == "1")
             for path in out.iterdir():
                 key = derivative(a.pk, path.name)
                 with path.open("rb") as src:
@@ -332,10 +350,16 @@ def process(pk):
                     if stored != key:
                         storage.delete(stored)
                         raise ValueError("Storage collision")
-            if Asset.objects.filter(pk=a.pk, state="processing").update(
-                state="ready", duration=a.duration
-            ):
-                return
+            from django.db import transaction
+
+            with transaction.atomic():
+                if Asset.objects.filter(pk=a.pk, state="processing").update(
+                    state="held" if reason else "ready",
+                    duration=a.duration, moderation_note=reason,
+                ):
+                    if reason:
+                        Audit.objects.create(action="asset.review.automated_hold", reference=str(a.pk), reason=reason)
+                    return
     except Exception:
         Asset.objects.filter(pk=a.pk, state="processing").update(
             state="quarantine", approved=False

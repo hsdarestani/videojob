@@ -12,8 +12,9 @@ type MediaProps = {
   muted: boolean;
   toggle: () => void;
   covered: boolean;
+  source?: string;
 };
-function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaProps) {
+function Stream({ job, id, label, active, en, muted, toggle, covered, source }: MediaProps) {
   const ref = useRef<HTMLVideoElement>(null),
     engine = useRef<Hls | null>(null);
   const [failed, fail] = useState(false),
@@ -43,7 +44,7 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
   visible.current = active;
   useEffect(() => {
     const video = ref.current!,
-      url = "/api/assets/" + id + "/index.m3u8";
+      url = source || "/api/assets/" + id + "/index.m3u8";
     let done = false;
     const error = () => {
       if (!done) fail(true);
@@ -81,7 +82,7 @@ function Stream({ job, id, label, active, en, muted, toggle, covered }: MediaPro
       video.removeAttribute("src");
       video.load();
     };
-  }, [id, retry]);
+  }, [id, retry, source]);
   useEffect(() => {
     const v = ref.current!,
       h = engine.current;
@@ -187,14 +188,14 @@ export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
   return <PrivateVideoPreview id={id} en={en} label={en ? "Introduction video" : "Vorstellungsvideo"} />;
 }
 
-export function PrivateVideoPreview({ id, en, label }: { id: string; en: boolean; label: string }) {
+export function PrivateVideoPreview({ id, en, label, source }: { id: string; en: boolean; label: string; source?: string }) {
   const [open, show] = useState(false);
   const [muted, mute] = useState(true);
   return (
     <details onToggle={(event) => show(event.currentTarget.open)}>
       <summary>{label}</summary>
       {open && <div className="application-intro">
-        <Stream id={id} label={label} en={en} active muted={muted}
+        <Stream id={id} label={label} en={en} active muted={muted} source={source}
           covered={false} toggle={() => mute(!muted)} />
       </div>}
     </details>

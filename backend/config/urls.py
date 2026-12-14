@@ -39,6 +39,8 @@ urlpatterns = (
         path("api/reset/", insights.reset),
         path("api/salary-comparison/", insights.salaries),
         path("api/calendar/", insights.calendar),
+        path("api/calendar/subscription/", insights.calendar_subscription),
+        path("api/calendar/feed/<str:token>.ics", insights.calendar_subscription_feed, name="calendar_subscription_feed"),
         path("api/applications/<int:pk>/export/", insights.application_export),
         path("api/jobs/<int:pk>/candidates/", rec.candidates),
         path("api/jobs/<int:pk>/shifts/", rec.shifts),

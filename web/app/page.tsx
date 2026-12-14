@@ -392,7 +392,9 @@ export default function Home() {
               )}
               {kind==="intro"&&a.state==="ready"&&<IntroductionPreview id={a.id} en={en}/>}
               <strong>{fileLabel(a)}</strong> · {({ready:a.approved?t("Freigegeben","Approved"):t("In Prüfung","Under review"),queued:t("Wartet","Queued"),processing:t("Wird verarbeitet","Processing"),held:t("Zurückgehalten","On hold"),quarantine:t("Gesperrt","Blocked")} as Record<string,string>)[a.state]||t("In Prüfung","Under review")}
-              {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note}</p>}
+              {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note === "recruitment_payment_request"
+                ? t("Mögliche Zahlungsaufforderung erkannt. Du kannst eine Prüfung beantragen.", "Possible payment solicitation detected. You can request a review.")
+                : a.moderation_note}</p>}
               {a.state==="held"&&a.appeal&&<p>{t("Einspruch eingereicht","Appeal submitted")}</p>}
               {a.state==="held"&&!a.appeal&&<button onClick={()=>{
                 const reason=window.prompt(t("Begründung des Einspruchs (max. 1000 Zeichen)","Appeal reason (max 1000 characters)"));

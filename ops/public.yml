@@ -31,6 +31,7 @@ services:
     networks: [private, inspection]
     environment:
       VJ_PRIVATE_SCANNER: '1'
+      VJ_MODERATION_OCR: '1'
       VJ_SANDBOX: '0'
     depends_on:
       scanner: {condition: service_healthy}

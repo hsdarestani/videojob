@@ -285,3 +285,8 @@ class OfficeGrant(Record):
 
     class Meta:
         unique_together = ("membership", "city")
+
+
+class CalendarSubscription(Record):
+    profile = m.OneToOneField(Profile, m.CASCADE)
+    digest = m.CharField(max_length=64, unique=True)
