@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 25866)
-Total output lines: 2306
-
 import { ClipEditor } from "./ClipEditor";
 import {MyShifts} from "./Community";
 import {randomUUID} from "expo-crypto";
@@ -1278,7 +1275,80 @@ function Workspace() {
                             (action === "delete"
                               ? t(
                                   "Auch aus dem aktiven Profil entfernen. Gesendete Bewerbungen bleiben unverändert.",
-                                  "Also remove from the active profile. Submitted applic…966 tokens truncated…  button((i === preview ? "✓ " : "") + "Video " + (i + 1), () =>
+                                  "Also remove from the active profile. Submitted applications stay unchanged.",
+                                )
+                              : cv.body.slice(0, 200)),
+                          async () => {
+                            const data = resumeAction(action, cv);
+                            if (data) await resumeView(data);
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                )}
+              </View>
+            ))}
+          </>
+        );
+      case "details":
+        return (
+          <>
+            {txt(job.title, true)}
+            {job.sponsored&&txt(t("Anzeige","Sponsored"),true)}
+            {job.organization.premium&&txt(t("Premium-Unternehmensprofil","Premium company profile"),true)}
+            {txt(
+              [job.organization.name, job.city, job.country, job.industry]
+                .filter(Boolean)
+                .join(" · "),
+            )}
+            {txt(job.description)}
+            {candidate&&<SalaryComparison key={job.id} api={api} job={job} en={en} color={color}/>}
+            {job.expires && txt(t("Frist ", "Deadline ") + stamp(job.expires))}
+            {job.benefits.length > 0 && txt(job.benefits.join(" · "))}
+            {profile.adult &&
+              job.organization.logo &&
+              picture(job.organization.logo, "Logo")}
+            {job.organization.description && txt(job.organization.description)}
+            {candidate && button(t("Unternehmensprofil", "Company profile"), () =>
+              run(async () => {
+                setCompanyOverview(undefined); setCompanyClip("");
+                setCompanyOverview(await api<CompanyOverview>("companies/" + job.company + "/"));
+              }))}
+            {candidate && companyOverview?.id === job.company && (
+              <View style={{ gap: 8 }}>
+                {txt(companyOverview.name, true)}
+                {companyOverview.approved && txt(t("Verifiziert", "Verified"))}
+                {txt(companyOverview.followers + " " + t("Follower", "Followers"))}
+                {txt(companyOverview.description)}
+                {!!companyOverview.locations?.length && txt(t("Standorte", "Locations") + ": " + companyOverview.locations.join(" · "))}
+                {txt(t("Aktuelle Stellen", "Current vacancies"), true)}
+                {companyOverview.jobs.map((vacancy) => <View key={vacancy.id}>
+                  {txt(vacancy.title + " · " + vacancy.city + " · " + vacancy.country)}
+                  {row(...vacancy.videos.map((id,i)=>button("Video "+(i+1),()=>setCompanyClip(companyClip===id?"":id))))}
+                  {vacancy.videos.includes(companyClip) && <View style={{height:280}}><VideoPreview key={companyClip} id={companyClip} token={token}/></View>}
+                </View>)}
+                {txt(t("Bewertungen","Reviews"),true)}
+                {(companyOverview.reviews||[]).map(review=><View key={review.id}>
+                  {txt((review.kind==="employee"?t("Mitarbeit","Employment"):t("Bewerbungsprozess","Application process"))+" · "+review.score+"/5",true)}
+                  {txt(review.body)}
+                  {profile.adult && button(t("Bewertung melden","Report review"),()=>confirm(t("Melden","Report"),review.body,async()=>{await api("network/",{action:"flag",id:review.id});Alert.alert(t("Gemeldet","Reported"));}))}
+                </View>)}
+              </View>
+            )}
+            {!(companyOverview?.id === job.company && companyClip) && job.videos[preview] && (
+              <View style={{ height: height * 0.48 }}>
+                <VideoPreview
+                  key={job.videos[preview]}
+                  id={job.videos[preview]}
+                  token={token}
+                />
+              </View>
+            )}
+            {job.videos.length > 1 &&
+              row(
+                ...job.videos.map((id, i) =>
+                  button((i === preview ? "✓ " : "") + "Video " + (i + 1), () =>
                     selectVideo(i),
                   ),
                 ),
