@@ -34,6 +34,8 @@ export default function LiveRoom() {
   const [video, setVideo] = useState(true);
   const [audio, setAudio] = useState(true);
   const [playing, setPlaying] = useState(false);
+  const [delayed, setDelayed] = useState(false);
+  const [listen, setListen] = useState(false);
   const [error, fail] = useState("");
   const ticket = useRef("");
   const connections = useRef(new Map<string, RTCPeerConnection>());
@@ -67,6 +69,8 @@ export default function LiveRoom() {
     if (player.current) player.current.srcObject = null;
     setJoined(false);
     setPlaying(false);
+    setDelayed(false);
+    setListen(false);
     setPeers([]);
   }
 
@@ -95,7 +99,6 @@ export default function LiveRoom() {
       connection.ontrack = (item) => {
         remote.current = item.streams[0] ?? new MediaStream([item.track]);
         if (player.current) player.current.srcObject = remote.current;
-        setPlaying(true);
       };
     }
     connection.onconnectionstatechange = () => {
@@ -218,7 +221,14 @@ export default function LiveRoom() {
 
   useEffect(() => {
     if (joined && player.current) player.current.srcObject = (info?.host ? local.current : remote.current) ?? null;
-  }, [joined, info, playing]);
+  }, [joined, info]);
+
+  useEffect(() => {
+    setDelayed(false);
+    if (!joined || info?.host || playing || peers.length === 0) return;
+    const timer = window.setTimeout(() => setDelayed(true), 18000);
+    return () => window.clearTimeout(timer);
+  }, [joined, info?.host, playing, peers.length]);
 
   return <main className="liveRoom card">
     <header>
@@ -232,9 +242,13 @@ export default function LiveRoom() {
         {busy ? t("Verbindung wird aufgebaut", "Connecting") : t("Videoraum betreten", "Join video room")}
       </button>
     </> : <>
-      <video ref={player} autoPlay playsInline muted={!!info?.host} controls={!info?.host}
+      <video ref={player} autoPlay playsInline muted={!!info?.host || !listen} controls={!info?.host}
+        onPlaying={() => setPlaying(true)}
         aria-label={t("Livevideo", "Live video")} />
-      {!info?.host && !playing && <p role="status">{t("Warte auf den Livestream", "Waiting for the live stream")}</p>}
+      {!info?.host && !playing && <p role="status">{delayed
+        ? t("Die Videoverbindung dauert länger. Versuche erneut beizutreten oder nutze die Fragen im Veranstaltungsraum.",
+            "The video connection is taking longer. Rejoin or return to the event’s Q&A.")
+        : t("Warte auf den Livestream", "Waiting for the live stream")}</p>}
       <div className="row">
         {info?.host && <>
           <button aria-pressed={video} onClick={() => {
@@ -244,6 +258,13 @@ export default function LiveRoom() {
             local.current?.getAudioTracks().forEach((track) => {track.enabled = !audio;}); setAudio(!audio);
           }}>{audio ? t("Stummschalten", "Mute") : t("Ton einschalten", "Unmute")}</button>
         </>}
+        {!info?.host && <button aria-pressed={listen} onClick={() => {
+          setListen(!listen);
+          if (player.current) {
+            player.current.muted = listen;
+            void player.current.play().catch(() => {});
+          }
+        }}>{listen ? t("Ton ausschalten", "Mute audio") : t("Ton einschalten", "Enable audio")}</button>}
         <button onClick={() => stop()}>{t("Raum verlassen", "Leave room")}</button>
       </div>
       {info?.host && <section>

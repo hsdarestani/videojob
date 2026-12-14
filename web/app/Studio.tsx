@@ -160,7 +160,7 @@ export function Studio({
               ) : (
                 <video
                   key={url}
-                  style={{ width: "100%", height: "100%", objectFit }}
+                  style={{ width: "100%", height: "100%", objectFit, zIndex: 0 }}
                   ref={video}
                   playsInline
                   muted={muted}
@@ -189,6 +189,7 @@ export function Studio({
                 <div
                   style={{
                     position: "absolute",
+                    zIndex: 1,
                     top: titleAtTop ? "12%" : "76%",
                     width: "100%",
                     height: "9%",

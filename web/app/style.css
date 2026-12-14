@@ -1046,7 +1046,12 @@ body {
   gap: 1rem;
 }
 .liveRoom video {
+  position: static;
+  z-index: auto;
   width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
   min-height: 10rem;
   max-height: 70vh;
   background: #070a0f;
