@@ -1,5 +1,11 @@
 # Engineering handover
 
+## Verified final launch continuation · 14 December 2026
+
+- Production `85a98b0c56321d15c3a8c1d8451ea3d4e8112e32` is live, rollback `9b15ac0abfee1c58455834108ca58b9ab7f29129`. Exact-head [CI](https://github.com/hsdarestani/videojob/actions/runs/49297948776) passed 140 backend tests, 18 main browser checks and mobile checks. [Protected rollout](https://github.com/hsdarestani/beonmeet/actions/runs/49297986069) passed all four live checks, migrations, worker, health and colocated checks. Legal version 1.0 is approved; enrollment remains closed.
+- [Publisher read-only check](https://github.com/hsdarestani/publisher/actions/runs/49297709698) verified no VideoJob compliance profile or Data Safety CSV. The current Play draft export is needed to preserve prior responses; the account owner must declare trader status. The owner will publish Apple App Privacy manually, then submit the attached Build 6 through the existing Publisher workflow. Neither store submission has been confirmed.
+- Resend Free signup/domain/scoped credential and actual mailbox delivery remain owner/provider gated. The new runtime email protections and web preview fixes are deployed; native artifacts and screenshots are unchanged. The matrix remains 101 built and 27 partial, not full acceptance.
+
 ## Final launch continuation · 14 December 2026
 
 - The live restricted homepage loaded. Both Cloud Browser store sessions redirect to their sign-in forms; the supplied Publisher release 82 page returned HTTP 404. The existing Publisher repository still contains the pinned Build 6 submission workflow. No new store declarations or submissions have been confirmed.
