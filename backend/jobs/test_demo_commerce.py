@@ -1,5 +1,5 @@
 from uuid import uuid4
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from . import test_hiring
 from .models import DemoIdentity, Subscription, IdentityCheck
 from .billing_models import PostingCredit, VideoBoost
@@ -14,6 +14,12 @@ class DemoWorkflows(TestCase):
     user = test_hiring.HiringTests.user
     application = test_hiring.HiringTests.application
     api = test_hiring.HiringTests.api
+
+    @override_settings(DEV=False)
+    def test_public_backend_denies_simulation_endpoints(self):
+        for path in ("/api/demo-commerce/", "/api/demo-identity/"):
+            with self.subTest(path=path):
+                self.assertEqual(self.c.get(path).status_code, 403)
 
     def test_demo_purchase_lifecycle(self):
         path = f"/api/demo-commerce/?company={self.org.pk}"

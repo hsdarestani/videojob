@@ -42,6 +42,7 @@ test("production Expo config uses the store identities and explicit version", ()
   assert.equal(config.version, "1.0.0");
   assert.equal(config.ios.buildNumber, "3");
   assert.equal(config.android.versionCode, 3);
+  assert.ok(config.android.permissions.includes("android.permission.CAMERA"));
 });
 
 test("the existing App Store 1.0 draft can use a matching marketing version", () => {

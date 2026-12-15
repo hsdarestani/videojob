@@ -42,6 +42,7 @@ module.exports = {
   android: {
     package: id,
     versionCode: Number(build),
+    permissions: ["android.permission.CAMERA"],
     adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#0c0f16" },
     ...(googleServicesFile ? { googleServicesFile } : {}),
   },
