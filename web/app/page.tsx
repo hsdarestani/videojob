@@ -2,7 +2,7 @@
 import { PasswordField } from "./PasswordField";
 import { displayName } from "./display";
 import { Heading, Skeleton } from "./surfaces";
-import { Building2, Search, Play, RefreshCw } from "lucide-react";
+import { Building2, Search, Play, RefreshCw, UploadCloud, FileText, Image as ImageIcon, Film, Shield, Trash2, Download } from "lucide-react";
 import { Production } from "./Production";
 import { AtsConnection } from "./AtsConnection";
 import { StoryStudio } from "./StoryStudio";
@@ -46,7 +46,7 @@ import { Community } from "./Community";
 import { Billing } from "./Billing";
 import JobMap from "./JobMap";
 import { Reel } from "./reel";
-import { PresentationDemo, Clip, IntroductionPreview, checkLocalVideo } from "./video";
+import { PresentationDemo, Clip, IntroductionPreview, PrivateVideoPreview, checkLocalVideo } from "./video";
 import { Salaries } from "./Salaries";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -355,10 +355,13 @@ export default function Home() {
   const completeness=me?[me.profession,me.city,me.preferences.skills?.length,me.preferences.languages?.length,me.preferences.cv?.trim()].filter(Boolean).length:0
   function upload(kind: string) {
     const image = kind === "photo" || kind === "logo";
+    const video = kind === "job" || kind === "intro";
+    const entries = assets.filter(a => a.kind === kind);
+    const FileIcon = image ? ImageIcon : video ? Film : FileText;
     if (sandbox) return null;
     return (
-      <div className="stack">
-        <label>
+      <section className="profileMedia">
+        <div className="mediaHeading"><FileIcon size={20} aria-hidden/><h3>
           {kind === "job"
             ? t("Jobvideo · bis 3 Min.", "Job clip · up to 3 min")
             : kind === "intro"
@@ -369,7 +372,11 @@ export default function Home() {
               : kind === "certificate"
                 ? t("Zeugnis", "Certificate")
                 : kind.toUpperCase()}
+          </h3><span className="mediaCount">{entries.length}</span><button type="button" className="mediaRefresh" disabled={busy} onClick={() => files()} aria-label={t("Aktualisieren", "Refresh")} title={t("Aktualisieren", "Refresh")}><RefreshCw size={16}/></button></div>
+        <label className="mediaUpload">
+          <UploadCloud size={23} aria-hidden/><span><strong>{t("Datei auswählen", "Choose a file")}</strong><small>{image ? "JPEG / PNG · 4 MiB" : video ? "MP4 · 100 MiB" : "PDF · 10 MiB"}</small></span>
           <input
+            aria-label={t("Datei auswählen", "Choose a file") + " · " + kind}
             type="file"
             accept={
               image
@@ -399,10 +406,10 @@ export default function Home() {
             }}
           />
         </label>
-        {assets
-          .filter((a) => a.kind === kind)
-          .map((a) => (
-            <div key={a.id}>
+        {!entries.length && <p className="mediaEmpty">{t("Noch keine Dateien", "No files yet")}</p>}
+        <div className="mediaItems">{entries.map((a) => (
+            <div className="mediaItem" key={a.id}>
+              <div className="mediaThumb">
               {image && a.state === "ready" && (
                 <img
                   alt={kind}
@@ -410,8 +417,10 @@ export default function Home() {
                   width={80}
                 />
               )}
-              {kind==="intro"&&a.state==="ready"&&<IntroductionPreview id={a.id} en={en}/>}
-              <strong>{fileLabel(a)}</strong> · {({ready:a.approved?t("Freigegeben","Approved"):t("In Prüfung","Under review"),queued:t("Wartet","Queued"),processing:t("Wird verarbeitet","Processing"),held:t("Zurückgehalten","On hold"),quarantine:t("Gesperrt","Blocked")} as Record<string,string>)[a.state]||t("In Prüfung","Under review")}
+              {!(image && a.state === "ready") && <FileIcon size={25} aria-hidden/>}
+              </div><div className="mediaInfo"><strong>{fileLabel(a)}</strong><span className="mediaStatus" data-approved={a.approved && a.state === "ready"}>{({ready:a.approved?t("Freigegeben","Approved"):t("In Prüfung","Under review"),queued:t("Wartet","Queued"),processing:t("Wird verarbeitet","Processing"),held:t("Zurückgehalten","On hold"),quarantine:t("Gesperrt","Blocked")} as Record<string,string>)[a.state]||t("In Prüfung","Under review")}</span>
+              </div>
+              {video && a.state==="ready" && a.approved && <div className="mediaPreview">{kind === "intro" ? <IntroductionPreview id={a.id} en={en}/> : <PrivateVideoPreview id={a.id} en={en} label={t("Vorschau", "Preview")} />}</div>}
               {a.moderation_note&&<p>{t("Prüfentscheidung","Review decision")} · {a.moderation_note === "recruitment_payment_request"
                 ? t("Mögliche Zahlungsaufforderung erkannt. Du kannst eine Prüfung beantragen.", "Possible payment solicitation detected. You can request a review.")
                 : a.moderation_note}</p>}
@@ -421,7 +430,7 @@ export default function Home() {
                 if(reason?.trim()&&reason.length<=1000&&window.confirm(t("Die Datei bleibt bis zur Entscheidung gesperrt. Einspruch senden?","The file remains blocked until review. Submit appeal?")))
                   run(async()=>{await api("assets/"+a.id+"/appeal/",{reason:reason.trim(),consent:true});await files();});
               }}>{t("Einspruch einreichen","Submit appeal")}</button>}
-              {a.approved && (
+              <div className="mediaActions">{a.approved && (
                 <button
                   onClick={() =>
                     run(async () => {
@@ -437,7 +446,7 @@ export default function Home() {
                   {t("Widerrufen", "Revoke")}
                 </button>
               )}
-              <button
+              <button className="mediaDelete"
                 onClick={() => {
                   if (
                     window.confirm(
@@ -459,7 +468,7 @@ export default function Home() {
                     });
                 }}
               >
-                {t("Löschen", "Delete")}
+                <Trash2 size={15} aria-hidden/>{t("Löschen", "Delete")}
               </button>{" "}
               {a.state === "ready" && !a.approved && (
                 <button
@@ -475,10 +484,10 @@ export default function Home() {
                   {t("Freigeben", "Approve")}
                 </button>
               )}
+              </div>
             </div>
-          ))}
-        <button onClick={() => files()}>{t("Aktualisieren", "Refresh")}</button>
-      </div>
+          ))}</div>
+      </section>
     );
   }
   return (
@@ -1203,13 +1212,14 @@ export default function Home() {
             </section>
           )}
           {page === "profile" && (
-            <section className="workspace profilePage">
+            <section className={"workspace profilePage " + (employer ? "organizationPage" : "candidateProfilePage")}>
               <Heading icon={employer ? Building2 : UserRound}>
                 {employer
                   ? t("Organisation", "Organization")
                   : t("Mein Profil", "My profile")}
               </Heading>
-              {!employer && (me.profession || me.city) && <div className="identity">
+              <p className="profileSubtitle">{employer ? t("Unternehmensprofil, Medien und Kontoeinstellungen verwalten.", "Manage your company profile, media and account settings.") : t("Profil, Bewerbungsunterlagen und Kontoeinstellungen verwalten.", "Manage your profile, application documents and account settings.")}</p>
+              {!employer && (me.profession || me.city) && <div className="identity profileIdentity">
                 {profilePhoto ? <img className="profileImage" width="56" height="56" alt={t("Profilfoto","Profile photo")} src={"/api/assets/"+profilePhoto.id+"/image.jpg"}/> : <span className="monogram" aria-hidden>{me.profession?.slice(0,2) || <UserRound />}</span>}
                 <div><strong>{displayName([me.preferences.first_name,me.preferences.last_name].filter(Boolean).join(" ")) || me.profession}</strong><div>{me.preferences.first_name && me.profession ? me.profession+" · " : ""}{[me.city, kinds[me.employment]].filter(Boolean).join(" · ")}</div></div>
               </div>}
@@ -1254,6 +1264,7 @@ export default function Home() {
                 jobs={jobs}
                 companies={companies}
               />
+              <div className="profileSectionHeading"><Shield size={19}/><h2>{t("Einstellungen und Zugriff", "Settings and access")}</h2></div>
               <Account
                 key={"account:" + me.email + me.role}
                 me={me}
@@ -1301,8 +1312,8 @@ export default function Home() {
                     </button>
                   </form>
                   </details>
-                  {upload("logo")}
-                  {upload("job")}
+                  <div className="profileSectionHeading" id="profileFiles"><Film size={20}/><h2>{t("Medienbibliothek", "Media library")}</h2></div>
+                  <div className="profileMediaGrid">{upload("logo")}{upload("job")}</div>
                   {!sandbox && (
                     <>
                       <Studio en={en} files={files} storyboard={storyboard} />
@@ -1312,7 +1323,8 @@ export default function Home() {
                 </>
               ) : (
                 <>
-                  <form
+                  <div className="profileSectionHeading"><UserRound size={20}/><h2>{t("Persönliche Angaben", "Personal details")}</h2></div>
+                  <form className="profileDetailsForm"
                     onSubmit={(e) => {
                       const { instant, skills, languages, cv, ...d } =
                         fields(e);
@@ -1408,11 +1420,8 @@ export default function Home() {
                       {t("Speichern", "Save profile")}
                     </button>
                   </form>
-                  <h2 id="profileFiles">{t("Fotos, Videos und Dokumente","Photos, videos and documents")}</h2>
-                  {upload("photo")}
-                  {upload("intro")}
-                  {upload("cv")}
-                  {upload("certificate")}
+                  <div className="profileSectionHeading" id="profileFiles"><FileText size={20}/><h2>{t("Fotos, Videos und Dokumente","Photos, videos and documents")}</h2></div>
+                  <div className="profileMediaGrid">{upload("photo")}{upload("intro")}{upload("cv")}{upload("certificate")}</div>
                   <button
                     onClick={() => {
                       if (
@@ -1444,12 +1453,11 @@ export default function Home() {
                     : t("Zur Firmenansicht", "Switch to employer")}
                 </button>
               )}
-              <a href="/api/export/">{t("Daten exportieren", "Export data")}</a>
+              <section className="profileAccountFooter">
+              <div className="profileSectionHeading"><Shield size={19}/><h2>{t("Konto und Datenschutz","Account and privacy")}</h2></div>
+              <a className="profileExport" href="/api/export/"><Download size={17}/>{t("Daten exportieren", "Export data")}</a>
               <LegalLinks en={en} />
               {!sandbox && <PolicyUpdate en={en} acceptedVersion={me.legal_version} refresh={refresh} />}
-              {!sandbox && <button onClick={() => change("erase")}>
-                {t("Konto löschen", "Delete account")}
-              </button>}
               <div className="row settingsRow">
                 {themeButtons}
                 <button
@@ -1460,9 +1468,11 @@ export default function Home() {
                     })
                   }
                 >
-                  {t("Abmelden", "Sign out")}
+                  <LogOut size={17}/>{t("Abmelden", "Sign out")}
                 </button>
               </div>
+              {!sandbox && <div className="profileDanger"><div><strong>{t("Konto löschen","Delete account")}</strong><p>{t("Dauerhafte Löschung des Kontos anfragen.","Request permanent deletion of your account.")}</p></div><button onClick={() => change("erase")}><Trash2 size={16}/>{t("Konto löschen", "Delete account")}</button></div>}
+              </section>
             </section>
           )}
           {page === "erase" && !sandbox && (
