@@ -50,7 +50,7 @@ export function Billing({
   return (
     <div key={path}>
       {selector}
-      <DemoCommerce en={en} company={employer ? company.id : undefined} />
+      {process.env.NODE_ENV === "development" && <DemoCommerce en={en} company={employer ? company.id : undefined} />}
       {employer && <Boosts company={company.id} en={en} selector={selector} />}
       <PostingPlan path={path} en={en} selector={selector} />
       <StatementView path={path} en={en} selector={selector} />

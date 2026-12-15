@@ -74,7 +74,7 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
   return (
     <>
       <Support en={en} />
-      {!sandbox && <DemoIdentity en={en} />}
+      {process.env.NODE_ENV === "development" && !sandbox && <DemoIdentity en={en} />}
       {!sandbox && me.adult && <ProviderLogin en={en} settings />}
       {candidate && !sandbox && <Federation en={en} />}
       {candidate && (
