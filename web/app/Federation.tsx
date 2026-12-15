@@ -1,3 +1,4 @@
+import { PasswordField } from "./PasswordField";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -86,16 +87,12 @@ export function Federation({
           </select>
         </label>
         {!login && (
-          <label>
-            {t("Aktuelles Passwort", "Current password")}
-            <input
-              type="password"
+          <PasswordField en={en} label={t("Aktuelles Passwort", "Current password")}
               autoComplete="current-password"
               name="password"
               maxLength={128}
               required
             />
-          </label>
         )}
         {challenge && (
           <>

@@ -1,3 +1,4 @@
+import { PasswordField } from "./PasswordField";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 
@@ -67,11 +68,8 @@ export function ProviderLogin({ en, settings = false }: { en: boolean; settings?
   if (!settings) return <div className="row">{actions}{feedback}</div>;
   return <details>
     <summary>{t("Apple- und Google-Anmeldung", "Apple and Google sign-in")}</summary>
-    <label>
-      {t("Aktuelles Passwort", "Current password")}
-      <input type="password" autoComplete="current-password" maxLength={128}
+    <PasswordField en={en} label={t("Aktuelles Passwort", "Current password")}  autoComplete="current-password" maxLength={128}
         value={password} onChange={(event) => secret(event.target.value)} />
-    </label>
     <div className="row">{actions}</div>
     {feedback}
   </details>;

@@ -1,3 +1,4 @@
+import { PasswordField } from "./PasswordField";
 import { DemoIdentity } from "./Demo";
 import { Federation } from "./Federation";
 import { ProviderLogin } from "./ProviderLogin";
@@ -308,15 +309,11 @@ export function Account({ en, me, companies, sandbox, refresh }: Props) {
                   });
                 }}
               >
-                <label>
-                  {t("Aktuelles Passwort", "Current password")}
-                  <input
+                <PasswordField en={en} label={t("Aktuelles Passwort", "Current password")}
                     name="password"
                     autoComplete="current-password"
-                    type="password"
                     required
                   />
-                </label>
                 <button disabled={busy}>
                   {t("Überall abmelden", "Sign out everywhere")}
                 </button>

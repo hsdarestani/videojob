@@ -1,3 +1,4 @@
+import { displayName } from "./display";
 import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import {
   ArrowLeft,
@@ -12,12 +13,12 @@ import { Skeleton } from "./surfaces";
 
 export function participant(a: Application, employer: boolean, en: boolean) {
   return !employer
-    ? a.company
+    ? displayName(a.company)
     : a.anonymous
       ? en
         ? "Anonymous"
         : "Anonym"
-      : a.profile.profession || (en ? "Applicant" : "Bewerberprofil");
+      : displayName([a.profile.preferences?.first_name, a.profile.preferences?.last_name].filter(Boolean).join(" ")) || a.profile.profession || (en ? "Applicant" : "Bewerberprofil");
 }
 export function Avatar({ a, employer }: { a: Application; employer: boolean }) {
   const [failed, fail] = useState("");
@@ -287,7 +288,7 @@ export function Thread({
             <div>
               <strong>{participant(a, employer, en)}</strong>
               <span>
-                {a.job} · {a.city}
+                {displayName(a.job)} · {a.city}
               </span>
             </div>
           </>
@@ -306,7 +307,7 @@ export function Thread({
         {a?.status==="match" && !more && (
           <section className="matchIntro">
             <strong>{t("Es ist ein Match!","It's a match!")}</strong>
-            <p>{a.job} · {participant(a,employer,en)}</p>
+            <p>{displayName(a.job)} · {participant(a,employer,en)}</p>
             {a.anonymous && (employer
               ? <p>{t("Der Chat startet nach der Profilfreigabe.","Chat opens once the candidate shares their profile.")}</p>
               : <button disabled={busy} onClick={()=>{

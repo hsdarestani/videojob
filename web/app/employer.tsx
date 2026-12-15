@@ -1,3 +1,4 @@
+import { displayName } from "./display";
 import { Shifts } from "./Shifts";
 import { Disconnect } from "./ReviewTools";
 import { Spend } from "./ATS";
@@ -246,7 +247,7 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
         >
           {[...organizations].map(([id, name]) => (
             <option key={id} value={id}>
-              {name}
+              {displayName(name)}
             </option>
           ))}
         </select>
@@ -285,8 +286,8 @@ export function Vacancies({ jobs, companies, videos, en, refresh }: { jobs: Job[
             <small>
               {j.city} · {j.country}
             </small>
-            <h2>{j.title}</h2>
-            <p>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
+            <h2>{displayName(j.title)}</h2>
+            <p className="publication" data-state={j.publication_state}>{({live:t("Aktiv","Live"),scheduled:t("Geplant","Scheduled"),closed:t("Geschlossen","Closed"),suspended:t("Gesperrt","Suspended")} as Record<string,string>)[j.publication_state || ""]}</p>
             {owners.has(j.company) && <VacancyEditor job={j} videos={videos} en={en} refresh={refresh}
               offices={companies.find(company => company.id === j.company)?.locations ?? []}/>}
             <Shifts job={j.id} en={en} employer={true}/>
@@ -333,7 +334,7 @@ export function CompanyEditor({
         {company.logo ? <img width={60} height={60} alt="" src={"/api/assets/" + company.logo + "/image.jpg"} /> :
           <span className="monogram" aria-hidden>{company.name.slice(0,2).toUpperCase()}</span>}
         <div>
-          <h2>{company.name}</h2>
+          <h2>{displayName(company.name)}</h2>
           {!!company.locations?.length && <p>{company.locations.join(" · ")}</p>}
         </div>
       </div>

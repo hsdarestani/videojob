@@ -281,7 +281,7 @@ export function Community({
               </form>
             </details>
             <details className="card">
-              <summary>Talent pool</summary>
+              <summary>{en ? "Talent pool" : "Talentpool"}</summary>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -488,7 +488,7 @@ export function Community({
         {network && (
           <>
             <details className="card">
-              <summary>Talent pool</summary>
+              <summary>{en ? "Talent pool" : "Talentpool"}</summary>
               {network.pool.map((c) => (
                 <button
                   key={c.company_id}

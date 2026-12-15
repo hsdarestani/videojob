@@ -1,3 +1,4 @@
+import { PasswordField } from "./PasswordField";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 type Mode = "reset" | "verify";
@@ -51,7 +52,7 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
   };
   return (
     <>
-      <div className="row">
+      <div className="row accessLinks">
         <button onClick={() => choose("verify")}>
           {t("Neu registrieren", "Register")}
         </button>
@@ -139,17 +140,13 @@ export function Mailbox({ en, local, onVerified, notify }: Props) {
                   </label>
                 ) : (
                   <>
-                    <label>
-                      {t("Neues Passwort", "New password")}
-                      <input
-                        type="password"
+                    <PasswordField en={en} label={t("Neues Passwort", "New password")}
                         autoComplete="new-password"
                         name="password"
                         required
                         minLength={8}
                         maxLength={128}
                       />
-                    </label>
                     {!reset && (
                       <>
                         <label>

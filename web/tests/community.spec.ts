@@ -15,7 +15,7 @@ test("community referral code survives navigation; private profiles cannot join 
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
   await click("Community");
-  await page.getByText("Talent pool", { exact: true }).click();
+  await page.getByText("Talentpool", { exact: true }).click();
   await expect(
     page.getByText("Im Profil sichtbar und verfügbar werden."),
   ).toBeVisible();

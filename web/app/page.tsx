@@ -1,4 +1,6 @@
 "use client";
+import { PasswordField } from "./PasswordField";
+import { displayName } from "./display";
 import { Heading, Skeleton } from "./surfaces";
 import { Building2, Search, Play, RefreshCw } from "lucide-react";
 import { Production } from "./Production";
@@ -57,7 +59,7 @@ export default function Home() {
   const [en, language] = useState(false),
     [light, theme] = useState(false),
     [localSignup, allowLocal] = useState(false),
-    [passwordShown,revealPassword]=useState(false),
+
     [resetSearch,clearSearch]=useState(0),
     [recent,remember]=useState<string[]>([]),
     [register, signUp] = useState(false),
@@ -296,7 +298,7 @@ export default function Home() {
         role,
         consent: !!d.consent,
       });
-      revealPassword(false);await refresh();
+      await refresh();
       change(page === "erase" || page==="inbox" ? page : "feed");
     });
   };
@@ -321,6 +323,8 @@ export default function Home() {
       </button>
     </>
   );
+  const demo = me?.email?.endsWith("@vj-praesentation.invalid");
+  const profilePhoto = assets.find(a=>a.kind==="photo" && a.approved && a.state==="ready");
   const brand = (
     <strong className="brand">
       <i />
@@ -554,7 +558,7 @@ export default function Home() {
                 )}
                 <form onSubmit={account}>
                   <label>
-                    E-Mail
+                    {t("E-Mail","Email")}
                     <input
                       type="email"
                       name="email"
@@ -562,10 +566,7 @@ export default function Home() {
                       autoComplete="email"
                     />
                   </label>
-                  <label>
-                    {t("Passwort", "Password")}
-                    <input
-                      type={passwordShown?"text":"password"}
+                  <PasswordField en={en} label={t("Passwort", "Password")}
                       name="password"
                       minLength={8}
                       required
@@ -573,8 +574,6 @@ export default function Home() {
                         register ? "new-password" : "current-password"
                       }
                     />
-                  </label>
-                  <button type="button" className="visibilityButton" aria-pressed={passwordShown} onClick={()=>revealPassword(!passwordShown)}>{passwordShown?t("Passwort ausblenden","Hide password"):t("Passwort anzeigen","Show password")}</button>
                   {register && (
                     <>
                       <label>
@@ -612,7 +611,7 @@ export default function Home() {
                   notify={tell}
                 />
                 {localSignup && (
-                  <button onClick={() => {revealPassword(false);signUp(!register)}}>
+                  <button onClick={() => {signUp(!register)}}>
                     {register
                       ? t("Zur Anmeldung", "Back to sign in")
                       : t("Neu registrieren", "Register")}
@@ -627,6 +626,7 @@ export default function Home() {
         <>
           <nav aria-label={t("Hauptnavigation", "Main navigation")}>
             {brand}
+            {demo && <span className="demoFlag">{t("Demo · Fiktive Daten","Demo · Fictional data")}</span>}
             {[
               [
                 "feed",
@@ -674,7 +674,7 @@ export default function Home() {
                   ["for-you", t("Für dich", "For you")],
                   ["following", t("Gefolgt", "Following")],
                   ["nearby", t("In der Nähe", "Nearby")],
-                  ["trending", "Trending"],
+                  ["trending", t("Im Trend", "Trending")],
                   ["saved", t("Merkliste", "Saved")],
                 ].map(([v, label]) => (
                   <button
@@ -808,7 +808,7 @@ export default function Home() {
                   </div>
                   <div className="info" key={job.id}>
                     <span className="eyebrow">
-                      {job.organization.name} {job.organization.approved && <Verified size={17} />}
+                      {displayName(job.organization.name)} {job.organization.approved && <Verified size={17} />}
                     </span>
                     <h2 aria-live="polite">
                       <button
@@ -816,7 +816,7 @@ export default function Home() {
                         onClick={() => show(!details)}
                       >
                         {job.sponsored && t("Anzeige · ", "Sponsored · ")}
-                        {job.title}
+                        {displayName(job.title)}
                       </button>
                     </h2>
                     <div className="meta">
@@ -891,7 +891,7 @@ export default function Home() {
                         {job.organization.logo && (
                           <img
                             width={72}
-                            alt={job.organization.name}
+                            alt={displayName(job.organization.name)}
                             src={
                               "/api/assets/" +
                               job.organization.logo +
@@ -1011,12 +1011,12 @@ export default function Home() {
                 if (el && !el.open) el.showModal();
               }}
               onCancel={() => {confirm(false);setApplicationDraft(undefined);}}
-              aria-label={job.title}
+              aria-label={displayName(job.title)}
             >
               <section>
                 {notice && <p role="alert">{notice}</p>}
-                <h2>{job.title}</h2>
-                <p>{job.organization.name}</p>
+                <h2>{displayName(job.title)}</h2>
+                <p>{displayName(job.organization.name)}</p>
                 <form onSubmit={(e) => send(fields(e))}>
                   {!job.questions.length && (
                     <label>
@@ -1185,11 +1185,11 @@ export default function Home() {
                     show(true);
                   }}
                 >
-                  <span className="monogram" aria-hidden>{j.organization.name.slice(0, 2)}</span>
+                  <span className="monogram" aria-hidden>{j.organization.logo ? <img width="42" height="42" src={"/api/assets/"+j.organization.logo+"/image.jpg"} alt=""/> : j.organization.name.slice(0, 2)}</span>
                   <span>
-                    <strong>{j.sponsored && t("Anzeige · ", "Sponsored · ")}{j.title}</strong>
+                    <strong>{j.sponsored && t("Anzeige · ", "Sponsored · ")}{displayName(j.title)}</strong>
                     <br />
-                    {j.organization.name} · {j.city} · {kinds[j.employment]}
+                    {displayName(j.organization.name)} · {j.city} · {kinds[j.employment]}
                   </span>
                   <ArrowUpRight />
                 </button>
@@ -1204,8 +1204,8 @@ export default function Home() {
                   : t("Mein Profil", "My profile")}
               </Heading>
               {!employer && (me.profession || me.city) && <div className="identity">
-                <span className="monogram" aria-hidden>{me.profession?.slice(0,2) || <UserRound />}</span>
-                <div><strong>{me.profession}</strong><div>{[me.city, kinds[me.employment]].filter(Boolean).join(" · ")}</div></div>
+                {profilePhoto ? <img className="profileImage" width="56" height="56" alt={t("Profilfoto","Profile photo")} src={"/api/assets/"+profilePhoto.id+"/image.jpg"}/> : <span className="monogram" aria-hidden>{me.profession?.slice(0,2) || <UserRound />}</span>}
+                <div><strong>{displayName([me.preferences.first_name,me.preferences.last_name].filter(Boolean).join(" ")) || me.profession}</strong><div>{me.preferences.first_name && me.profession ? me.profession+" · " : ""}{[me.city, kinds[me.employment]].filter(Boolean).join(" · ")}</div></div>
               </div>}
               {!employer&&<section className="progressProfile">
                 <strong>{t("Dein Profil","Your profile")} · {completeness}/5</strong>
@@ -1485,9 +1485,7 @@ export default function Home() {
                   }
                 });
               }}>
-                <label>{t("Aktuelles Passwort", "Current password")}
-                  <input name="password" type="password" autoComplete="current-password" maxLength={128} required />
-                </label>
+                <PasswordField en={en} label={t("Aktuelles Passwort", "Current password")} name="password"  autoComplete="current-password" maxLength={128} required />
                 <label>
                   <input name="consent" type="checkbox" required />
                   {t("Ich bestätige die Kontolöschung.", "I confirm account deletion.")}

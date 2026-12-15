@@ -1,3 +1,4 @@
+import { displayName } from "./display";
 import { useEffect, useState } from "react";
 import { api, Profile } from "./api";
 type Props = { en: boolean };
@@ -368,7 +369,7 @@ export function Requests({en, refresh, open}: {
   return <>{rows.map(a=>(
     <article className="card invitation" key={a.id}>
       <small>{t("Einladung zum Kennenlernen","Invitation to connect")}</small>
-      <h2>{a.job__title}</h2>
+      <h2>{displayName(a.job__title)}</h2>
       <strong>{a.job__company__name}</strong>
       <p>{t("Neue Matches bleiben anonym, bis du dein Profil freigibst. Bereits geteilte Angaben bleiben sichtbar.","New matches stay anonymous until you share your profile. Previously shared details remain visible.")}</p>
       <button className="primary" disabled={!!pending} onClick={()=>accept(a.id)}>

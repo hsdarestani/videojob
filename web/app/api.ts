@@ -64,7 +64,7 @@ export type Application = {
   company: string;
   status: string;
   anonymous: boolean;
-  profile: { email?: string; profession?: string };
+  profile: { email?: string; profession?: string; city?: string; preferences?: { first_name?: string; last_name?: string; skills?: string[]; years?: number; phone?: string; education?: string } };
   message: string;
   questions?: string[];
   answers: string[];

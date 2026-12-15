@@ -1,9 +1,10 @@
+import { displayName, stageLabel } from "./display";
 import { Thread, Avatar, participant } from "./Thread";
 import {
   BriefcaseBusiness,
   Inbox as Tray,
   BellRing,
-  Download,
+  Download, FileText, MessageCircle, ArrowLeft,
 } from "lucide-react";
 import { Heading, Blank, Skeleton } from "./surfaces";
 import { useEffect, useRef, useState } from "react";
@@ -70,6 +71,7 @@ export function Inbox({
   const [skill, setSkill] = useState(""),
     [thread, open] = useState<number>(),
     [pending, setPending] = useState(true),
+    [selected, selectApp] = useState<number>(),
     [apps, setApps] = useState<Application[]>([]),
     [chat, setChat] = useState(false),
     [unread, onlyUnread] = useState(false),
@@ -102,6 +104,7 @@ export function Inbox({
   }
   const before = pages.at(-1);
   function navigate(next: Cursor[]) {
+    selectApp(undefined);
     serial.current++;
     open(undefined);
 
@@ -198,6 +201,9 @@ export function Inbox({
       }
     };
   }, [pages, thread, skill, chat, unread, search, stage, sort, target]);
+  const current = apps.find(a => a.id === selected) ?? apps[0];
+  const phase = (v:string) => en ? stageLabel(v) : status[v] || stageLabel(v);
+  const date = (at:string) => new Date(at).toLocaleDateString(en ? "en-GB":"de-DE",{day:"numeric",month:"short",year:"numeric"});
   return (
     <section className="workspace inboxPage">
       <Heading icon={BriefcaseBusiness}>
@@ -407,7 +413,7 @@ export function Inbox({
               <Avatar a={a} employer={employer} />
               <span>
                 <strong>{participant(a, employer, en)}</strong>
-                <span>{a.job}</span>
+                <span>{displayName(a.job)}</span>
                 <span>
                   {a.preview
                     ? (a.preview.mine ? t("Du: ", "You: ") : "") +
@@ -425,7 +431,22 @@ export function Inbox({
               </span>
             </button>
           ))
-        : apps.map((a) => {
+        : <div className={"pipeline" + (apps.length>1 ? " multiple" : "") + (selected === current?.id ? " chosen" : "")}>
+          {apps.length>1 && <aside className="appList" aria-label={t("Bewerbungsliste","Application list")}>
+            {apps.map(a=>{
+              const at=a.history.find(h=>h.status==="submitted")?.at;
+              return <button key={a.id} aria-current={a.id===current.id} onClick={()=>selectApp(a.id)}>
+                <Avatar a={a} employer={employer}/>
+                <span className="appInfo">
+                  <strong>{participant(a,employer,en)} {a.unread>0 && <b>{a.unread}</b>}</strong>
+                  <span>{displayName(a.job)} · {a.city}</span>
+                  <span className="appMeta"><span className="statusChip" data-stage={a.status}>{phase(a.status)}</span>
+                  {at && <time dateTime={at}>{date(at)}</time>}</span>
+                </span>
+              </button>
+            })}
+          </aside>}
+          {apps.filter(a=>a.id===current?.id).map((a) => {
             const owner = companies.some(
               (c) => c.id === a.company_id && c.owner && c.approved,
             );
@@ -445,154 +466,23 @@ export function Inbox({
               });
             return (
               <section className="card application" key={a.id}>
-                <Avatar a={a} employer={employer} />
-                <small>
-                  {a.company} /{" "}
-                  <span className="statusChip">
-                    {en
-                      ? a.status.replaceAll("_", " ")
-                      : status[a.status] || a.status}
-                  </span>
-                </small>
-                <h2>{a.job}</h2>
-                <span>{a.city}</span>
-                <details>
-                  <summary>{t("Verlauf", "Timeline")}</summary>
-                  <ol className="journey">
-                    {a.history.map((h, i) => (
-                      <li key={i}>
-                        {en ? h.status.replaceAll("_", " ") : status[h.status]}{" "}
-                        ·{" "}
-                        {new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE")}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-                {!employer && submitted && (
-                  <p>
-                    {t("Bewerbung eingegangen", "Application received")} ·{" "}
-                    <time dateTime={submitted.at}>
-                      {new Date(submitted.at).toLocaleString(
-                        en ? "en-GB" : "de-DE",
-                      )}
-                    </time>
-                  </p>
-                )}
-                {!employer && a.status === "rejected" && (
-                  <p role="status">
-                    {t(
-                      "Das Unternehmen hat die Bewerbung abgelehnt.",
-                      "The company declined your application.",
-                    )}
-                  </p>
-                )}
-                <p>
-                  {a.anonymous
-                    ? t("Anonym", "Anonymous")
-                    : employer
-                      ? a.profile.profession
-                      : null}
-                </p>
-                {employer && a.profile.email && (
-                  <details>
-                    <summary>{t("Kontakt", "Contact")}</summary>
-                    {a.profile.email}
-                  </details>
-                )}
-                {a.message && <p>{a.message}</p>}
-                {a.answers.length > 0 && (
-                  <dl>
-                    {a.answers.map((answer, i) => (
-                      <div key={i}>
-                        <dt>
-                          {a.questions?.[i] ||
-                            t("Antwort", "Answer") + " " + (i + 1)}
-                        </dt>
-                        <dd>{answer}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                )}
-                {employer && !a.anonymous && a.status !== "withdrawn" && (
-                  <a href={"/api/" + base + "export/"}>
-                    {t("Bewerbung exportieren", "Export application")}
-                  </a>
-                )}
-                {employer &&
-                  !a.anonymous &&
-                  !["withdrawn", "closed", "rejected", "hired"].includes(
-                    a.status,
-                  ) && <ATS en={en} application={a} />}
-                {!a.anonymous && contract && (!employer || owner) && (
-                  <Hiring
-                    key={a.status}
-                    a={a}
-                    employer={employer}
-                    en={en}
-                    run={run}
-                    reload={inbox}
-                  />
-                )}
-                {!employer && a.job_id > 0 && (
-                  <Shifts
-                    job={a.job_id}
-                    en={en}
-                    employer={false}
-                    applicationEligible={
-                      !a.anonymous &&
-                      !["withdrawn", "closed", "rejected"].includes(a.status)
-                    }
-                  />
-                )}
-                {a.photo && (
-                  <img
-                    width={96}
-                    src={"/api/assets/" + a.photo + "/image.jpg"}
-                    alt={t("Profilfoto", "Profile photo")}
-                  />
-                )}
-                {a.intro && (
-                  <>
-                    <IntroductionPreview key={a.intro} id={a.intro} en={en} />
-                    {!employer && (
-                      <button
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              t(
-                                "Freigabe des Videos widerrufen?",
-                                "Revoke access to the video?",
-                              ),
-                            )
-                          )
-                            run(async () => {
-                              await api(base + "revoke/", { asset: a.intro });
-                              await inbox();
-                            });
-                        }}
-                      >
-                        {t("Videofreigabe widerrufen", "Revoke video access")}
-                      </button>
-                    )}
-                  </>
-                )}
-                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected", "hired"].includes(a.status) && (
-                  <ShareIntroduction key={a.intro ?? "empty"} application={a} en={en} run={run} refresh={inbox} />
-                )}
-                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected"].includes(a.status)
-                  && <AtsConsent application={a.id} en={en} />}
-                {a.documents.map((id, i) => (
-                  <a key={id} href={"/api/assets/" + id + "/document.pdf"}>
-                    {t("Dokument", "Document")} {i + 1} · PDF
-                  </a>
-                ))}
-                <div className="row">
-                  <button
+                {apps.length>1 && <button className="appBack" onClick={()=>selectApp(undefined)}><ArrowLeft size={16}/>{t("Alle Bewerbungen","All applications")}</button>}
+                <div className="appHeader">
+                  <Avatar a={a} employer={employer}/>
+                  <div>
+                    {employer && <h3>{participant(a,employer,en)}</h3>}
+                    <h2>{displayName(a.job)}</h2>
+                    <span>{a.city}{submitted && " · "+date(submitted.at)}</span>
+                    <small>{displayName(a.company)} /{" "}<span className="statusChip" data-stage={a.status}>{phase(a.status)}</span></small>
+                  </div>
+                </div>
+                <div className="row appActions">
+                  <button className="primary"
                     onClick={() => {
                       enter(a.id);
                     }}
                   >
-                    Chat {a.unread > 0 && <b>{a.unread}</b>}
+                    <MessageCircle size={16}/> Chat {a.unread > 0 && <b>{a.unread}</b>}
                   </button>
                   {!["withdrawn", "hired", "rejected", "closed"].includes(
                     a.status,
@@ -606,7 +496,7 @@ export function Inbox({
                             : ["rejected"]
                         ).map((v) => (
                           <button
-                            key={v}
+                            className={v==="rejected"?"decline":""} key={v}
                             onClick={() => {
                               if (
                                 v !== "rejected" ||
@@ -620,7 +510,7 @@ export function Inbox({
                                 action(v);
                             }}
                           >
-                            {en ? v : status[v]}
+                            {phase(v)}
                           </button>
                         ))}
                         {a.status !== "contract_received" &&
@@ -710,9 +600,129 @@ export function Inbox({
                       </>
                     ))}
                 </div>
+                {a.documents.length>0 && <div className="files">{a.documents.map((id,i)=>(
+                  <a key={id} download href={"/api/assets/"+id+"/document.pdf"}>
+                    <FileText size={19}/>{t("Bewerbungsunterlage","Application document")} {i+1}.pdf<Download size={16}/>
+                  </a>
+                ))}</div>}
+                <details>
+                  <summary>{t("Verlauf", "Timeline")}</summary>
+                  <ol className="journey">
+                    {a.history.map((h, i) => (
+                      <li key={i}>
+                        {phase(h.status)}{" "}
+                        ·{" "}
+                        {new Date(h.at).toLocaleString(en ? "en-GB" : "de-DE")}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+                {!employer && a.status === "rejected" && (
+                  <p role="status">
+                    {t(
+                      "Das Unternehmen hat die Bewerbung abgelehnt.",
+                      "The company declined your application.",
+                    )}
+                  </p>
+                )}
+                <p>
+                  {a.anonymous
+                    ? t("Anonym", "Anonymous")
+                    : employer
+                      ? a.profile.profession
+                      : null}
+                </p>
+                {employer && a.profile.email && (
+                  <details>
+                    <summary>{t("Kontakt", "Contact")}</summary>
+                    <a href={"mailto:"+a.profile.email}>{a.profile.email}</a>
+                  </details>
+                )}
+                {a.message && <p>{a.message}</p>}
+                {a.answers.length > 0 && (
+                  <dl>
+                    {a.answers.map((answer, i) => (
+                      <div key={i}>
+                        <dt>
+                          {a.questions?.[i] ||
+                            t("Antwort", "Answer") + " " + (i + 1)}
+                        </dt>
+                        <dd>{answer}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+                {employer && !a.anonymous && a.status !== "withdrawn" && (
+                  <a href={"/api/" + base + "export/"}>
+                    {t("Bewerbung exportieren", "Export application")}
+                  </a>
+                )}
+                {employer &&
+                  !a.anonymous &&
+                  !["withdrawn", "closed", "rejected", "hired"].includes(
+                    a.status,
+                  ) && <ATS en={en} application={a} />}
+                {!a.anonymous && contract && (!employer || owner) && (
+                  <Hiring
+                    key={a.status}
+                    a={a}
+                    employer={employer}
+                    en={en}
+                    run={run}
+                    reload={inbox}
+                  />
+                )}
+                {!employer && a.job_id > 0 && (
+                  <Shifts
+                    job={a.job_id}
+                    en={en}
+                    employer={false}
+                    applicationEligible={
+                      !a.anonymous &&
+                      !["withdrawn", "closed", "rejected"].includes(a.status)
+                    }
+                  />
+                )}
+                {!employer && a.photo && (
+                  <img
+                    width={96}
+                    src={"/api/assets/" + a.photo + "/image.jpg"}
+                    alt={t("Profilfoto", "Profile photo")}
+                  />
+                )}
+                {a.intro && (
+                  <>
+                    <IntroductionPreview key={a.intro} id={a.intro} en={en} />
+                    {!employer && (
+                      <button
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              t(
+                                "Freigabe des Videos widerrufen?",
+                                "Revoke access to the video?",
+                              ),
+                            )
+                          )
+                            run(async () => {
+                              await api(base + "revoke/", { asset: a.intro });
+                              await inbox();
+                            });
+                        }}
+                      >
+                        {t("Videofreigabe widerrufen", "Revoke video access")}
+                      </button>
+                    )}
+                  </>
+                )}
+                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected", "hired"].includes(a.status) && (
+                  <ShareIntroduction key={a.intro ?? "empty"} application={a} en={en} run={run} refresh={inbox} />
+                )}
+                {!employer && !a.anonymous && !["withdrawn", "closed", "rejected"].includes(a.status)
+                  && <AtsConsent application={a.id} en={en} />}
               </section>
             );
-          })}
+          })}</div>}
       <div className="row">
         {pages.length > 0 && (
           <button onClick={() => navigate(pages.slice(0, -1))}>
