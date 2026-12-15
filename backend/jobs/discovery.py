@@ -133,17 +133,20 @@ def explanation(job, profile, cities):
 
 
 def feed(p, params, *, digest_day=None):
-    q = available(p).exclude(application__candidate=p.user)
-    # The isolated presentation roster is a video-only showcase. Keep other
-    # tenants, employer listings and existing applications unchanged.
-    if str(p.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155":
+    presentation = str(p.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155"
+    mode = params.get("mode", "for-you")
+    showcase = presentation and params.get("presentation_showcase") == "1" and digest_day is None
+    q = available(p)
+    if not showcase:
+        q = q.exclude(application__candidate=p.user)
+    if presentation:
         clips = Asset.objects.filter(
+            pk__in=("57956ad8-3ff1-5980-8106-3f3076f7c4d2", "4d522dda-12b0-571b-868c-ec19d4dbd2e2"),
             kind="job", state="ready", approved=True, owner__is_active=True,
             owner__profile__adult=True, owner__profile__sandbox=p.sandbox,
         )
         q = q.filter(pk__in=Job.objects.filter(videos__in=clips).values("pk"))
     signals = Signal.objects.filter(profile=p)
-    mode = params.get("mode", "for-you")
     if "job" in params:
         from rest_framework.serializers import IntegerField as JobId
 
@@ -351,9 +354,11 @@ def feed(p, params, *, digest_day=None):
         )
     }
     preferred_cities = {city.casefold() for city in cities if city}
+    existing = dict(Application.objects.filter(candidate=p.user, job__in=rows).values_list('job_id', 'pk')) if showcase else {}
     return [
         {
             **Vacancy(j).data,
+            **({'presentation_application': existing[j.pk]} if j.pk in existing else {}),
             "sponsored": getattr(j, "sponsored", False),
             "liked": (j.pk, "like") in active,
             "saved": (j.pk, "save") in active,
