@@ -1,6 +1,6 @@
 import { api } from "./api";
-import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { UserRound, Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
 import type Hls from "hls.js";
 
 type MediaProps = {
@@ -184,7 +184,26 @@ function Stream({ job, id, label, active, en, muted, toggle, covered, source }: 
   );
 }
 
+export const PresentationDemo = createContext(false);
+
 export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
+  if (useContext(PresentationDemo)) {
+    return (
+      <div style={{
+        display: "flex", alignItems: "center", gap: 14, padding: "18px 20px",
+        borderRadius: 16, background: "linear-gradient(115deg,#182339,#263d50)",
+        color: "#fff", marginBlock: 12, textAlign: "left",
+      }}>
+        <UserRound aria-hidden size={30} style={{color:"#a7efdc", flexShrink:0}} />
+        <div>
+          <strong style={{color:"inherit"}}>{en ? "Candidate profile" : "Bewerberprofil"}</strong>
+          <div style={{fontSize:14, color:"#c8d8e6", marginTop:4}}>
+            {en ? "Demo · Fictional profile without video" : "Demo · Fiktives Profil ohne Video"}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return <PrivateVideoPreview id={id} en={en} label={en ? "Introduction video" : "Vorstellungsvideo"} />;
 }
 
