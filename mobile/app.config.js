@@ -1,3 +1,5 @@
+const { withAndroidManifest } = require("expo/config-plugins");
+
 const sandboxId = "dev.videojob.sandbox";
 const productionId = "de.aplussolution.videojob";
 const productionApi = "https://videojob.smarbiz.sbs/api";
@@ -27,6 +29,19 @@ if (production) {
   }
 }
 
+function withOptionalCaptureHardware(config) {
+  return withAndroidManifest(config, (config) => {
+    const manifest = config.modResults.manifest;
+    const features = manifest["uses-feature"] ??= [];
+    for (const name of ["android.hardware.camera", "android.hardware.camera.autofocus", "android.hardware.microphone"]) {
+      const current = features.find((feature) => feature.$["android:name"] === name);
+      if (current) current.$["android:required"] = "false";
+      else features.push({ $: { "android:name": name, "android:required": "false" } });
+    }
+    return config;
+  });
+}
+
 module.exports = {
   name: "VideoJob",
   slug: "videojob",
@@ -48,7 +63,7 @@ module.exports = {
   },
   ...(projectId ? { extra: { eas: { projectId } } } : {}),
   plugins: [
-    "expo-secure-store", "expo-video", "expo-web-browser",
+    withOptionalCaptureHardware, "expo-secure-store", "expo-video", "expo-web-browser",
     ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: "Record a VideoJob introduction or job video / Ein Vorstellungs- oder Jobvideo aufnehmen", microphonePermission: "Record sound for your VideoJob video / Ton für dein VideoJob-Video aufnehmen" }],
     ...(projectId ? [["expo-notifications", { defaultChannel: "interviews" }]] : []),
   ],
