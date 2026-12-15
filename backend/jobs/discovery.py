@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 from .models import Application, Asset, Job, Signal
 from .occupations import pattern, related
 from .serializers import Vacancy
+from .video_access import PRESENTATION_SANDBOX, presentation_job_media
 
 
 def available(p):
@@ -133,7 +134,7 @@ def explanation(job, profile, cities):
 
 
 def feed(p, params, *, digest_day=None):
-    presentation = str(p.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155"
+    presentation = str(p.sandbox) == PRESENTATION_SANDBOX
     mode = params.get("mode", "for-you")
     showcase = presentation and params.get("presentation_showcase") == "1" and digest_day is None
     q = available(p)
@@ -141,7 +142,7 @@ def feed(p, params, *, digest_day=None):
         q = q.exclude(application__candidate=p.user)
     if presentation:
         clips = Asset.objects.filter(
-            pk__in=("57956ad8-3ff1-5980-8106-3f3076f7c4d2", "4d522dda-12b0-571b-868c-ec19d4dbd2e2"),
+            presentation_job_media(),
             kind="job", state="ready", approved=True, owner__is_active=True,
             owner__profile__adult=True, owner__profile__sandbox=p.sandbox,
         )

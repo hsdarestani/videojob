@@ -22,7 +22,7 @@ from . import schema as doc
 from .asset_store import delete_files, derivative, open_private
 from .discovery import available
 from .events import signal_update
-from .video_access import visible_job_clip
+from .video_access import PRESENTATION_SANDBOX, presentation_job_media, visible_job_clip
 from .models import Asset, Audit, Company, Profile
 from .tasks import process
 from .views import permitted, require, valid
@@ -71,15 +71,13 @@ def inspect_upload_request(r, max_size):
 def assets(r):
     if r.method == "GET":
         rows = Asset.objects.filter(owner=r.user)
-        if str(r.user.profile.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155":
+        if str(r.user.profile.sandbox) == PRESENTATION_SANDBOX:
             from django.db.models import Q
             rows = rows.filter(~Q(kind__in=("intro", "job")) | Q(pk__in=(
                 "3d4a6a34-08aa-5cd0-a253-a93ee9838592",
                 "cbf6ce43-8c35-598b-a3b1-79ee1e03fcf8",
                 "46061840-5d76-570e-b76d-983f57033aab",
-                "57956ad8-3ff1-5980-8106-3f3076f7c4d2",
-                "4d522dda-12b0-571b-868c-ec19d4dbd2e2",
-            )))
+            )) | presentation_job_media())
         return Response(
             list(
                 rows.order_by("-created")
