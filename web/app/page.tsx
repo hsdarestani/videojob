@@ -142,7 +142,7 @@ export default function Home() {
     const reset = lastKey.current !== loadKey;
     if (reset) setLoading(true);
     try {
-      const rows = await api<Job[]>("jobs/?mode=" + mode + "&sponsor_labels=1&" + query);
+      const rows = await api<Job[]>("jobs/?mode=" + mode + "&sponsor_labels=1&presentation_showcase=1&" + query);
       if (request !== revision.current) return;
       const pos = rows.findIndex((j) => j.id === selection.current);
       const target = reset
@@ -266,6 +266,11 @@ export default function Home() {
   }
   function request() {
     if (busy || loading || apply) return;
+    if (job?.presentation_application) {
+      change("inbox");
+      location.hash = "chat=" + job.presentation_application;
+      return;
+    }
     setApplicationDraft(undefined);
     if (!me?.profession || !me.city) {
       go("profile");
@@ -947,7 +952,7 @@ export default function Home() {
                     )}
                     <div className="row">
                       <button className="primary" onClick={request}>
-                        {t("Bewerben", "Apply")}
+                        {job.presentation_application ? t("Bewerbung ansehen", "View application") : t("Bewerben", "Apply")}
                         <ArrowUpRight />
                       </button>
                       <button
