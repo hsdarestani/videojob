@@ -186,8 +186,24 @@ function Stream({ job, id, label, active, en, muted, toggle, covered, source }: 
 
 export const PresentationDemo = createContext(false);
 
+// The presentation seeder uses these fixed IDs for the old title-card clips.
+// Never suppress a newly uploaded introduction just because its owner is a demo user.
+const presentationTitleCards = new Set([
+  "74e0931e-f2cf-5121-bbe1-ea860e81424a",
+  "67dee754-4e04-5f8d-ad52-7fb3e31cc49a",
+  "a1cf31f9-e54a-5fdf-b5c6-c4f5bc90a337",
+  "c083500e-347c-52c4-b668-49b91b5c87b5",
+  "a866dd20-c224-5a36-b14d-e95f08803ca2",
+  "ae64fbfa-3c0f-5017-8208-3ef2554f3c45",
+  "0c1f8e67-b18b-5637-bcf4-5640ad165686",
+  "98d96948-2df1-5804-baea-9e78d5874569",
+  "8a9e1d07-b0b6-5b3a-8835-4191e49ef681",
+  "aae20e7e-a7b3-5709-8c32-334fa801c2f9",
+]);
+
 export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
-  if (useContext(PresentationDemo)) {
+  const demo = useContext(PresentationDemo);
+  if (demo && presentationTitleCards.has(id)) {
     return (
       <div style={{
         display: "flex", alignItems: "center", gap: 14, padding: "18px 20px",
@@ -204,7 +220,7 @@ export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
       </div>
     );
   }
-  return <PrivateVideoPreview id={id} en={en} label={en ? "Introduction video" : "Vorstellungsvideo"} />;
+  return <PrivateVideoPreview id={id} en={en} label={demo ? (en ? "Demo introduction video" : "Demo-Vorstellungsvideo") : (en ? "Introduction video" : "Vorstellungsvideo")} />;
 }
 
 export function PrivateVideoPreview({ id, en, label, source }: { id: string; en: boolean; label: string; source?: string }) {
