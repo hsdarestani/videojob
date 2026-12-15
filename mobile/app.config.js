@@ -1,5 +1,3 @@
-const { withAndroidManifest } = require("expo/config-plugins");
-
 const sandboxId = "dev.videojob.sandbox";
 const productionId = "de.aplussolution.videojob";
 const productionApi = "https://videojob.smarbiz.sbs/api";
@@ -30,6 +28,7 @@ if (production) {
 }
 
 function withOptionalCaptureHardware(config) {
+  const { withAndroidManifest } = require("expo/config-plugins");
   return withAndroidManifest(config, (config) => {
     const manifest = config.modResults.manifest;
     const features = manifest["uses-feature"] ??= [];
