@@ -129,3 +129,120 @@ main .passwordField>div>button[aria-controls] {
   nav>button:has(+button:last-of-type) {flex:1.26}
   .inboxPage:has(.pipeline.multiple.chosen)>:is(.findApps,details.hub,.invitation) {display:none}
 }
+
+/* Presentation-ready web surfaces; no changes to workflow or data. */
+main {
+  --bg: #10131d;
+  --panel: #191e2a;
+  --field: #121722;
+  --lift: #252c3b;
+  --line: #394254;
+  --edge: #a7b5d026;
+}
+main.light {
+  --bg: #f5f6fa;
+  --panel: #fff;
+  --field: #f8f9fc;
+  --lift: #e9edf5;
+  --line: #d3dae6;
+  --edge: #20304c22;
+}
+main:has(> .gate) { background:var(--bg) }
+.gate .entry { min-width:0 }
+.gate .entry h2 { font-weight:760; line-height:1.16 }
+.gate .entry input:not([type=checkbox],[type=radio]), .gate .entry select {
+  border-radius:10px; min-height:48px;
+}
+.gate .entry button.primary { justify-content:center; position:relative }
+.gate .entry button.primary svg:last-child { position:absolute; right:14px; width:19px }
+.gate .entry .accessLinks button { text-align:center; font-weight:600 }
+.gate .intro h1 { margin:16px 0 0; text-wrap:balance }
+.gate .orbit i { box-shadow:0 12px 30px #12112a26 }
+.gate .orbit svg { width:42%; height:42%; left:31%; top:29% }
+@media (min-width:821px) {
+  .gate { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) }
+  .gate .intro { min-height:100dvh; display:flex; flex-direction:column; justify-content:center;
+    padding:104px clamp(36px,6vw,108px) max(185px,24vh); }
+  .gate .intro h1 { font-size:clamp(38px,5.1vw,76px); max-width:12ch; }
+  .gate .orbit { width:clamp(104px,19vh,196px); right:17%; bottom:13%; }
+  .gate .entry { width:min(84%,430px); max-width:430px; padding:108px 0 52px }
+  .gate header button { color:var(--ink); background:var(--lift) }
+  main > nav { padding:28px 16px; background:var(--panel); border-right:1px solid var(--edge) }
+  nav .brand { margin:0 12px 34px }
+  nav > button { border-radius:9px; font-size:14px; min-height:44px; padding:10px 12px; }
+  nav > button[aria-current] { background:var(--wash); color:var(--pop); box-shadow:inset 3px 0 var(--pop) }
+  nav > button:not([aria-current]):hover { background:var(--lift); color:var(--ink) }
+  nav .tools { justify-content:space-between; gap:4px; padding-top:14px }
+  nav .tools button { min-width:36px; padding:8px; }
+  .workspace, .workspace:not(.inboxPage):not(:has(.vacancies)) {
+    margin-left:242px; width:calc(100% - 242px); max-width:none;
+    padding:clamp(26px,3.2vw,48px) clamp(24px,3.4vw,60px);
+  }
+  .workspace > * { min-width:0 }
+  .workspace .sectionTitle { padding-bottom:18px; border-bottom:1px solid var(--edge); margin-bottom:22px }
+  .workspace .sectionTitle h1 { font-size:clamp(26px,2.4vw,34px); line-height:1.2 }
+  .workspace .sectionTitle .symbol { width:40px;height:40px; border-radius:10px }
+  .workspace:not(.inboxPage):not(:has(.vacancies)) > :is(form,.card,.hub,.identity,.sectionTitle,.grid,.agenda,.tile) { max-width:1280px }
+  .inboxPage .findApps { display:grid; grid-template-columns:minmax(160px,1fr) auto minmax(130px,.55fr) minmax(130px,.55fr); gap:8px; align-items:center }
+  .inboxPage .findApps > * { width:100%; min-width:0 }
+  .inboxPage .switcher { width:min(100%,360px); border:1px solid var(--edge); border-radius:10px }
+  .inboxPage .switcher button { border-radius:7px; }
+  .inboxPage .switcher button[aria-pressed=true] { box-shadow:0 1px 5px #00000012; }
+  .workspace .pipeline.multiple { gap:20px }
+  .workspace .appList { max-height:72dvh; }
+}
+@media(min-width:1061px) {
+  .pipeline.multiple { grid-template-columns:minmax(265px,.72fr) minmax(0,1.28fr) }
+  .workspace .pipeline .application { padding:24px; }
+}
+@media(min-width:1500px) {
+  .workspace .pipeline.multiple { grid-template-columns:minmax(340px,.7fr) minmax(0,1.3fr) }
+}
+.workspace :is(.card,.tile,details.hub),.workspace form.grid,.metrics>div,.agenda {
+  border:1px solid var(--edge); border-radius:12px;
+}
+.workspace :is(.card,.tile,details.hub) { margin-block:10px }
+.workspace .card h2 { letter-spacing:-.03em; line-height:1.25; }
+.workspace .card > :is(h2,h3):first-child { margin-top:0 }
+.workspace .metrics > div { background:var(--panel); color:var(--soft); }
+.workspace .metrics > div strong { background:transparent; color:var(--ink); font-size:clamp(24px,3vw,36px); }
+.workspace .metrics > div:last-child { border-top:2px solid var(--pop) }
+.workspace .metrics > div:last-child strong { color:var(--pop) }
+.workspace .row { gap:8px }
+.workspace .appHeader { align-items:flex-start }
+.workspace .appHeader h3 { font-weight:730; line-height:1.23; overflow-wrap:anywhere; }
+.workspace .appHeader h2 { margin:5px 0 6px }
+.workspace .appHeader small { gap:7px; margin-top:6px; }
+.workspace .appList > button:last-child { border-bottom:0 }
+.workspace .appList > button[aria-current=true] { background:var(--wash); }
+.workspace .appInfo strong { line-height:1.3 }
+.workspace .appInfo > span { overflow-wrap:anywhere }
+.workspace .appList .portrait { width:40px;height:40px;font-size:16px; }
+.workspace .appActions { justify-content:flex-start; }
+.workspace .appActions button:not(.primary),.workspace .appActions select { border:1px solid var(--edge); }
+.workspace .appActions button.primary { justify-content:center; }
+.workspace .appActions button.decline:hover { background:#e052621a; border-color:currentColor; }
+.workspace .files a { min-height:44px; overflow-wrap:anywhere; max-width:100%; }
+.workspace .files a svg:last-child { margin-left:auto }
+.workspace .application > details > summary { padding-inline:2px; }
+.workspace .chatRow:hover { background:var(--lift); }
+.workspace .chatRow:first-of-type { border-top:1px solid var(--edge); }
+dialog.thread[open] { border-radius:16px; }
+.threadHead,.compose { border-color:var(--edge); }
+.bubble { border-radius:12px 12px 12px 4px; }
+.bubble.out { border-radius:12px 12px 4px 12px; }
+@media(max-width:1060px) and (min-width:821px) {
+  .inboxPage .findApps { grid-template-columns:minmax(0,1fr) auto; }
+}
+@media(max-width:820px) {
+  .gate .intro { padding-inline:6%; }
+  .gate .intro h1 { max-width:76%; }
+  .gate .orbit { width:clamp(58px,19vw,108px); right:9%; bottom:16%; }
+  .workspace .metrics > div { padding:12px 8px; }
+  .workspace .metrics > div strong { font-size:24px; }
+  .workspace .appList button { padding:14px 12px; }
+  .workspace .appHeader h3 { font-size:19px; }
+  .workspace .appActions { gap:6px; }
+  .workspace .appActions select { flex:1 1 155px; }
+  dialog.thread[open] { border-radius:0 }
+}
