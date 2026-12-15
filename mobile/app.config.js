@@ -42,13 +42,14 @@ module.exports = {
   android: {
     package: id,
     versionCode: Number(build),
+    permissions: ["android.permission.CAMERA"],
     adaptiveIcon: { foregroundImage: "./assets/android-icon-foreground.png", backgroundColor: "#0c0f16" },
     ...(googleServicesFile ? { googleServicesFile } : {}),
   },
   ...(projectId ? { extra: { eas: { projectId } } } : {}),
   plugins: [
     "expo-secure-store", "expo-video", "expo-web-browser",
-    ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: false, microphonePermission: false }],
+    ["expo-image-picker", { photosPermission: "Select a VideoJob video to upload / VideoJob-Video zum Hochladen auswählen", cameraPermission: "Record a VideoJob introduction or job video / Ein Vorstellungs- oder Jobvideo aufnehmen", microphonePermission: "Record sound for your VideoJob video / Ton für dein VideoJob-Video aufnehmen" }],
     ...(projectId ? [["expo-notifications", { defaultChannel: "interviews" }]] : []),
   ],
 };

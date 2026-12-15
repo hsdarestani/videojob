@@ -880,15 +880,33 @@ function Workspace() {
     if (kind === "intro" || kind === "job") { editClip({kind,item}); return; }
     await sendDocument(kind,item);
   }
-  async function pickGallery(kind:string) {
+  async function pickVideo(kind: string, source: "camera" | "gallery") {
     if (sandbox || !profile?.adult) return;
-    const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["videos"],allowsEditing:false,videoMaxDuration:kind==="intro"?90:180,quality:1});
+    const maxDuration = kind === "intro" ? 90 : 180;
+    const options: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ["videos"], allowsEditing: false, videoMaxDuration: maxDuration, quality: 1,
+    };
+    if (source === "camera") {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        const title = t("Kamerazugriff erforderlich", "Camera access required");
+        const message = t("Erlaube den Kamerazugriff, um ein Video aufzunehmen.", "Allow camera access to record a video.");
+        Alert.alert(title, message, permission.canAskAgain ? undefined : [
+          { text: t("Abbrechen", "Cancel"), style: "cancel" },
+          { text: t("Einstellungen", "Settings"), onPress: () => void run(() => Linking.openSettings()) },
+        ]);
+        return;
+      }
+    }
+    const result = source === "camera"
+      ? await ImagePicker.launchCameraAsync(options)
+      : await ImagePicker.launchImageLibraryAsync(options);
     if(result.canceled)return;
     const a=result.assets[0];
     if(a.fileSize!==undefined&&(a.fileSize<=0||a.fileSize>100*1024*1024)){
       Alert.alert(t("Dateigröße prüfen","Check file size"));return;
     }
-    if(a.duration!==undefined&&a.duration!==null&&a.duration>(kind==="intro"?90:180)*1000){
+    if(a.duration!==undefined&&a.duration!==null&&a.duration>maxDuration*1000){
       Alert.alert(t("Video ist zu lang","Video is too long"));return;
     }
     editClip({kind,item:{uri:a.uri,name:a.fileName||"video.mp4",mimeType:a.mimeType||"video/mp4",size:a.fileSize,lastModified:Date.now()}});
@@ -989,7 +1007,7 @@ function Workspace() {
           </>
         );
       case "billing":
-        return <Billing key={token} api={api} candidate={candidate} en={en} color={color}/>;
+        return <Billing key={token} api={api} candidate={candidate} en={en} color={color} internalDemo={__DEV__ && !sandbox}/>;
       case "community":
         return <Community key={token} api={api} jobs={items} candidate={candidate} en={en} color={color}/>;
       case "alerts":
@@ -1243,7 +1261,10 @@ function Workspace() {
             ["photo", t("Profilfoto", "Profile photo")], ["cv", "CV"],
             ["certificate", t("Zeugnis", "Certificate")], ["intro", t("Vorstellungsvideo", "Introduction video")]
           ] : [["job",t("Jobvideo","Job video")]]).map(([kind, label]) => button(label + " +", () => run(() => pickDocument(kind)))))}
-          {!clip&&!sandbox&&profile.adult&&button(t("Video aus Galerie","Video from gallery"),()=>run(()=>pickGallery(candidate?"intro":"job")))}
+          {!clip && !sandbox && profile.adult && row(
+            button(t("Video aufnehmen", "Record video"), () => run(() => pickVideo(candidate ? "intro" : "job", "camera"))),
+            button(t("Video aus Galerie", "Video from gallery"), () => run(() => pickVideo(candidate ? "intro" : "job", "gallery"))),
+          )}
           {button(t("Aktualisieren", "Refresh"), () => run(ownDocuments))}
           {ownAssets.filter(a => (candidate ? ["photo","cv","certificate","intro"] : ["job"]).includes(a.kind)).map(a => <View key={a.id} style={card}>
             {txt(({photo: t("Profilfoto", "Profile photo"), cv: "CV", certificate: t("Zeugnis", "Certificate"), intro: t("Vorstellungsvideo", "Introduction video"), job:t("Jobvideo","Job video")})[a.kind] + " · " + (a.created?stamp(a.created):String(ownAssets.indexOf(a)+1)), true)}

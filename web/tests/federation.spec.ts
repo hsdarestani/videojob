@@ -41,7 +41,7 @@ test("local synthetic identity link, consent, login and revocation", async ({
     const challenge = await panel.locator("code").innerText();
     const proof = execFileSync(
       "python",
-      ["../backend/manage.py", "fixture_proof", "apple", subject, challenge],
+      ["../backend/manage.py", "fixture_proof", "--", "apple", subject, challenge],
       { encoding: "utf8" },
     ).trim();
     if (link) await confirm();

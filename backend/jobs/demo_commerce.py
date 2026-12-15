@@ -4,6 +4,7 @@ This module never writes to the real billing, entitlement, sponsorship, or
 identity-check tables and never accepts payment details or identity documents.
 """
 from datetime import timedelta
+from django.conf import settings
 from django.contrib import admin
 from django.db import transaction
 from django.utils.timezone import now
@@ -64,6 +65,7 @@ def snapshot(rows, profile, company):
 @api_view(["GET", "POST"])
 @transaction.atomic
 def commerce(r):
+    require(settings.DEV)
     p = one(Profile.objects.select_for_update(), user=r.user, adult=True)
     require(p.sandbox is None)
     company = None
@@ -140,6 +142,7 @@ class IdentityAction(s.Serializer):
 @api_view(["GET", "POST"])
 @transaction.atomic
 def identity(r):
+    require(settings.DEV)
     p = one(Profile.objects.select_for_update(), user=r.user, adult=True)
     require(p.sandbox is None)
     rows = DemoIdentity.objects.filter(profile=p)

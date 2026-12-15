@@ -10,7 +10,7 @@ type Plan={tier:"basic"|"employer";basic?:number;contract?:number;credits?:numbe
 type Offers={hours:number;jobs:{id:number;title:string}[];paid:{job__title:string;expires:string;paused:boolean}[]};
 type Order={id:number;brief:string;quote:string;accepted:string|null;cancelled:string|null;delivered:string|null;video_id:string|null};
 type ProductionAccess={available:boolean;fixture:boolean};
-export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:boolean;color:string}){
+export function Billing({api,candidate,en,color,internalDemo}:{api:Api;candidate:boolean;en:boolean;color:string;internalDemo:boolean}){
  const t=(de:string,eng:string)=>en?eng:de;
  const [companies,setCompanies]=useState<Company[]>([]),[company,select]=useState(0);
  const [statement,setStatement]=useState<Statement>(),[plan,setPlan]=useState<Plan>(),[offers,setOffers]=useState<Offers>(),[orders,setOrders]=useState<Order[]>();
@@ -40,8 +40,8 @@ export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:b
  {txt(candidate?t("Basiszugang kostenlos. Keine Zahlungsdaten erforderlich.","Basic access is free. No payment details required."):t("Abrechnungsübersicht","Billing overview"))}
  {companies.map(c=><View key={c.id}>{btn((company===c.id?"✓ ":"")+c.name,()=>run(async()=>{select(c.id);setCode("");setBrief("");setPending(false);await load(c.id);}))}</View>)}
  {btn(t("Aktualisieren","Refresh"),()=>run(()=>load()),!candidate&&!company)}
- {candidate||company>0?<DemoCommerce key={company} api={api} en={en} color={color} company={candidate?undefined:company}/>:null}
- <DemoIdentity api={api} en={en} color={color}/>
+ {internalDemo&&(candidate||company>0)?<DemoCommerce key={company} api={api} en={en} color={color} company={candidate?undefined:company}/>:null}
+ {internalDemo&&<DemoIdentity api={api} en={en} color={color}/>}
  {!candidate&&<Offices key={"offices:"+company} api={api} en={en} color={color} company={companies.find(c=>c.id===company)}/>}
  {!candidate&&company>0&&<AtsConnection key={"ats:"+company} api={api} en={en} run={run} company={company}/>}
  {statement&&<>
@@ -55,14 +55,14 @@ export function Billing({api,candidate,en,color}:{api:Api;candidate:boolean;en:b
  {plan?.tier==="employer"&&<>
  {txt(t("Anzeigenkontingent","Posting allowance"),true)}
  {txt(t("Kostenlos","Free")+" "+(plan.basic??0)+" · "+t("Vertrag","Contract")+" "+(plan.contract??0)+" · "+t("Guthaben","Credits")+" "+(plan.credits??0))}
- {__DEV__&&<>{field(t("Testgutschein","Test voucher"),code,setCode,64)}{btn(t("Einlösen","Redeem"),()=>confirm(t("Gutschein einlösen","Redeem voucher"),t("Ein Guthaben für dieses Unternehmen.","One credit for this company."),async()=>{setPlan(await api<Plan>(path("plan/"),{code:code.trim()}));setCode("");}),!code.trim())}</>}
+ {__DEV__&&internalDemo&&<>{field(t("Testgutschein","Test voucher"),code,setCode,64)}{btn(t("Einlösen","Redeem"),()=>confirm(t("Gutschein einlösen","Redeem voucher"),t("Ein Guthaben für dieses Unternehmen.","One credit for this company."),async()=>{setPlan(await api<Plan>(path("plan/"),{code:code.trim()}));setCode("");}),!code.trim())}</>}
  </>}
  {offers&&<>
  {txt(t("Gesponserte Videos","Sponsored videos"),true)}
  {offers.paid.map((o,i)=><View key={i}>{txt(o.job__title+" · "+(o.paused?t("Pausiert","Paused"):t("Bezahlt bis","Paid through"))+" · "+new Date(o.expires).toLocaleString())}</View>)}
  {!offers.paid.length&&txt(t("Keine aktiven Boosts","No active boosts"))}
  </>}
- {!candidate&&company>0&&productionAccess?.available&&<>
+ {!candidate&&company>0&&productionAccess?.available&&(!productionAccess.fixture||internalDemo)&&<>
  {txt(t("Videoproduktion","Video production"),true)}
  {btn(t("Aufträge abrufen","Load orders"),()=>run(()=>production()))}
  {orders&&!orders.some(o=>!o.cancelled&&!o.delivered)&&<>{field(t("Projektbeschreibung","Production brief"),brief,setBrief,1000,true)}{btn(productionAccess.fixture?t("Testangebot anfordern","Request test quote"):t("Angebot anfordern","Request quote"),()=>run(async()=>{await production({action:"create",brief:brief.trim()});setBrief("");}),!brief.trim())}</>}
