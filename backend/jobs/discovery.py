@@ -134,6 +134,14 @@ def explanation(job, profile, cities):
 
 def feed(p, params, *, digest_day=None):
     q = available(p).exclude(application__candidate=p.user)
+    # The isolated presentation roster is a video-only showcase. Keep other
+    # tenants, employer listings and existing applications unchanged.
+    if str(p.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155":
+        clips = Asset.objects.filter(
+            kind="job", state="ready", approved=True, owner__is_active=True,
+            owner__profile__adult=True, owner__profile__sandbox=p.sandbox,
+        )
+        q = q.filter(pk__in=Job.objects.filter(videos__in=clips).values("pk"))
     signals = Signal.objects.filter(profile=p)
     mode = params.get("mode", "for-you")
     if "job" in params:
