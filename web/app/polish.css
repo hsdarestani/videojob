@@ -246,3 +246,99 @@ dialog.thread[open] { border-radius:16px; }
   .workspace .appActions select { flex:1 1 155px; }
   dialog.thread[open] { border-radius:0 }
 }
+
+/* Unified organization and personal profile settings. */
+.workspace.profilePage {
+  --profile-border:var(--edge);
+  color:var(--ink);
+  font-size:14px;
+}
+.profilePage .sectionTitle {margin-bottom:8px;padding-bottom:0;border-bottom:0}
+.profilePage .profileSubtitle {color:var(--soft);margin:0 0 24px;font-size:14px}
+.profilePage .profileSectionHeading {display:flex;align-items:center;gap:10px;margin:26px 0 12px;color:var(--pop)}
+.profilePage .profileSectionHeading h2 {margin:0;color:var(--ink);font-size:19px;letter-spacing:-.025em;font-weight:720}
+.profilePage .profileSectionHeading svg {flex:none}
+.workspace.profilePage > :is(.card,.hub,.identity,.sectionTitle,.profileSubtitle,.profileSectionHeading,.profileMediaGrid,.profileAccountFooter,.profileDetailsForm,.advanced,.progressProfile) {max-width:none;width:100%;min-width:0}
+.profilePage > .card {padding:22px;border-radius:16px;margin:12px 0}
+.profilePage .card .identity {padding:0;background:transparent;margin:10px 0 16px;gap:15px}
+.profilePage .card .identity h2 {font-size:22px;margin:0 0 4px;color:var(--ink)}
+.profilePage .card .identity p {margin:0;color:var(--soft)}
+.profilePage .card .identity img,.profilePage .card .identity .monogram {width:64px;height:64px;border-radius:13px;flex:none}
+.profilePage .card > small {display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 9px;background:#22bc8b1a;color:var(--positive);letter-spacing:.04em}
+.profilePage .companyBio {max-width:76ch;color:var(--soft);line-height:1.6}
+.profilePage .skill {display:inline-flex;align-items:center;padding:5px 10px;border:1px solid var(--edge);background:var(--field);border-radius:8px;font-size:12px;color:var(--ink)}
+.profilePage .companyEdit {border-top:1px solid var(--edge);margin-top:16px;padding-top:5px}
+.profilePage .companyEdit > summary {color:var(--pop)}
+.profilePage details:is(.hub,.advanced) {margin:7px 0;border:1px solid var(--edge);border-radius:11px;background:var(--panel);padding:4px 16px}
+.profilePage details:is(.hub,.advanced)>summary {min-height:44px}
+.profilePage .profileIdentity {border:1px solid var(--edge);border-radius:16px;padding:20px;gap:14px;margin:0 0 12px}
+.profilePage .profileIdentity img,.profilePage .profileIdentity .monogram {width:64px;height:64px;flex:none;border-radius:15px;object-fit:cover}
+.profilePage .progressProfile {background:var(--panel);border:1px solid var(--edge);border-radius:14px;padding:18px;margin:0 0 18px;display:grid;gap:10px;color:var(--soft)}
+.profilePage .progressProfile strong {color:var(--ink);font-size:16px}
+.profilePage .progressProfile progress {width:100%;height:8px;accent-color:var(--pop)}
+.profilePage .progressProfile .row {justify-content:flex-start;flex-wrap:wrap}
+.profilePage .progressProfile .row button {flex:0 1 auto}
+.profilePage .profileDetailsForm {margin:0;padding:20px;border:1px solid var(--edge);border-radius:14px;gap:15px}
+.profilePage .profileDetailsForm > label {font-size:13px;font-weight:600;gap:7px}
+.profilePage .profileDetailsForm > .primary {width:fit-content;min-width:140px;padding-inline:20px;justify-content:center}
+.profilePage .profileMediaGrid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.profilePage .profileMedia {display:grid;gap:13px;background:var(--panel);border:1px solid var(--edge);border-radius:15px;padding:18px;min-width:0}
+.profilePage .mediaHeading {display:flex;gap:9px;align-items:center;min-width:0;color:var(--pop)}
+.profilePage .mediaHeading h3 {flex:1;margin:0;color:var(--ink);font-size:15px;line-height:1.35}
+.profilePage .mediaHeading svg {flex:none}
+.profilePage .mediaCount {font-variant-numeric:tabular-nums;background:var(--lift);border-radius:7px;padding:3px 8px;font-size:12px;color:var(--soft)}
+.workspace.profilePage .mediaRefresh {background:var(--lift);color:var(--soft);padding:7px;min-height:34px;width:34px;flex:none;display:flex;justify-content:center}
+.workspace.profilePage .mediaRefresh:hover {color:var(--ink)}
+.profilePage .mediaUpload {display:flex;align-items:center;gap:12px;position:relative;min-height:80px;padding:15px;border:1px dashed var(--line);border-radius:11px;background:var(--field);cursor:pointer;color:var(--pop)}
+.profilePage .mediaUpload:hover,.profilePage .mediaUpload:focus-within {border-color:var(--pop);outline:1px solid var(--pop)}
+.profilePage .mediaUpload span {display:grid;gap:4px;color:var(--ink);min-width:0}
+.profilePage .mediaUpload small {font-size:11px;color:var(--soft);letter-spacing:0;text-transform:none}
+.workspace.profilePage .mediaUpload input[type=file] {position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+.profilePage .mediaUpload:has(input:disabled) {opacity:.55;cursor:not-allowed}
+.profilePage .mediaEmpty {margin:0;color:var(--soft);font-size:13px;padding:4px 0}
+.profilePage .mediaItems {display:grid;gap:8px}
+.profilePage .mediaItems:empty {display:none}
+.profilePage .mediaItem {display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:10px;padding:12px;border:1px solid var(--edge);border-radius:11px;background:var(--field)}
+.profilePage .mediaThumb {width:48px;height:48px;display:grid;place-items:center;overflow:hidden;border-radius:10px;background:var(--lift);color:var(--pop)}
+.profilePage .mediaThumb img {width:100%;height:100%;object-fit:cover;border-radius:0}
+.profilePage .mediaInfo {display:grid;justify-items:start;gap:5px;min-width:0}
+.profilePage .mediaInfo strong {font-size:13px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}
+.profilePage .mediaStatus {font-size:11px;line-height:1.4;padding:3px 7px;border-radius:6px;background:var(--lift);color:var(--soft)}
+.profilePage .mediaStatus[data-approved=true] {background:#22bc8b1a;color:var(--positive)}
+.profilePage .mediaItem > :not(.mediaThumb,.mediaInfo) {grid-column:1/-1}
+.profilePage .mediaItem > p {margin:0;font-size:13px}
+.profilePage .mediaActions {display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;border-top:1px solid var(--edge);padding-top:9px}
+.workspace.profilePage .mediaActions button {background:var(--lift);border:1px solid var(--edge);min-height:34px;padding:6px 10px;font-size:12px;width:auto;flex:0 1 auto}
+.workspace.profilePage .mediaActions button:hover {border-color:var(--pop)}
+.workspace.profilePage .mediaActions .mediaDelete {color:var(--negative);background:transparent}
+.profilePage .mediaPreview summary {min-height:36px;font-size:13px}
+.profilePage .mediaPreview .application-intro {max-width:280px;margin:0 auto}
+.profilePage .profileAccountFooter {margin-top:26px;padding:20px;border:1px solid var(--edge);border-radius:15px;background:var(--panel)}
+.profilePage .profileAccountFooter .profileSectionHeading {margin:0 0 16px}
+.profilePage .profileExport {display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:600;border:1px solid var(--edge);background:var(--field);padding:9px 13px;border-radius:9px;color:var(--ink)}
+.profilePage .profileAccountFooter > .row:not(.settingsRow) {margin:15px 0;gap:14px;flex-wrap:wrap}
+.profilePage .profileAccountFooter a:not(.profileExport) {font-size:13px;color:var(--soft);text-decoration:none}
+.profilePage .profileAccountFooter a:hover {color:var(--pop);text-decoration:underline}
+.profilePage .profileAccountFooter .settingsRow {display:flex;justify-content:flex-start;gap:8px;margin:15px 0 0;flex-wrap:wrap}
+.workspace.profilePage .settingsRow button {flex:0 1 auto;width:auto;min-width:44px;padding:9px 13px;background:var(--lift);border:1px solid var(--edge);min-height:40px}
+.profilePage .settingsRow button:last-child {margin-left:auto}
+.profilePage .profileDanger {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding:14px;border:1px solid #e0526244;border-radius:10px;background:#e0526209}
+.profilePage .profileDanger strong {font-size:13px;color:var(--ink)}
+.profilePage .profileDanger p {font-size:12px;margin:4px 0 0;color:var(--soft)}
+.workspace.profilePage .profileDanger button {flex:none;color:var(--negative);background:#e0526210;border:1px solid #e0526244;padding:8px 12px;font-size:13px;min-height:38px}
+@media(min-width:821px) {
+  .workspace.profilePage {width:min(calc(100% - 242px),1320px);padding:32px clamp(24px,3vw,48px) 48px}
+}
+@media(max-width:1100px) {
+  .profilePage .profileMediaGrid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:820px) {
+  .workspace.profilePage {padding-inline:16px}
+  .profilePage .profileSubtitle {margin-bottom:18px}
+  .profilePage .profileMedia {padding:14px}
+  .profilePage .profileDetailsForm,.profilePage .profileAccountFooter {padding:14px}
+  .profilePage .profileDanger {align-items:stretch;flex-direction:column}
+  .profilePage .profileDanger button {align-self:flex-start;min-height:44px}
+  .workspace.profilePage .mediaActions button,.workspace.profilePage .mediaRefresh {min-height:44px}
+  .workspace.profilePage .mediaRefresh {width:44px}
+}
