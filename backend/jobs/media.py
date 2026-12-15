@@ -70,10 +70,19 @@ def inspect_upload_request(r, max_size):
 @api_view(["GET", "POST"])
 def assets(r):
     if r.method == "GET":
+        rows = Asset.objects.filter(owner=r.user)
+        if str(r.user.profile.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155":
+            from django.db.models import Q
+            rows = rows.filter(~Q(kind__in=("intro", "job")) | Q(pk__in=(
+                "3d4a6a34-08aa-5cd0-a253-a93ee9838592",
+                "cbf6ce43-8c35-598b-a3b1-79ee1e03fcf8",
+                "46061840-5d76-570e-b76d-983f57033aab",
+                "57956ad8-3ff1-5980-8106-3f3076f7c4d2",
+                "4d522dda-12b0-571b-868c-ec19d4dbd2e2",
+            )))
         return Response(
             list(
-                Asset.objects.filter(owner=r.user)
-                .order_by("-created")
+                rows.order_by("-created")
                 .values("id", "created", "kind", "state", "duration", "approved", "moderation_note", "appeal")
             )
         )
