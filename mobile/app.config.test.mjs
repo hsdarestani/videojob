@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 const variables = [
@@ -7,11 +10,11 @@ const variables = [
   "EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_SANDBOX",
 ];
 
-function readConfig(overrides = {}) {
+function readConfig(overrides = {}, cwd = new URL(".", import.meta.url)) {
   const env = { ...process.env };
   for (const key of variables) delete env[key];
   return spawnSync(process.execPath, ["-p", "JSON.stringify(require('./app.config.js'))"], {
-    cwd: new URL(".", import.meta.url),
+    cwd,
     env: { ...env, ...overrides },
     encoding: "utf8",
   });
@@ -43,6 +46,18 @@ test("production Expo config uses the store identities and explicit version", ()
   assert.equal(config.ios.buildNumber, "3");
   assert.equal(config.android.versionCode, 3);
   assert.ok(config.android.permissions.includes("android.permission.CAMERA"));
+});
+
+test("Publisher can validate the release configuration before installing dependencies", () => {
+  const cleanCheckout = mkdtempSync(join(tmpdir(), "videojob-config-"));
+  try {
+    copyFileSync(new URL("./app.config.js", import.meta.url), join(cleanCheckout, "app.config.js"));
+    const result = readConfig(release, cleanCheckout);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).android.versionCode, 3);
+  } finally {
+    rmSync(cleanCheckout, { recursive: true, force: true });
+  }
 });
 
 test("the existing App Store 1.0 draft can use a matching marketing version", () => {
