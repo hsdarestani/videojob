@@ -30,6 +30,7 @@ export type Company = {
   description: string;
 };
 export type Job = {
+  presentation_application?: number;
   match_reasons?: string[];
   office?: string;
   sponsored?: boolean;
