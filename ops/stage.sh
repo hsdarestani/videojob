@@ -23,7 +23,13 @@ if [[ "$previous_mode" == public && "$mode" != public ]]; then
  exit 1
 fi
 test "$(awk '/MemAvailable/{print $2}' /proc/meminfo)" -gt 8388608
-test "$(df -Pk . | awk 'END{print $4}')" -gt 31457280
+# Preserve the default 30 GiB floor; the authorized public runner may
+# use 25 GiB for this prebuilt release, above the 20 GiB health alert.
+disk_floor=31457280
+if [[ "$mode" == public && "${VJ_DISK_FLOOR_GIB:-30}" == 25 ]]; then
+ disk_floor=26214400
+fi
+test "$(df -Pk . | awk 'END{print $4}')" -gt "$disk_floor"
 awk '$1>4{exit 1}' /proc/loadavg
 if ! test -s .env; then
  for key in ADMIN_PASSWORD PGPASSWORD DJANGO_SECRET_KEY; do printf '%s=%s\n' "$key" "$(openssl rand -hex 36)"; done > .env
