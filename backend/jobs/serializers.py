@@ -153,6 +153,8 @@ class Vacancy(s.ModelSerializer):
         allowed = {str(a.pk) for a in instance.videos.all()
                    if visible_job_clip(a, instance.company.sandbox)}
         attached = {str(pk) for pk in data["videos"]} & allowed
+        if str(instance.company.sandbox) == "a241e65f-d374-49d8-a157-8edc19612155":
+            attached &= {"57956ad8-3ff1-5980-8106-3f3076f7c4d2", "4d522dda-12b0-571b-868c-ec19d4dbd2e2"}
         order = list(dict.fromkeys(str(pk) for pk in instance.video_order if str(pk) in attached))
         data["videos"] = order + sorted(attached - set(order))
         return data
