@@ -370,7 +370,7 @@ export function Requests({en, refresh, open}: {
     <article className="card invitation" key={a.id}>
       <small>{t("Einladung zum Kennenlernen","Invitation to connect")}</small>
       <h2>{displayName(a.job__title)}</h2>
-      <strong>{a.job__company__name}</strong>
+      <strong>{displayName(a.job__company__name)}</strong>
       <p>{t("Neue Matches bleiben anonym, bis du dein Profil freigibst. Bereits geteilte Angaben bleiben sichtbar.","New matches stay anonymous until you share your profile. Previously shared details remain visible.")}</p>
       <button className="primary" disabled={!!pending} onClick={()=>accept(a.id)}>
         {pending===a.id?"…":t("Match annehmen","Accept match")}

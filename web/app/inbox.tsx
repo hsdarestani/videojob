@@ -510,7 +510,7 @@ export function Inbox({
                                 action(v);
                             }}
                           >
-                            {phase(v)}
+                            {v==="rejected" ? t("Ablehnen","Decline") : phase(v)}
                           </button>
                         ))}
                         {a.status !== "contract_received" &&
@@ -585,7 +585,7 @@ export function Inbox({
                             {t("Profil freigeben", "Reveal profile")}
                           </button>
                         )}
-                        <button
+                        <button className="decline"
                           onClick={() =>
                             window.confirm(
                               t(
