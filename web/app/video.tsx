@@ -1,6 +1,6 @@
 import { api } from "./api";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { UserRound, Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
+import { Volume2, VolumeX, Play, Pause, RotateCcw } from "lucide-react";
 import type Hls from "hls.js";
 
 type MediaProps = {
@@ -186,40 +186,16 @@ function Stream({ job, id, label, active, en, muted, toggle, covered, source }: 
 
 export const PresentationDemo = createContext(false);
 
-// The presentation seeder uses these fixed IDs for the old title-card clips.
-// Never suppress a newly uploaded introduction just because its owner is a demo user.
-const presentationTitleCards = new Set([
-  "74e0931e-f2cf-5121-bbe1-ea860e81424a",
-  "67dee754-4e04-5f8d-ad52-7fb3e31cc49a",
-  "a1cf31f9-e54a-5fdf-b5c6-c4f5bc90a337",
-  "c083500e-347c-52c4-b668-49b91b5c87b5",
-  "a866dd20-c224-5a36-b14d-e95f08803ca2",
-  "ae64fbfa-3c0f-5017-8208-3ef2554f3c45",
-  "0c1f8e67-b18b-5637-bcf4-5640ad165686",
-  "98d96948-2df1-5804-baea-9e78d5874569",
-  "8a9e1d07-b0b6-5b3a-8835-4191e49ef681",
-  "aae20e7e-a7b3-5709-8c32-334fa801c2f9",
+// Only the three approved Flow introductions are displayed in this presentation.
+const presentationFlowIntroductions = new Set([
+  "3d4a6a34-08aa-5cd0-a253-a93ee9838592",
+  "cbf6ce43-8c35-598b-a3b1-79ee1e03fcf8",
+  "46061840-5d76-570e-b76d-983f57033aab",
 ]);
 
 export function IntroductionPreview({ id, en }: { id: string; en: boolean }) {
   const demo = useContext(PresentationDemo);
-  if (demo && presentationTitleCards.has(id)) {
-    return (
-      <div style={{
-        display: "flex", alignItems: "center", gap: 14, padding: "18px 20px",
-        borderRadius: 16, background: "linear-gradient(115deg,#182339,#263d50)",
-        color: "#fff", marginBlock: 12, textAlign: "left",
-      }}>
-        <UserRound aria-hidden size={30} style={{color:"#a7efdc", flexShrink:0}} />
-        <div>
-          <strong style={{color:"inherit"}}>{en ? "Candidate profile" : "Bewerberprofil"}</strong>
-          <div style={{fontSize:14, color:"#c8d8e6", marginTop:4}}>
-            {en ? "Demo · Fictional profile without video" : "Demo · Fiktives Profil ohne Video"}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (demo && !presentationFlowIntroductions.has(id)) return null;
   return <PrivateVideoPreview id={id} en={en} label={demo ? (en ? "Demo introduction video" : "Demo-Vorstellungsvideo") : (en ? "Introduction video" : "Vorstellungsvideo")} />;
 }
 
