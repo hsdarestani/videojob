@@ -435,7 +435,7 @@ export function Inbox({
           {apps.length>1 && <aside className="appList" aria-label={t("Bewerbungsliste","Application list")}>
             {apps.map(a=>{
               const at=a.history.find(h=>h.status==="submitted")?.at;
-              return <button key={a.id} aria-current={a.id===current.id} onClick={()=>selectApp(a.id)}>
+              return <button key={a.id} data-application={a.id} aria-current={a.id===current.id} onClick={()=>selectApp(a.id)}>
                 <Avatar a={a} employer={employer}/>
                 <span className="appInfo">
                   <strong>{participant(a,employer,en)} {a.unread>0 && <b>{a.unread}</b>}</strong>

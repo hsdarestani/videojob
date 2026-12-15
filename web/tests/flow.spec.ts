@@ -136,7 +136,10 @@ test("employer publishes and candidate applies across separate sessions", async 
   ).toBeVisible();
   await page.context().setOffline(true);
   await employer.getByText("Bewerbungen", { exact: true }).click();
-  await expect(employer.getByText(title)).toBeVisible();
+  await employer.locator(".application").waitFor({state:"attached"});
+  if (await employer.locator(".appList").isVisible())
+    await employer.locator(".appList button").filter({hasText:title}).click();
+  await expect(employer.getByRole("heading",{name:title,exact:true})).toBeVisible();
   const responseCard = employer
     .locator("section.card")
     .filter({ hasText: title });

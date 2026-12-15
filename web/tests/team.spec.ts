@@ -54,6 +54,9 @@ test("recruiter saves spend, reviews privately and reuses a template", async ({
   await expect(first.getByText("Gespeichert")).toBeVisible();
 
   await page.getByText("Bewerbungen", { exact: true }).click();
+  await page.locator(".application").waitFor({state:"attached"});
+  if (await page.locator(".appList").isVisible())
+    await page.locator(`.appList button[data-application="${id}"]`).click();
   const card = page.locator("section.card").filter({ hasText: email }).last();
   await card.getByText("Teamarbeit und Vorlagen").click();
   await card.getByText("Prüfhinweise und ATS öffnen").click();
@@ -86,9 +89,9 @@ test("recruiter saves spend, reviews privately and reuses a template", async ({
   const inbox = await request.get("/api/applications/" + id + "/messages/");
   expect(await inbox.json()).toMatchObject([{ text: "Thanks for applying" }]);
   page.once("dialog", (dialog) => dialog.dismiss());
-  await card.getByRole("button", { name: "Abgelehnt" }).click();
+  await card.getByRole("button", { name: "Ablehnen" }).click();
   page.once("dialog", (dialog) => dialog.accept());
-  await card.getByRole("button", { name: "Abgelehnt" }).click();
+  await card.getByRole("button", { name: "Ablehnen" }).click();
   await expect(card.getByText(/Kern Studio \/ Abgelehnt/)).toBeVisible();
   const events = await (await request.get("/api/notifications/")).json();
   expect(events.map((e: { status: string }) => e.status)).toEqual([
