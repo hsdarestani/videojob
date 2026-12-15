@@ -376,7 +376,7 @@ export default function Home() {
         <label className="mediaUpload">
           <UploadCloud size={23} aria-hidden/><span><strong>{t("Datei auswählen", "Choose a file")}</strong><small>{image ? "JPEG / PNG · 4 MiB" : video ? "MP4 · 100 MiB" : "PDF · 10 MiB"}</small></span>
           <input
-            aria-label={t("Datei auswählen", "Choose a file") + " · " + kind}
+            aria-label={kind === "intro" ? t("Vorstellungsvideo · bis 90 Sek.", "Introduction video · up to 90 sec") : kind === "job" ? t("Jobvideo · bis 3 Min.", "Job clip · up to 3 min") : kind === "photo" ? t("Profilfoto", "Profile photo") : kind === "certificate" ? t("Zeugnis", "Certificate") : kind.toUpperCase()}
             type="file"
             accept={
               image
