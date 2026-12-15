@@ -46,7 +46,7 @@ import { Community } from "./Community";
 import { Billing } from "./Billing";
 import JobMap from "./JobMap";
 import { Reel } from "./reel";
-import { Clip, IntroductionPreview, checkLocalVideo } from "./video";
+import { PresentationDemo, Clip, IntroductionPreview, checkLocalVideo } from "./video";
 import { Salaries } from "./Salaries";
 const fields = (e: FormEvent<HTMLFormElement>) => {
   e.preventDefault();
@@ -477,6 +477,7 @@ export default function Home() {
     );
   }
   return (
+    <PresentationDemo.Provider value={!!demo}>
     <main className={light ? "light" : ""}>
       {notice && <output role="status">{notice}</output>}
       {!started ? (
@@ -1631,5 +1632,6 @@ export default function Home() {
         </>
       )}
     </main>
+    </PresentationDemo.Provider>
   );
 }
